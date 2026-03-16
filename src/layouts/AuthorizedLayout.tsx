@@ -2,6 +2,7 @@ import { useAppSelector, useResponsive } from '@hooks';
 import { Box } from '@mui/material';
 import { useCallback, useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import BottomNav, { BOTTOM_NAV_HEIGHT } from './partials/BottomNav';
 import Navbar, { APPBAR_HEIGHT } from './partials/Navbar';
 import Sidebar, { DRAWER_WIDTH } from './partials/Sidebar';
 
@@ -52,11 +53,13 @@ export default function AuthorizedLayout() {
         sx={{
           ml: open ? `${DRAWER_WIDTH}px` : isDesktop ? `${DRAWER_WIDTH}px` : 0,
           mt: `${isMobile ? 0 : APPBAR_HEIGHT}px`,
-          pb: 2,
+          pb: isMobile ? `${BOTTOM_NAV_HEIGHT + 8}px` : 2,
           backgroundColor: '#f5f6fa',
         }}>
         <Outlet />
       </Box>
+
+      {isMobile && <BottomNav />}
     </>
   );
 }
