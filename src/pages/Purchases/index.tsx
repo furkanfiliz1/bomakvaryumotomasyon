@@ -566,33 +566,6 @@ const PurchasesPage = () => {
       } else {
         await purchaseService.addPurchase(purchaseData);
 
-        // Update tank stocks for items with tankId
-        for (const item of purchaseItems) {
-          if (item.tankId) {
-            const tank = tanks.find((t) => t.id === item.tankId);
-            const fish = fishes.find((f) => f.id === item.fishTypeId);
-            const category = categories.find((c) => c.id === fish?.categoryId);
-
-            if (tank && fish) {
-              try {
-                await tankService.updateTankStock(
-                  tank.id!,
-                  tank.name,
-                  fish.id!,
-                  fish.name,
-                  category?.name || '',
-                  Number(item.qty),
-                  Number(item.unitPrice), // Stok maliyeti
-                  item.size || 'medium', // Balık boyu
-                );
-              } catch (stockError) {
-                console.error('Error updating tank stock:', stockError);
-                // Continue with other items even if one fails
-              }
-            }
-          }
-        }
-
         notice({
           variant: 'success',
           title: 'Başarılı',
@@ -608,7 +581,7 @@ const PurchasesPage = () => {
       notice({
         variant: 'error',
         title: 'Hata',
-        message: 'Alış kaydedilirken hata oluştu',
+        message: error instanceof Error ? error.message : 'Alış kaydedilirken hata oluştu',
         buttonTitle: 'Tamam',
       });
     } finally {

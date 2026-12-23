@@ -563,43 +563,6 @@ const SalesPage = () => {
       } else {
         await salesService.addSale(saleData);
 
-        // Update tank stocks for items with tankId (decrease stock)
-        for (const item of saleItems) {
-          if (item.tankId) {
-            const tank = tanks.find((t) => t.id === item.tankId);
-            const fish = fishes.find((f) => f.id === item.fishId);
-            const category = categories.find((c) => c.id === fish?.categoryId);
-            const totalQty = Number(item.quantity) + Number(item.gift); // Toplam miktar (adet + hediye)
-
-            if (tank && fish && totalQty > 0) {
-              try {
-                // Check if enough stock exists
-                const currentStock = await tankService.checkTankStock(tank.id!, fish.id!, item.size || 'medium');
-                if (currentStock < totalQty) {
-                  console.warn(
-                    `Yetersiz stok: Tank ${tank.name} - ${fish.name}. Mevcut: ${currentStock}, İhtiyaç: ${totalQty} (${item.quantity} adet + ${item.gift} hediye)`,
-                  );
-                  // Continue anyway - you might want to show a warning to the user
-                }
-
-                await tankService.updateTankStock(
-                  tank.id!,
-                  tank.name,
-                  fish.id!,
-                  fish.name,
-                  category?.name || '',
-                  -totalQty, // Negative to decrease stock (adet + hediye)
-                  0, // unitCost (satışta kullanılmaz)
-                  item.size || 'medium', // Balık boyu
-                );
-              } catch (stockError) {
-                console.error('Stok güncelleme hatası:', stockError);
-                // Continue with other items even if one fails
-              }
-            }
-          }
-        }
-
         notice({
           variant: 'success',
           title: 'Başarılı',
@@ -615,7 +578,7 @@ const SalesPage = () => {
       notice({
         variant: 'error',
         title: 'Hata',
-        message: 'Satış kaydedilirken hata oluştu',
+        message: error instanceof Error ? error.message : 'Satış kaydedilirken hata oluştu',
         buttonTitle: 'Tamam',
       });
     } finally {
