@@ -133,7 +133,7 @@ export const calculateCustomerSalesReport = (
 
 export const calculateProfitLossReport = (
   sales: Sale[],
-  purchases: Purchase[],
+  _purchases: Purchase[],
   expenses: Expense[],
   year: number
 ): ProfitLossReportData[] => {
@@ -162,7 +162,7 @@ export const calculateProfitLossReport = (
       if (monthlyData[monthKey]) {
         monthlyData[monthKey].totalRevenue += sale.total;
         const cost = sale.items.reduce(
-          (sum, item) => sum + item.soldQuantity * (item.unitCost || 0),
+          (sum, item) => sum + (Number(item.quantity ?? item.soldQuantity) + Number(item.gift || 0)) * (item.unitCost || 0),
           0
         );
         monthlyData[monthKey].totalCost += cost;
@@ -170,18 +170,6 @@ export const calculateProfitLossReport = (
     }
   });
 
-  // Alışları maliyete ekle
-  purchases.forEach((purchase) => {
-    const date = purchase.date?.toDate?.();
-    if (date && date.getFullYear() === year) {
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].totalCost += purchase.totalCostWithShipping;
-      }
-    }
-  });
-
-  // Giderleri hesapla
   expenses.forEach((expense) => {
     const date = expense.date?.toDate?.();
     if (date && date.getFullYear() === year) {
