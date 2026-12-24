@@ -1,31 +1,10 @@
-import { Workspace, usePeriod, group } from 'src/components/Workspace';
+import { fishService } from '../../../services/fishService';
+import { Fish } from '../../../types/fish';
+import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
+import { displayDate, calendarDay } from 'src/utils/reportPeriod';
+import { Workspace, FilterBar, matchesSearch, usePeriod, group } from 'src/components/Workspace';
 import { inPeriod, calendarMonth } from 'src/utils/reportPeriod';
-import {
-  Box,
-  Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  Typography,
-  useTheme,
-  CircularProgress,
-  IconButton,
-  Stack,
-  Card,
-  CardContent,
-  Grid,
-  Divider,
-} from '@mui/material';
-import EditIcon from '@mui/icons-material/Edit';
-import DeleteIcon from '@mui/icons-material/Delete';
+import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, useTheme } from '@mui/material';
 import { useState, useEffect } from 'react';
 import { Form, useNotice } from '@components';
 import { db } from '../../../config/firebase';
@@ -33,7 +12,6 @@ import { collection, addDoc, getDocs, deleteDoc, doc, updateDoc } from 'firebase
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { fishCategorySchema, FishCategoryFormData } from './fish.validation';
-import useResponsive from '../../../hooks/useResponsive';
 
 interface FishCategory {
   id?: string;
@@ -45,7 +23,6 @@ interface FishCategory {
 const CategoriesPage = () => {
   const theme = useTheme();
   const notice = useNotice();
-  const isMobile = useResponsive('down', 'sm') ?? false;
 
   const [categories, setCategories] = useState<FishCategory[]>([]);
   const [loading, setLoading] = useState(false);
@@ -234,165 +211,57 @@ const CategoriesPage = () => {
       setLoading(false);
     }
   };
+  const [query, setQuery] = useState('');
   const { period } = usePeriod();
-  const visibleCategories = categories.filter((x) => inPeriod(x.createdAt, period));
+  const [species, setSpecies] = useState<Fish[]>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    fishService
+      .getAllFishes()
+      .then(setSpecies)
+      .catch(() => setFailed(true));
+  }, []);
+  const visibleCategories = categories
+    .filter((x) => inPeriod(x.createdAt, period) && matchesSearch(query, x.name, x.description))
+    .map((x) => ({ ...x, count: species?.filter((f) => f.categoryId === x.id).length }));
+
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
       <Workspace
-        count={visibleCategories.length}
-        loading={loading}
+        title="Balık kategorileri"
         label="Kayıt tarihi"
+        loading={loading}
+        count={visibleCategories.length}
+        action={
+          <Button variant="contained" onClick={() => setOpenCategoryDialog(true)}>
+            ＋ Yeni kategori
+          </Button>
+        }
+        filters={<FilterBar query={query} setQuery={setQuery} />}
+        total={failed ? 'Tür bilgileri alınamadı' : undefined}
         series={[
+          group(
+            'Kategori başına tür',
+            species ? visibleCategories : [],
+            (x) => x.name,
+            (x) => x.count || 0,
+            false,
+          ),
           group('Kayıt yılı', visibleCategories, (x) => calendarMonth(x.createdAt).slice(0, 4)),
-          group('Açıklama durumu', visibleCategories, (x) => (x.description ? 'Açıklamalı' : 'Açıklamasız')),
         ]}
       >
-        {loading && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
-            <CircularProgress />
-          </Box>
-        )}
-
-        {/* Categories Section */}
-        <Box>
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: { xs: 'column', sm: 'row' },
-              justifyContent: 'space-between',
-              alignItems: { xs: 'stretch', sm: 'center' },
-              gap: 2,
-              mb: 2,
-            }}
-          >
-            <Typography variant={isMobile ? 'h5' : 'h4'} sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
-              Balık Kategorileri
-            </Typography>
-            <Button
-              variant="contained"
-              onClick={() => setOpenCategoryDialog(true)}
-              fullWidth={isMobile}
-              sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}
-            >
-              Yeni Kategori Ekle
-            </Button>
-          </Box>
-
-          {isMobile ? (
-            <Stack spacing={2}>
-              {visibleCategories.length === 0 ? (
-                <Paper sx={{ p: 3 }}>
-                  <Typography color="text.secondary" align="center">
-                    Henüz kategori eklenmemiştir
-                  </Typography>
-                </Paper>
-              ) : (
-                visibleCategories.map((category) => (
-                  <Card key={category.id} variant="outlined">
-                    <CardContent>
-                      <Grid container spacing={2}>
-                        <Grid item xs={12}>
-                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Typography variant="subtitle2" color="text.secondary">
-                              Kategori Adı
-                            </Typography>
-                            <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                              {category.name}
-                            </Typography>
-                          </Box>
-                        </Grid>
-                        <Grid item xs={12}>
-                          <Divider />
-                        </Grid>
-                        <Grid item xs={12}>
-                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
-                            <Typography variant="subtitle2" color="text.secondary">
-                              Açıklama
-                            </Typography>
-                            <Typography variant="body2" sx={{ textAlign: 'right', maxWidth: '60%' }}>
-                              {category.description || '-'}
-                            </Typography>
-                          </Box>
-                        </Grid>
-                        <Grid item xs={12}>
-                          <Stack direction="row" spacing={1}>
-                            <Button
-                              fullWidth
-                              variant="outlined"
-                              color="primary"
-                              startIcon={<EditIcon />}
-                              onClick={() => handleEditCategory(category)}
-                            >
-                              Düzenle
-                            </Button>
-                            <Button
-                              fullWidth
-                              variant="outlined"
-                              color="error"
-                              startIcon={<DeleteIcon />}
-                              onClick={() => category.id && handleDeleteCategory(category.id)}
-                            >
-                              Sil
-                            </Button>
-                          </Stack>
-                        </Grid>
-                      </Grid>
-                    </CardContent>
-                  </Card>
-                ))
-              )}
-            </Stack>
-          ) : (
-            <TableContainer component={Paper}>
-              <Table>
-                <TableHead sx={{ backgroundColor: theme.palette.grey[100] }}>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 600 }}>Kategori Adı</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>Açıklama</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }} align="right">
-                      İşlemler
-                    </TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {visibleCategories.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={3} sx={{ textAlign: 'center', py: 3 }}>
-                        <Typography color={theme.palette.grey[600]}>Henüz kategori eklenmemiştir</Typography>
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    visibleCategories.map((category) => (
-                      <TableRow key={category.id}>
-                        <TableCell>{category.name}</TableCell>
-                        <TableCell>{category.description || '-'}</TableCell>
-                        <TableCell align="right">
-                          <IconButton
-                            size="small"
-                            color="primary"
-                            onClick={() => handleEditCategory(category)}
-                            sx={{ mr: 1 }}
-                          >
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                          <IconButton
-                            size="small"
-                            color="error"
-                            onClick={() => category.id && handleDeleteCategory(category.id)}
-                          >
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </TableContainer>
+        <RecordTable
+          rows={visibleCategories}
+          columns={[
+            ['Kategori', (x) => <b>{x.name}</b>, (x) => x.name],
+            ['Açıklama', (x) => x.description],
+            ['Tür sayısı', (x) => x.count, (x) => x.count],
+            ['Kayıt tarihi', (x) => displayDate(x.createdAt), (x) => calendarDay(x.createdAt)],
+          ]}
+          actions={(x) => (
+            <RecordActions edit={() => handleEditCategory(x)} remove={() => x.id && handleDeleteCategory(x.id)} />
           )}
-        </Box>
-
-        {/* Add/Edit Category Dialog */}
+        />
         <Dialog
           className="bom-editor"
           open={openCategoryDialog}
@@ -442,7 +311,6 @@ const CategoriesPage = () => {
                 }
               }}
               variant="contained"
-              sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}
             >
               {editingCategoryId ? 'Güncelle' : 'Ekle'}
             </Button>

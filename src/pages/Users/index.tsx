@@ -1,32 +1,8 @@
-import { Workspace, usePeriod, group } from 'src/components/Workspace';
+import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
+import { displayDate, calendarDay } from 'src/utils/reportPeriod';
+import { Workspace, FilterBar, matchesSearch, usePeriod, group } from 'src/components/Workspace';
 import { inPeriod, calendarMonth } from 'src/utils/reportPeriod';
-import {
-  Box,
-  Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  Typography,
-  useTheme,
-  CircularProgress,
-  IconButton,
-  Chip,
-  Stack,
-  Divider,
-  Grid,
-  Card,
-  CardContent,
-} from '@mui/material';
-import EditIcon from '@mui/icons-material/Edit';
-import DeleteIcon from '@mui/icons-material/Delete';
+import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, useTheme } from '@mui/material';
 import { useState, useEffect } from 'react';
 import { Form, useNotice } from '@components';
 import { useForm } from 'react-hook-form';
@@ -34,12 +10,10 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import { userSchema, UserFormData } from './users.validation';
 import { userService } from '../../services/userService';
 import { User } from '../../types/user';
-import useResponsive from '../../hooks/useResponsive';
 
 const UsersPage = () => {
   const theme = useTheme();
   const notice = useNotice();
-  const isMobile = useResponsive('down', 'sm') ?? false;
 
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
@@ -177,169 +151,52 @@ const UsersPage = () => {
       setLoading(false);
     }
   };
+  const [query, setQuery] = useState('');
   const { period } = usePeriod();
-  const visibleUsers = users.filter((x) => inPeriod(x.createdAt, period));
+  const [role, setRole] = useState('');
+  const visibleUsers = users.filter(
+    (x) => inPeriod(x.createdAt, period) && (!role || x.role === role) && matchesSearch(query, x.username, x.role),
+  );
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
       <Workspace
-        count={visibleUsers.length}
-        loading={loading}
+        title="Kullanıcılar"
         label="Kayıt tarihi"
+        loading={loading}
+        count={visibleUsers.length}
+        action={
+          <Button variant="contained" onClick={() => setOpenDialog(true)}>
+            ＋ Yeni kullanıcı
+          </Button>
+        }
+        filters={
+          <FilterBar query={query} setQuery={setQuery} active={Number(!!role)} clear={() => setRole('')}>
+            <select aria-label="Rol" value={role} onChange={(e) => setRole(e.target.value)}>
+              <option value="">Tüm roller</option>
+              {[...new Set(users.map((x) => x.role))].map((r) => (
+                <option key={r} value={r}>
+                  {r === 'admin' ? 'Yönetici' : r}
+                </option>
+              ))}
+            </select>
+          </FilterBar>
+        }
         series={[
           group('Kullanıcı rolleri', visibleUsers, (x) => (x.role === 'admin' ? 'Yönetici' : x.role)),
           group('Kayıt yılı', visibleUsers, (x) => calendarMonth(x.createdAt).slice(0, 4)),
         ]}
       >
-        {loading && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
-            <CircularProgress />
-          </Box>
-        )}
-
-        <Box>
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: { xs: 'column', sm: 'row' },
-              justifyContent: 'space-between',
-              alignItems: { xs: 'stretch', sm: 'center' },
-              gap: 2,
-              mb: 2,
-            }}
-          >
-            <Typography variant={isMobile ? 'h5' : 'h4'} sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
-              Kullanıcılar
-            </Typography>
-            <Button
-              variant="contained"
-              onClick={() => setOpenDialog(true)}
-              fullWidth={isMobile}
-              sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}
-            >
-              Yeni Kullanıcı Ekle
-            </Button>
-          </Box>
-
-          {isMobile ? (
-            <Stack spacing={2}>
-              {visibleUsers.length === 0 ? (
-                <Paper sx={{ p: 3 }}>
-                  <Typography color="text.secondary" align="center">
-                    Henüz kullanıcı eklenmemiştir
-                  </Typography>
-                </Paper>
-              ) : (
-                visibleUsers.map((user) => (
-                  <Card key={user.id} variant="outlined">
-                    <CardContent>
-                      <Grid container spacing={2}>
-                        <Grid item xs={12}>
-                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Typography variant="subtitle2" color="text.secondary">
-                              Kullanıcı Adı
-                            </Typography>
-                            <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                              {user.username}
-                            </Typography>
-                          </Box>
-                        </Grid>
-                        <Grid item xs={12}>
-                          <Divider />
-                        </Grid>
-                        <Grid item xs={12}>
-                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Typography variant="subtitle2" color="text.secondary">
-                              Rol
-                            </Typography>
-                            <Chip label="Admin" color="primary" size="small" />
-                          </Box>
-                        </Grid>
-                        <Grid item xs={12}>
-                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Typography variant="subtitle2" color="text.secondary">
-                              Oluşturulma Tarihi
-                            </Typography>
-                            <Typography variant="caption">
-                              {user.createdAt ? new Date(user.createdAt).toLocaleDateString('tr-TR') : '-'}
-                            </Typography>
-                          </Box>
-                        </Grid>
-                        <Grid item xs={12}>
-                          <Stack direction="row" spacing={1}>
-                            <Button
-                              fullWidth
-                              variant="outlined"
-                              color="primary"
-                              startIcon={<EditIcon />}
-                              onClick={() => handleEditUser(user)}
-                            >
-                              Düzenle
-                            </Button>
-                            <Button
-                              fullWidth
-                              variant="outlined"
-                              color="error"
-                              startIcon={<DeleteIcon />}
-                              onClick={() => user.id && handleDeleteUser(user.id)}
-                            >
-                              Sil
-                            </Button>
-                          </Stack>
-                        </Grid>
-                      </Grid>
-                    </CardContent>
-                  </Card>
-                ))
-              )}
-            </Stack>
-          ) : (
-            <TableContainer component={Paper}>
-              <Table>
-                <TableHead sx={{ backgroundColor: theme.palette.grey[100] }}>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 600 }}>Kullanıcı Adı</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>Rol</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>Oluşturulma Tarihi</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }} align="right">
-                      İşlemler
-                    </TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {visibleUsers.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={4} sx={{ textAlign: 'center', py: 3 }}>
-                        <Typography color={theme.palette.grey[600]}>Henüz kullanıcı eklenmemiştir</Typography>
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    visibleUsers.map((user) => (
-                      <TableRow key={user.id}>
-                        <TableCell>{user.username}</TableCell>
-                        <TableCell>
-                          <Chip label="Admin" color="primary" size="small" />
-                        </TableCell>
-                        <TableCell>
-                          {user.createdAt ? new Date(user.createdAt).toLocaleDateString('tr-TR') : '-'}
-                        </TableCell>
-                        <TableCell align="right">
-                          <IconButton size="small" color="primary" onClick={() => handleEditUser(user)} sx={{ mr: 1 }}>
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                          <IconButton size="small" color="error" onClick={() => user.id && handleDeleteUser(user.id)}>
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </TableContainer>
+        <RecordTable
+          rows={visibleUsers}
+          columns={[
+            ['Kullanıcı adı', (x) => <b>{x.username}</b>, (x) => x.username],
+            ['Rol', (x) => <span className="bom-tag">{x.role === 'admin' ? 'Yönetici' : x.role}</span>, (x) => x.role],
+            ['Oluşturulma tarihi', (x) => displayDate(x.createdAt), (x) => calendarDay(x.createdAt)],
+          ]}
+          actions={(x) => (
+            <RecordActions edit={() => handleEditUser(x)} remove={() => x.id && handleDeleteUser(x.id)} />
           )}
-        </Box>
-
-        {/* Add/Edit Dialog */}
+        />
         <Dialog
           className="bom-editor"
           open={openDialog}
@@ -390,7 +247,6 @@ const UsersPage = () => {
                   addForm.handleSubmit(handleAddUser)();
                 }
               }}
-              sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}
             >
               {editingUserId ? 'Güncelle' : 'Ekle'}
             </Button>

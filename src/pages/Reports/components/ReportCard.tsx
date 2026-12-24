@@ -1,4 +1,4 @@
-import { Box, Card, CardContent, Typography, useTheme } from '@mui/material';
+import { Box, Card, CardContent, Typography } from '@mui/material';
 import { formatTurkishCurrency } from '../../../utils/currency';
 
 interface ReportCardProps {
@@ -11,25 +11,24 @@ interface ReportCardProps {
 }
 
 export const ReportCard = ({ title, value, subtitle, color = 'primary', trend, trendValue }: ReportCardProps) => {
-  const theme = useTheme();
-
-  const colorMap = {
-    primary: theme.palette.primary.main,
-    success: theme.palette.success.main,
-    error: theme.palette.error.main,
-    warning: theme.palette.warning.main,
-    info: theme.palette.info.main,
-  };
-
   const trendColor = trend === 'up' ? 'success' : trend === 'down' ? 'error' : 'text.secondary';
 
   return (
-    <Card sx={{ height: '100%', borderLeft: `4px solid ${colorMap[color]}` }}>
+    <Card sx={{ height: '100%', overflowWrap: 'anywhere' }}>
       <CardContent>
         <Typography variant="body2" color="text.secondary" gutterBottom>
           {title}
         </Typography>
-        <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>
+        <Typography
+          variant="h4"
+          sx={{
+            fontWeight: 750,
+            mb: 0.5,
+            letterSpacing: '-.5px',
+            fontVariantNumeric: 'tabular-nums',
+            color: color === 'error' || color === 'warning' ? '#ac4815' : '#0c2742',
+          }}
+        >
           {typeof value === 'number' ? formatTurkishCurrency(value) : value}
         </Typography>
         {subtitle && (

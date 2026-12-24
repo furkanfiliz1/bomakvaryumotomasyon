@@ -1,4 +1,8 @@
-import { Workspace, usePeriod, group, Summary } from 'src/components/Workspace';
+import { getTopProducts } from '../Dashboard/dashboard-analytics.utils';
+import { useNavigate } from 'react-router-dom';
+import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
+import { displayDate, calendarDay } from 'src/utils/reportPeriod';
+import { Workspace, FilterBar, matchesSearch, usePeriod, group, Summary } from 'src/components/Workspace';
 import { inPeriod, dayNumber } from 'src/utils/reportPeriod';
 import { formatTurkishCurrency as currency } from 'src/utils/currency';
 import { useQuickEntry } from '../../hooks/useQuickEntry';
@@ -14,21 +18,12 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
-  Card,
-  CardContent,
   Divider,
   Stack,
   Chip,
-  Drawer,
-  Badge,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
-import EditIcon from '@mui/icons-material/Edit';
 import AddIcon from '@mui/icons-material/Add';
-import FilterListIcon from '@mui/icons-material/FilterList';
-import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
-import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
-import Collapse from '@mui/material/Collapse';
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -64,8 +59,6 @@ const SalesPage = () => {
   const [loadingStocks, setLoadingStocks] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
   const [editingSaleId, setEditingSaleId] = useState<string | null>(null);
-  const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
-  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
   // Items state for multiple fish
   const [saleItems, setSaleItems] = useState<
@@ -103,7 +96,7 @@ const SalesPage = () => {
     resolver: yupResolver(saleSchema),
     defaultValues: {
       customerId: '',
-      date: new Date().toISOString().split('T')[0],
+      date: calendarDay(new Date()),
       discount: 0,
       notes: '',
     },
@@ -296,6 +289,7 @@ const SalesPage = () => {
   }, [filterCustomerId, filterCategoryId, filterFishId, filterStartDate, filterEndDate]);
 
   // Filtered sales based on form filters
+  const [query, setQuery] = useState('');
   const { period } = usePeriod();
   const matchedRows = useMemo(() => {
     let filtered = [...sales];
@@ -340,7 +334,20 @@ const SalesPage = () => {
 
     return filtered;
   }, [sales, filterCustomerId, filterCategoryId, filterFishId, filterStartDate, filterEndDate, fishes]);
-  const filteredSales = useMemo(() => matchedRows.filter((r) => inPeriod(r.date, period)), [matchedRows, period]);
+  const filteredSales = useMemo(
+    () =>
+      matchedRows.filter(
+        (r) =>
+          inPeriod(r.date, period) &&
+          matchesSearch(
+            query,
+            r.customerName,
+            r.notes,
+            ...(r.items || []).flatMap((i) => [i.fishName, i.categoryName, i.tankName]),
+          ),
+      ),
+    [matchedRows, period, query],
+  );
 
   const loadData = async () => {
     setLoading(true);
@@ -434,7 +441,7 @@ const SalesPage = () => {
     setEditingSaleId(null);
     addForm.reset({
       customerId: '',
-      date: new Date().toISOString().split('T')[0],
+      date: calendarDay(new Date()),
       discount: 0,
       notes: '',
     });
@@ -494,7 +501,7 @@ const SalesPage = () => {
     // Reset form with general info
     editForm.reset({
       customerId: sale.customerId || '',
-      date: date.toISOString().split('T')[0],
+      date: calendarDay(date),
       discount: sale.discount || 0,
       notes: sale.notes || '',
     });
@@ -592,23 +599,10 @@ const SalesPage = () => {
     }
   };
 
-  const formatDate = (timestamp: unknown) => {
-    if (!timestamp) return '-';
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const date = (timestamp as any).toDate ? (timestamp as any).toDate() : new Date(timestamp as any);
-    return date.toLocaleDateString('tr-TR');
-  };
-
-  const toggleRow = (saleId: string) => {
-    const newExpanded = new Set(expandedRows);
-    if (newExpanded.has(saleId)) {
-      newExpanded.delete(saleId);
-    } else {
-      newExpanded.add(saleId);
-    }
-    setExpandedRows(newExpanded);
-  };
-
+  const navigate = useNavigate();
+  const products = getTopProducts(filteredSales, fishes, Infinity);
+  const paid = (sale: Sale) => received.get(sale.id || '') || 0;
+  const due = (sale: Sale) => Math.max(0, sale.total - paid(sale));
   useQuickEntry(handleAddSale);
   const received = new Map<string, number>();
   for (const entry of collections)
@@ -621,9 +615,11 @@ const SalesPage = () => {
   return (
     <Box sx={{ p: 3 }}>
       <Workspace
+        title="Satışlar"
         count={filteredSales.length}
         loading={loading}
-        label="İşlem tarihi"
+        label="Satış tarihi"
+        total={'Toplam ' + currency(salesTotal)}
         series={[
           group(
             'Müşteriye göre satış',
@@ -632,17 +628,35 @@ const SalesPage = () => {
             (x) => x.total,
           ),
           group(
-            'Satılan adet',
-            filteredSales.flatMap((x) => x.items || []),
-            (x) => x.fishName,
-            (x) => x.soldQuantity ?? x.quantity,
+            'Kaynağa göre net satış',
+            products,
+            (x) => (x.saleType === 'resale' ? 'Al-sat' : 'Kendi üretim'),
+            (x) => x.revenue,
+          ),
+          group(
+            'Tür bazında satılan adet',
+            products,
+            (x) => x.name,
+            (x) => x.quantity,
             false,
           ),
           group(
-            'Kategoriye göre satış · indirim öncesi',
-            filteredSales.flatMap((x) => x.items || []),
+            'Tür bazında net satış',
+            products,
+            (x) => x.name,
+            (x) => x.revenue,
+          ),
+          group(
+            'Kategoriye göre net satış',
+            products,
             (x) => x.categoryName,
-            (x) => x.total,
+            (x) => x.revenue,
+          ),
+          group(
+            'Kaynağa göre brüt kâr',
+            products,
+            (x) => (x.saleType === 'resale' ? 'Al-sat' : 'Kendi üretim'),
+            (x) => x.totalProfit,
           ),
         ]}
         summary={
@@ -653,301 +667,124 @@ const SalesPage = () => {
             ]}
           />
         }
+        action={
+          <Button variant="contained" onClick={handleAddSale}>
+            ＋ Yeni satış
+          </Button>
+        }
+        filters={
+          <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
+            <select aria-label="Müşteri" {...filterForm.register('customerId')}>
+              <option value="">Müşteri</option>
+              {customerOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Kategori" {...filterForm.register('categoryId')}>
+              <option value="">Kategori</option>
+              {categoryOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Balık türü" {...filterForm.register('fishId')}>
+              <option value="">Balık türü</option>
+              {fishOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <input
+              aria-label="Başlangıç tarihi"
+              title="Başlangıç tarihi"
+              type="date"
+              {...filterForm.register('startDate')}
+            />
+            <input aria-label="Bitiş tarihi" title="Bitiş tarihi" type="date" {...filterForm.register('endDate')} />
+          </FilterBar>
+        }
       >
-        {loading && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
-            <CircularProgress />
-          </Box>
-        )}
-
-        {/* Header with Filter and Add buttons */}
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', mb: 3 }}>
-          <Box sx={{ display: 'flex', gap: 2 }}>
-            <Badge badgeContent={activeFilterCount} color="primary">
-              <Button
-                variant="outlined"
-                color="primary"
-                startIcon={<FilterListIcon />}
-                onClick={() => setFilterDrawerOpen(true)}
-                size="small"
-              >
-                Filtreler
-              </Button>
-            </Badge>
-            {activeFilterCount > 0 && (
-              <Button
-                variant="text"
-                color="error"
-                onClick={() =>
-                  filterForm.reset({ customerId: '', categoryId: '', fishId: '', startDate: '', endDate: '' })
-                }
-                size="small"
-              >
-                Temizle
-              </Button>
-            )}
-            <Button variant="contained" color="primary" startIcon={<AddIcon />} onClick={handleAddSale} size="small">
-              Yeni Satış Ekle
-            </Button>
-          </Box>
-        </Box>
-
-        {/* Filter Drawer */}
-        <Drawer anchor="right" open={filterDrawerOpen} onClose={() => setFilterDrawerOpen(false)}>
-          <Box sx={{ width: 400, p: 3 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-              <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                Filtreler
-              </Typography>
-            </Box>
-            <Form form={filterForm} schema={saleFilterSchemaWithOptions} onSubmit={(e) => e.preventDefault()} />
-            <Box sx={{ mt: 3, display: 'flex', gap: 2 }}>
-              <Button
-                variant="outlined"
-                onClick={() =>
-                  filterForm.reset({ customerId: '', categoryId: '', fishId: '', startDate: '', endDate: '' })
-                }
-                fullWidth
-              >
-                Temizle
-              </Button>
-              <Button variant="contained" onClick={() => setFilterDrawerOpen(false)} fullWidth>
-                Uygula
-              </Button>
-            </Box>
-          </Box>
-        </Drawer>
-
-        {/* Sales List - Card Layout */}
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {filteredSales.length === 0 ? (
-            <Paper sx={{ p: 3, textAlign: 'center' }}>
-              <Typography color={theme.palette.grey[600]}>
-                {sales.length === 0 ? 'Henüz satış kaydı bulunmamaktadır' : 'Filtreye uygun satış bulunamadı'}
-              </Typography>
-            </Paper>
-          ) : (
-            filteredSales.map((sale) => {
-              const isExpanded = expandedRows.has(sale.id || '');
-              // Calculate collection status for this sale
-              const saleCollections = collections.filter((c) => c.saleId === sale.id);
-              const totalCollected = saleCollections.reduce((sum, c) => sum + Number(c.collectedAmount), 0);
-              const remainingAmount = Number(sale.total) - totalCollected;
-              const hasCollections = saleCollections.length > 0;
-              const isFullyCollected = remainingAmount <= 0;
-
-              return (
-                <Card key={sale.id} sx={{ overflow: 'visible' }}>
-                  <CardContent>
-                    {/* Header Row */}
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-                      <Box sx={{ flex: 1 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                          <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                            {sale.customerName}
-                          </Typography>
-                          {hasCollections && (
-                            <Chip
-                              label={isFullyCollected ? 'Tam Tahsilat' : 'Kısmi Tahsilat'}
-                              size="small"
-                              color={isFullyCollected ? 'success' : 'warning'}
-                              sx={{ fontWeight: 500 }}
-                            />
-                          )}
-                        </Box>
-                        <Typography variant="body2" color="text.secondary">
-                          {formatDate(sale.date)}
-                        </Typography>
-                        {hasCollections && (
-                          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-                            Tahsil Edilen: {totalCollected.toFixed(2)} ₺ | Kalan: {remainingAmount.toFixed(2)} ₺
-                          </Typography>
-                        )}
-                      </Box>
-                      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                        <IconButton
-                          size="small"
-                          color="primary"
-                          onClick={() => handleEditSale(sale)}
-                          disabled={hasCollections}
-                          title={hasCollections ? 'Tahsilatı olan satışlar düzenlenemez' : 'Düzenle'}
-                        >
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton
-                          size="small"
-                          color="error"
-                          onClick={() => sale.id && handleDeleteSale(sale.id)}
-                          disabled={hasCollections}
-                          title={hasCollections ? 'Tahsilatı olan satışlar silinemez' : 'Sil'}
-                        >
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton
-                          size="small"
-                          onClick={() => toggleRow(sale.id || '')}
-                          disabled={!sale.items || sale.items.length === 0}
-                        >
-                          {isExpanded ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}
-                        </IconButton>
-                      </Box>
-                    </Box>
-
-                    {/* Summary Info */}
-                    <Box
-                      sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(4, 1fr)' }, gap: 2, mb: 2 }}
-                    >
-                      <Box>
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          Ara Toplam
-                        </Typography>
-                        <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                          {sale.subtotal?.toFixed(2)} ₺
-                        </Typography>
-                      </Box>
-                      <Box>
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          İndirim
-                        </Typography>
-                        <Typography variant="body1" sx={{ fontWeight: 500, color: 'error.main' }}>
-                          {sale.discount?.toFixed(2)} ₺
-                        </Typography>
-                      </Box>
-                      <Box>
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          Toplam
-                        </Typography>
-                        <Typography variant="body1" sx={{ fontWeight: 700, color: 'primary.main' }}>
-                          {sale.total?.toFixed(2)} ₺
-                        </Typography>
-                      </Box>
-                      <Box>
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          Toplam Kar
-                        </Typography>
-                        <Typography variant="body1" sx={{ fontWeight: 700, color: 'success.main' }}>
-                          {(() => {
-                            const totalProfit =
-                              sale.items?.reduce((sum, item) => {
-                                // Tüm ürünlerin karını hesapla (kendi üretim dahil)
-                                return sum + (item.profit || 0);
-                              }, 0) || 0;
-                            return totalProfit > 0 ? `${totalProfit.toFixed(2)} ₺` : '-';
-                          })()}
-                        </Typography>
-                      </Box>
-                    </Box>
-
-                    {/* Notes */}
-                    {sale.notes && (
-                      <Box sx={{ mb: 2 }}>
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          Notlar
-                        </Typography>
-                        <Typography variant="body2">{sale.notes}</Typography>
-                      </Box>
-                    )}
-
-                    {/* Expandable Items Section */}
-                    <Collapse in={isExpanded} timeout="auto" unmountOnExit>
-                      <Divider sx={{ my: 2 }} />
-                      <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>
-                        Balıklar ({sale.items?.length || 0} ürün)
-                      </Typography>
-                      <Stack spacing={1.5}>
-                        {sale.items?.map((item, index) => (
-                          <Paper key={index} sx={{ p: 2, backgroundColor: theme.palette.grey[50] }}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                              <Typography variant="body1" sx={{ fontWeight: 600 }}>
-                                {item.fishName}
-                              </Typography>
-                              <Chip label={item.categoryName} size="small" sx={{ fontWeight: 500 }} />
-                            </Box>
-                            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 1 }}>
-                              <Box>
-                                <Typography variant="caption" color="text.secondary">
-                                  Boy
-                                </Typography>
-                                <Typography variant="body2">
-                                  {item.size === 'small' ? 'Small' : item.size === 'large' ? 'Large' : 'Medium'}
-                                </Typography>
-                              </Box>
-                              <Box>
-                                <Typography variant="caption" color="text.secondary">
-                                  Adet
-                                </Typography>
-                                <Typography variant="body2">{item.quantity}</Typography>
-                              </Box>
-                              {item.tankId && (
-                                <Box>
-                                  <Typography variant="caption" color="text.secondary">
-                                    Tank
-                                  </Typography>
-                                  <Typography variant="body2">
-                                    {tanks.find((t) => t.id === item.tankId)?.name || item.tankName || '-'}
-                                  </Typography>
-                                </Box>
-                              )}
-                              <Box>
-                                <Typography variant="caption" color="text.secondary">
-                                  Hediye
-                                </Typography>
-                                <Typography variant="body2">{item.gift || 0}</Typography>
-                              </Box>
-                              <Box>
-                                <Typography variant="caption" color="text.secondary">
-                                  Birim Fiyat
-                                </Typography>
-                                <Typography variant="body2">{item.unitPrice.toFixed(2)} ₺</Typography>
-                              </Box>
-                              <Box>
-                                <Typography variant="caption" color="text.secondary">
-                                  Birim Maliyet
-                                </Typography>
-                                <Typography
-                                  variant="body2"
-                                  color={(item.unitCost || 0) === 0 ? 'success.main' : 'text.primary'}
-                                >
-                                  {(item.unitCost || 0) === 0
-                                    ? 'Kendi Üretim'
-                                    : `${Number(item.unitCost || 0).toFixed(2)} ₺`}
-                                </Typography>
-                              </Box>
-                              <Box>
-                                <Typography variant="caption" color="text.secondary">
-                                  Toplam
-                                </Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                  {item.total.toFixed(2)} ₺
-                                </Typography>
-                              </Box>
-                              <Box>
-                                <Typography variant="caption" color="text.secondary">
-                                  Kar
-                                </Typography>
-                                <Typography
-                                  variant="body2"
-                                  sx={{ fontWeight: 600 }}
-                                  color={(item.unitCost || 0) === 0 ? 'text.secondary' : 'success.main'}
-                                >
-                                  {(item.unitCost || 0) === 0
-                                    ? '-'
-                                    : `${(item.profit || 0).toFixed(2)} ₺ (${(item.profitMargin || 0).toFixed(1)}%)`}
-                                </Typography>
-                              </Box>
-                            </Box>
-                          </Paper>
-                        ))}
-                      </Stack>
-                    </Collapse>
-                  </CardContent>
-                </Card>
-              );
-            })
+        <RecordTable
+          rows={filteredSales}
+          columns={[
+            [
+              'Müşteri',
+              (x) => (
+                <>
+                  {x.customerName}
+                  <small>{x.items?.map((i) => i.fishName).join(', ')}</small>
+                </>
+              ),
+              (x) => x.customerName,
+            ],
+            ['Tarih', (x) => displayDate(x.date), (x) => calendarDay(x.date)],
+            ['Adet', (x) => x.items?.reduce((n, i) => n + Number(i.soldQuantity ?? i.quantity), 0)],
+            ['Toplam', (x) => <b>{currency(x.total)}</b>, (x) => x.total],
+            ['Ödenen', (x) => currency(paid(x)), paid],
+            ['Kalan', (x) => currency(due(x)), due],
+            [
+              'Durum',
+              (x) =>
+                due(x) > 0 ? (
+                  <>
+                    <Button size="small" onClick={() => navigate('/collections', { state: { saleId: x.id } })}>
+                      Tahsil et
+                    </Button>
+                    {paid(x) > 0 && <small>Kısmi tahsilat</small>}
+                  </>
+                ) : (
+                  <span className="bom-tag">Kapandı</span>
+                ),
+            ],
+          ]}
+          actions={(x) => (
+            <RecordActions
+              edit={() => handleEditSale(x)}
+              remove={() => x.id && handleDeleteSale(x.id)}
+              reason={
+                received.has(x.id || '')
+                  ? 'Tahsilat var'
+                  : !x.inventoryVersion && x.items?.some((i) => i.tankId)
+                    ? 'Mutabakat gerekli'
+                    : undefined
+              }
+            />
           )}
-        </Box>
-
-        {/* Add/Edit Dialog */}
+          detail={(x) => {
+            const profit = getTopProducts([x], fishes, Infinity).reduce((n, i) => n + i.totalProfit, 0);
+            return (
+              <>
+                <Summary
+                  items={[
+                    ['Ara toplam', currency(x.subtotal)],
+                    ['İndirim', currency(x.discount)],
+                    ['Maliyet', currency(x.total - profit)],
+                    ['Brüt kâr', currency(profit)],
+                  ]}
+                />
+                {x.items?.map((i, j) => (
+                  <p key={j}>
+                    <b>
+                      {i.fishName} · {i.categoryName}
+                    </b>{' '}
+                    · {tanks.find((t) => t.id === i.tankId)?.name || i.tankName || '—'} ·{' '}
+                    {i.size === 'small' ? 'Küçük' : i.size === 'large' ? 'Büyük' : 'Orta'} · {i.quantity} adet ×{' '}
+                    {currency(i.unitPrice)} · {i.gift || 0} hediye · {i.mortality || 0} kayıp · Birim maliyet{' '}
+                    {i.unitCost === 0 ? 'Kendi üretim' : i.unitCost == null ? '—' : currency(i.unitCost)} · Tutar{' '}
+                    {currency(i.total)} · Kâr (indirim öncesi) {i.profit == null ? '—' : currency(i.profit)}{' '}
+                    {i.profitMargin != null &&
+                      '(%' + i.profitMargin.toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ')'}
+                  </p>
+                ))}
+                {x.notes && <p>{x.notes}</p>}
+              </>
+            );
+          }}
+        />
         <Dialog className="bom-editor" open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="md" fullWidth>
           <DialogTitle>{editingSaleId ? 'Satış Güncelle' : 'Yeni Satış Ekle'}</DialogTitle>
           <DialogContent>

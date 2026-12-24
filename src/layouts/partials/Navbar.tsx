@@ -7,7 +7,7 @@ import { Breadcrumb } from '@components';
 import AccountPopover from './AccountPopover';
 import { pages, drawerWidth } from './navigation';
 
-export const APPBAR_HEIGHT = 64;
+export const APPBAR_HEIGHT = 60;
 export default function Navbar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   const navigate = useNavigate();
   const search = useRef<HTMLInputElement>(null);
@@ -29,7 +29,7 @@ export default function Navbar({ onOpenSidebar }: { onOpenSidebar: () => void })
       elevation={0}
       sx={{ bgcolor: 'white', borderBottom: '1px solid #dce7f1', width: { lg: 'calc(100% - ' + drawerWidth + 'px)' } }}
     >
-      <Toolbar sx={{ height: APPBAR_HEIGHT, gap: 1.5 }}>
+      <Toolbar sx={{ minHeight: { sm: APPBAR_HEIGHT }, height: APPBAR_HEIGHT, gap: 1.5 }}>
         <IconButton aria-label="Menüyü aç" sx={{ display: { lg: 'none' } }} onClick={onOpenSidebar}>
           <Menu />
         </IconButton>
@@ -38,11 +38,15 @@ export default function Navbar({ onOpenSidebar }: { onOpenSidebar: () => void })
         </Box>
         <Autocomplete
           options={pages}
+          noOptionsText="Sayfa bulunamadı"
+          filterOptions={(options, { inputValue }) =>
+            options.filter((x) => x.title.toLocaleLowerCase('tr-TR').includes(inputValue.toLocaleLowerCase('tr-TR')))
+          }
           getOptionLabel={(p) => p.title}
           size="small"
           value={null}
           blurOnSelect
-          sx={{ ml: 'auto', width: 285, maxWidth: '62vw' }}
+          sx={{ ml: 'auto', width: 245, maxWidth: '62vw' }}
           onChange={(_, page) => {
             if (page) navigate(page.path);
           }}

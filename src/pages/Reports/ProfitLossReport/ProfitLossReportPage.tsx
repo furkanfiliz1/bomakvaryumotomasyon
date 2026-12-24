@@ -1,5 +1,5 @@
 import { ResponsiveTable } from '../components/ResponsiveTable';
-import { Workspace, group, usePeriod } from 'src/components/Workspace';
+import { Workspace, group, usePeriod, FilterBar, matchesSearch } from 'src/components/Workspace';
 import { calendarMonth } from 'src/utils/reportPeriod';
 
 import {
@@ -41,6 +41,7 @@ const ProfitLossReportPage = () => {
   const [sales, setSales] = useState<Sale[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [query, setQuery] = useState('');
   const { period } = usePeriod();
   const selectedYear = period || 'Tüm dönemler';
   const loadData = async () => {
@@ -80,7 +81,7 @@ const ProfitLossReportPage = () => {
   const reportData = years.flatMap((year) =>
     calculateProfitLossReport(sales, purchases, expenses, year)
       .map((row) => ({ ...row, month: row.month + ' ' + year }))
-      .filter((_, i) => period.length !== 7 || i + 1 === Number(period.slice(5))),
+      .filter((x, i) => matchesSearch(query, x.month) && (period.length !== 7 || i + 1 === Number(period.slice(5)))),
   );
   const totalRevenue = reportData.reduce((sum, item) => sum + item.totalRevenue, 0);
   const totalCost = reportData.reduce((sum, item) => sum + item.totalCost, 0);
@@ -120,6 +121,13 @@ const ProfitLossReportPage = () => {
   return (
     <Box sx={{ p: 3 }}>
       <Workspace
+        title="Kar-Zarar Raporu"
+        action={
+          <Button variant="outlined" startIcon={<Download />} onClick={handleExport} disabled={reportData.length === 0}>
+            CSV İndir
+          </Button>
+        }
+        filters={<FilterBar query={query} setQuery={setQuery} />}
         label="Dönem"
         count={reportData.length}
         loading={loading}
@@ -138,23 +146,7 @@ const ProfitLossReportPage = () => {
           ),
         ]}
       >
-        {/* Header */}
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-          <Box>
-            <Typography variant="h4" sx={{ fontWeight: 700, color: theme.palette.dark?.[800] || '#000', mb: 0.5 }}>
-              Kar-Zarar Raporu
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Aylık gelir, maliyet ve kar analizi
-            </Typography>
-          </Box>
-          <Button variant="outlined" startIcon={<Download />} onClick={handleExport} disabled={reportData.length === 0}>
-            CSV İndir
-          </Button>
-        </Box>
-
-        {/* Özet Kartlar */}
-        <Grid container spacing={3} sx={{ mb: 3 }}>
+        <Grid container spacing={2} sx={{ mb: 3 }}>
           <Grid item xs={12} sm={6} md={3}>
             <ReportCard title="Toplam Gelir" value={totalRevenue} subtitle={`${selectedYear}`} color="success" />
           </Grid>

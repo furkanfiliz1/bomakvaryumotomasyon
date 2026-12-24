@@ -1,3 +1,7 @@
+import { PageHeader } from './shared/PageHeader';
+import RestartAlt from '@mui/icons-material/RestartAlt';
+import Tune from '@mui/icons-material/Tune';
+import { Button } from '@mui/material';
 import { useLocation } from 'react-router-dom';
 import { createContext, useContext, useState, ReactNode } from 'react';
 import { Box, LinearProgress, Paper, Tab, Tabs, Typography } from '@mui/material';
@@ -20,7 +24,7 @@ export function PeriodPicker({ label = 'Dönem', onChange }: { label?: string; o
   const years = reportYears();
   return (
     <label className="bom-period">
-      {label}
+      <span>{label}</span>
       <select
         aria-label={label}
         value={period}
@@ -110,27 +114,110 @@ export function Breakdown({ series }: { series: Series[] }) {
     </div>
   );
 }
-export function Workspace({
+
+export function matchesSearch(query: string, ...fields: unknown[]) {
+  return fields.join(' ').toLocaleLowerCase('tr-TR').includes(query.trim().toLocaleLowerCase('tr-TR'));
+}
+
+export function FilterBar({
+  query,
+  setQuery,
+  active = 0,
+  clear,
   children,
-  series,
-  label,
-  loading,
-  summary,
-  count,
-  onPeriod,
 }: {
+  query: string;
+  setQuery: (value: string) => void;
+  active?: number;
+  clear?: () => void;
+  children?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const { period, setPeriod } = usePeriod();
+  const count = active + Number(Boolean(query)) + Number(Boolean(period));
+  return (
+    <div className="bom-filters">
+      <input
+        aria-label="Listede ara"
+        placeholder="Listede ara"
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {children && (
+        <Button
+          className="bom-refine"
+          variant="outlined"
+          startIcon={<Tune />}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          Filtreler{active ? ' · ' + active : ''}
+        </Button>
+      )}
+      {children && <div className={'bom-fields' + (open ? ' expanded' : '')}>{children}</div>}
+      <Button
+        variant="outlined"
+        startIcon={<RestartAlt />}
+        onClick={() => {
+          setQuery('');
+          setPeriod('');
+          clear?.();
+        }}
+      >
+        Temizle{count ? ' · ' + count : ''}
+      </Button>
+    </div>
+  );
+}
+
+interface WorkspaceProps {
   children: ReactNode;
   series: Series[];
+  title: string;
   label: string;
   loading: boolean;
   summary?: ReactNode;
   count: number;
   onPeriod?: (v: string) => void;
-}) {
+  action?: ReactNode;
+  filters?: ReactNode;
+  tabs?: ReactNode;
+  total?: ReactNode;
+}
+export function Workspace({
+  children,
+  series,
+  title,
+  label,
+  loading,
+  summary,
+  count,
+  onPeriod,
+  action,
+  filters,
+  tabs,
+  total,
+}: WorkspaceProps) {
   const location = useLocation();
   const [analysis, setAnalysis] = useState(location.state?.analysis === true);
+  const { period } = usePeriod();
+  const periodName =
+    period.length === 7
+      ? new Date(period + '-01T12:00:00').toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' })
+      : period || 'Tüm dönemler';
   return (
     <>
+      <PageHeader
+        title={title}
+        subtitle={label + ' · ' + periodName}
+        rightContent={
+          <>
+            <PeriodPicker label={label} onChange={onPeriod} />
+            {action}
+          </>
+        }
+      />
       <div className="bom-switch">
         <Tabs value={Number(analysis)} onChange={(_, v) => setAnalysis(v === 1)} aria-label="Sayfa görünümü">
           <Tab id="list-tab" aria-controls="list-panel" icon={<List />} iconPosition="start" label="Liste" />
@@ -142,23 +229,27 @@ export function Workspace({
             label="Analiz"
           />
         </Tabs>
-        <PeriodPicker label={label} onChange={onPeriod} />
+        {tabs}
       </div>
       {summary}
-      <div hidden={!analysis} role="tabpanel" id="analysis-panel" aria-labelledby="analysis-tab">
+      <div
+        className={filters ? 'bom-list' + (location.pathname.startsWith('/reports/') ? ' bom-report-list' : '') : ''}
+      >
+        {filters}
         {loading ? (
           <LinearProgress />
         ) : (
-          <>
-            <Typography variant="body2" mb={2}>
-              Liste filtrelerine göre {count.toLocaleString('tr-TR')} kayıt
-            </Typography>
-            <Breakdown series={series} />
-          </>
+          <div className="bom-count">
+            <span>{count.toLocaleString('tr-TR')} kayıt</span>
+            <b>{total}</b>
+          </div>
         )}
+        <div hidden={analysis} role="tabpanel" id="list-panel" aria-labelledby="list-tab">
+          {children}
+        </div>
       </div>
-      <div hidden={analysis} role="tabpanel" id="list-panel" aria-labelledby="list-tab">
-        {children}
+      <div hidden={!analysis} role="tabpanel" id="analysis-panel" aria-labelledby="analysis-tab">
+        {!loading && <Breakdown series={series} />}
       </div>
     </>
   );

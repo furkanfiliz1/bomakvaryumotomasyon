@@ -20,4 +20,4 @@ export const groups = [
   { title: 'Üretim ve stok', paths: ['/tanks', '/tank-stocks'] },
   { title: 'Yönetim', paths: ['/fish/categories', '/fish/species', '/users'] },
 ];
-export const drawerWidth = 240;
+export const drawerWidth = 232;

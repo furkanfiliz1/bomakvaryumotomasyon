@@ -1,3 +1,4 @@
+import { calendarMonth } from '../../../utils/reportPeriod';
 import { Sale } from '../../../types/sale';
 import { Purchase } from '../../../types/purchase';
 import { Expense } from '../../../types/expense';
@@ -157,8 +158,8 @@ export const calculateProfitLossReport = (
   // Satışları hesapla (gelir ve maliyet)
   sales.forEach((sale) => {
     const date = sale.date?.toDate?.();
-    if (date && date.getFullYear() === year) {
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    if (date) {
+      const monthKey = calendarMonth(date);
       if (monthlyData[monthKey]) {
         monthlyData[monthKey].totalRevenue += sale.total;
         const cost = sale.items.reduce(
@@ -173,8 +174,8 @@ export const calculateProfitLossReport = (
 
   expenses.forEach((expense) => {
     const date = expense.date?.toDate?.();
-    if (date && date.getFullYear() === year) {
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    if (date) {
+      const monthKey = calendarMonth(date);
       if (monthlyData[monthKey]) {
         monthlyData[monthKey].totalExpenses += expense.amount;
       }

@@ -1,11 +1,10 @@
 import { ResponsiveTable } from '../components/ResponsiveTable';
-import { Workspace, group, usePeriod } from 'src/components/Workspace';
+import { Workspace, group, usePeriod, FilterBar, matchesSearch } from 'src/components/Workspace';
 import { inPeriod } from 'src/utils/reportPeriod';
 import {
   Box,
   CircularProgress,
   Typography,
-  useTheme,
   Grid,
   Card,
   CardContent,
@@ -29,11 +28,11 @@ import { ReportCard } from '../components/ReportCard';
 import { Download } from '@mui/icons-material';
 
 const StockReportPage = () => {
-  const theme = useTheme();
   const notice = useNotice();
 
   const [loading, setLoading] = useState(false);
   const [tankStocks, setTankStocks] = useState<TankStock[]>([]);
+  const [query, setQuery] = useState('');
   const { period } = usePeriod();
 
   const loadData = async () => {
@@ -59,7 +58,13 @@ const StockReportPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const reportData = calculateStockReport(tankStocks.filter((x) => inPeriod(x.lastUpdated, period)));
+  const reportData = calculateStockReport(
+    tankStocks.filter(
+      (x) =>
+        inPeriod(x.lastUpdated, period) &&
+        matchesSearch(query, x.tankName, x.fishTypeName, x.categoryName, x.estimated ? 'Tahmini' : 'Net'),
+    ),
+  );
   const exact = reportData.filter((x) => !x.estimated);
   const estimate = reportData.filter((x) => x.estimated).reduce((n, x) => n + x.quantity, 0);
   const totalQuantity = exact.reduce((sum, item) => sum + item.quantity, 0);
@@ -122,6 +127,13 @@ const StockReportPage = () => {
   return (
     <Box sx={{ p: 3 }}>
       <Workspace
+        title="Stok Raporu"
+        action={
+          <Button variant="outlined" startIcon={<Download />} onClick={handleExport} disabled={reportData.length === 0}>
+            CSV İndir
+          </Button>
+        }
+        filters={<FilterBar query={query} setQuery={setQuery} />}
         label="Son güncelleme"
         count={reportData.length}
         loading={loading}
@@ -142,23 +154,7 @@ const StockReportPage = () => {
           ),
         ]}
       >
-        {/* Header */}
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-          <Box>
-            <Typography variant="h4" sx={{ fontWeight: 700, color: theme.palette.dark?.[800] || '#000', mb: 0.5 }}>
-              Stok Raporu
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Tank bazlı stok durumu ve değer analizi
-            </Typography>
-          </Box>
-          <Button variant="outlined" startIcon={<Download />} onClick={handleExport} disabled={reportData.length === 0}>
-            CSV İndir
-          </Button>
-        </Box>
-
-        {/* Özet Kartlar */}
-        <Grid container spacing={3} sx={{ mb: 3 }}>
+        <Grid container spacing={2} sx={{ mb: 3 }}>
           <Grid item xs={12} sm={6} md={3}>
             <ReportCard
               title="Net stok"
@@ -189,7 +185,7 @@ const StockReportPage = () => {
         </Grid>
 
         {/* İkinci Sıra Kartlar */}
-        <Grid container spacing={3} sx={{ mb: 3 }}>
+        <Grid container spacing={2} sx={{ mb: 3 }}>
           <Grid item xs={12} sm={6} md={4}>
             <ReportCard
               title="Düşük Stok"

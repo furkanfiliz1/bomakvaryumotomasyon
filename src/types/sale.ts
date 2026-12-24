@@ -22,6 +22,7 @@ export interface SaleItem {
 
 export interface Sale {
   id?: string;
+  inventoryVersion?: number;
   customerId: string;
   customerName: string;
   date: Timestamp;
@@ -32,7 +33,7 @@ export interface Sale {
   notes?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
-  
+
   // NEW: Payment tracking fields
   paidAmount?: number;
   remainingAmount?: number;

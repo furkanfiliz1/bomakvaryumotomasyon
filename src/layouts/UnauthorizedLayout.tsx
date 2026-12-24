@@ -15,11 +15,13 @@ export default function UnauthorizedLayout() {
   const navigate = useNavigate();
   const { token } = useAppSelector((state) => state.auth);
 
-  const ContentStyle = styled(Box)(({ theme }) => ({
+  const ContentStyle = styled(Box)(() => ({
     backgroundColor: '#fff',
-    border: `1px solid ${theme.palette.grey.A300}`,
-    borderTop: '4px solid ' + theme.palette.error[700],
-    borderRadius: '12px',
+    width: '100%',
+    padding: smDown ? '24px 20px' : '36px',
+    border: '1px solid #dce6f1',
+    borderRadius: 16,
+    boxShadow: '0 14px 46px #09274510',
     display: 'flex',
     alignItems: 'center',
     justifyContent: smDown ? 'flex-start' : 'space-between',
@@ -37,15 +39,13 @@ export default function UnauthorizedLayout() {
         sx={{
           flex: 1,
           p: smDown ? 2 : 4,
-          backgroundColor: '#f5f6fa',
-          backgroundImage: 'url(/assets/backgrounds/login-pattern.png)',
-          backgroundPosition: 'bottom right',
-          minHeight: '100vh',
-          backgroundRepeat: 'no-repeat',
-          backkgroundSize: '100% 100%',
+          backgroundColor: '#f3f7fb',
+          minHeight: '100dvh',
+          justifyContent: 'center',
           display: 'flex',
           flexDirection: 'column',
-        }}>
+        }}
+      >
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
           <ContentStyle>
             <Outlet />

@@ -36,3 +36,8 @@ test('month and year end include the complete last day',()=>{
  assert.equal(api.periodBounds('2025')[1].getMonth(),11);
  assert.deepEqual([...api.periodBounds('')],[null,null]);
 });
+test('İstanbul gece yarısı UTC gününden önce başlar',()=>{
+ assert.equal(api.calendarDay('2026-12-31T21:00:00Z'),'2027-01-01');
+ assert.equal(api.inDateRange('2026-12-31T20:59:59Z',null,'2026-12-31'),true);
+ assert.equal(api.inDateRange('2026-12-31T21:00:00Z',null,'2026-12-31'),false);
+});

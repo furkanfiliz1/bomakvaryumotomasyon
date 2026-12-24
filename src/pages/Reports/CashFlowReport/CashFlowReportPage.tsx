@@ -1,11 +1,10 @@
 import { ResponsiveTable } from '../components/ResponsiveTable';
-import { Workspace, group, usePeriod } from 'src/components/Workspace';
+import { Workspace, group, usePeriod, FilterBar, matchesSearch } from 'src/components/Workspace';
 import { inPeriod } from 'src/utils/reportPeriod';
 import {
   Box,
   CircularProgress,
   Typography,
-  useTheme,
   Grid,
   Card,
   CardContent,
@@ -28,6 +27,7 @@ import { Download } from '@mui/icons-material';
 
 const formatDateTime = (date: Date): string => {
   return new Date(date).toLocaleString('tr-TR', {
+    timeZone: 'Europe/Istanbul',
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -37,7 +37,6 @@ const formatDateTime = (date: Date): string => {
 };
 
 const CashFlowReportPage = () => {
-  const theme = useTheme();
   const notice = useNotice();
 
   const [loading, setLoading] = useState(false);
@@ -67,8 +66,13 @@ const CashFlowReportPage = () => {
   }, []);
 
   // İşlemleri tarihe göre sırala
+  const [query, setQuery] = useState('');
   const { period } = usePeriod();
-  const transactions = allTransactions.filter((x) => inPeriod(x.createdAt, period));
+  const transactions = allTransactions.filter(
+    (x) =>
+      inPeriod(x.createdAt, period) &&
+      matchesSearch(query, x.username, x.description, x.type === 'income' ? 'Gelir' : 'Gider'),
+  );
   const sortedTransactions = [...transactions].sort((a, b) => {
     const dateA = new Date(a.createdAt || 0);
     const dateB = new Date(b.createdAt || 0);
@@ -124,6 +128,18 @@ const CashFlowReportPage = () => {
   return (
     <Box sx={{ p: 3 }}>
       <Workspace
+        title="Kasa Raporu"
+        action={
+          <Button
+            variant="outlined"
+            startIcon={<Download />}
+            onClick={handleExport}
+            disabled={transactions.length === 0}
+          >
+            CSV İndir
+          </Button>
+        }
+        filters={<FilterBar query={query} setQuery={setQuery} />}
         label="Dönem"
         count={transactions.length}
         loading={loading}
@@ -136,26 +152,7 @@ const CashFlowReportPage = () => {
           ),
         ]}
       >
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-          <Box>
-            <Typography variant="h4" sx={{ fontWeight: 700, color: theme.palette.dark?.[800] || '#000', mb: 0.5 }}>
-              Kasa Raporu
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Nakit akışı ve kasa bakiye geçmişi
-            </Typography>
-          </Box>
-          <Button
-            variant="outlined"
-            startIcon={<Download />}
-            onClick={handleExport}
-            disabled={transactions.length === 0}
-          >
-            CSV İndir
-          </Button>
-        </Box>
-
-        <Grid container spacing={3} sx={{ mb: 3 }}>
+        <Grid container spacing={2} sx={{ mb: 3 }}>
           <Grid item xs={12} sm={6} md={3}>
             <ReportCard
               title="Dönem farkı"

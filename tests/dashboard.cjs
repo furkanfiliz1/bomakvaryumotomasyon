@@ -4,11 +4,13 @@ const ts = require('typescript');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const api = {};
+const period = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/utils/reportPeriod.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:period});
 vm.runInNewContext(
   ts.transpileModule(fs.readFileSync('src/pages/Dashboard/dashboard-analytics.utils.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText,
-  { exports: api },
+  { exports: api, require: () => period },
 );
 test('a species sold from two sources keeps both sources after an order discount', () => {
   const item = { fishId: 'silver', fishName: 'Silver', quantity: 10, soldQuantity: 10, total: 100, gift: 2 };
@@ -43,4 +45,12 @@ test('monthly trend includes purchases once and leaves receipts separate', () =>
   )[11];
   assert.equal(dec.profit, 55);
   assert.equal(dec.collections, 70);
+});
+test('tahsilat satışa bağlanır, sonraki ayın ödemesi dahil, gelecekteki ve ilgisiz ödemeler hariç',()=>{
+ const sale={id:'s',customerId:'c',total:200};
+ const payment={customerId:'c',saleId:'s',date:'2026-03-01',collectedAmount:50};
+ const [customer]=api.calculateCustomerCollections([sale],[payment,{...payment,saleId:'other'},{...payment,date:'2026-03-03'}],new Date('2026-03-02'));
+ assert.equal(customer.totalCollected,50);
+ assert.equal(customer.collectionRate,25);
+ assert.equal(customer.remaining,150);
 });

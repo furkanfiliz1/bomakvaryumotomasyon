@@ -31,6 +31,7 @@ export const salesService = {
       const data = doc.data();
       sales.push({
         id: doc.id,
+        inventoryVersion: data.inventoryVersion,
         customerId: data.customerId || '',
         customerName: data.customerName || '',
         date: data.date,

@@ -13,20 +13,21 @@ export interface PurchaseItem {
 
 export interface Purchase {
   id?: string;
+  inventoryVersion?: number;
   supplierId?: string;
-  
+
   date: Timestamp;
   monthKey: string;
   year: number;
-  
+
   items: PurchaseItem[];
-  
+
   grossTotal: number;
   travelCost?: number;
   totalCostWithShipping: number;
-  
+
   notes?: string;
-  
+
   createdAt: Timestamp;
   createdBy?: string;
 }

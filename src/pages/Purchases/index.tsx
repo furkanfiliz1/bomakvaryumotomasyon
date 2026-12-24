@@ -1,5 +1,6 @@
-import EditIcon from '@mui/icons-material/Edit';
-import { Workspace, usePeriod, group, Summary } from 'src/components/Workspace';
+import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
+import { displayDate, calendarDay, inDateRange } from 'src/utils/reportPeriod';
+import { Workspace, FilterBar, matchesSearch, usePeriod, group, Summary } from 'src/components/Workspace';
 import { inPeriod, dayNumber } from 'src/utils/reportPeriod';
 import { formatTurkishCurrency as currency } from 'src/utils/currency';
 import { useQuickEntry } from '../../hooks/useQuickEntry';
@@ -15,25 +16,11 @@ import {
   IconButton,
   CircularProgress,
   Stack,
-  Collapse,
-  Drawer,
-  Badge,
-  Grid,
-  Card,
-  CardContent,
   TextField,
-  Chip,
   Tabs,
   Tab,
 } from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import FilterListIcon from '@mui/icons-material/FilterList';
-import CategoryIcon from '@mui/icons-material/Category';
-import PaymentIcon from '@mui/icons-material/Payment';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -83,10 +70,7 @@ const PurchasesPage = () => {
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
-  const [expandedPurchaseId, setExpandedPurchaseId] = useState<string | null>(null);
-  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [currentTab, setCurrentTab] = useState(0);
-  const [fishDetailsOpen, setFishDetailsOpen] = useState(false);
 
   // Items state
   const [purchaseItems, setPurchaseItems] = useState<
@@ -106,7 +90,7 @@ const PurchasesPage = () => {
   // Form with proper typing
   const form = useForm<PurchaseFormData>({
     defaultValues: {
-      date: new Date().toISOString().split('T')[0],
+      date: calendarDay(new Date()),
       supplierId: '',
       travelCost: undefined,
       notes: '',
@@ -222,6 +206,7 @@ const PurchasesPage = () => {
   }, [filterSupplierId, filterCategoryId, filterFishTypeId, filterStartDate, filterEndDate]);
 
   // Filtered purchases based on form filters
+  const [query, setQuery] = useState('');
   const { period } = usePeriod();
   const matchedRows = useMemo(() => {
     let filtered = [...purchasesWithPayments];
@@ -274,8 +259,23 @@ const PurchasesPage = () => {
     filterEndDate,
     fishes,
   ]);
-  const filteredPurchases = useMemo(() => matchedRows.filter((r) => inPeriod(r.date, period)), [matchedRows, period]);
-
+  const supplierName = (x: Purchase) => suppliers.find((s) => s.id === x.supplierId)?.name || x.supplierId || '—';
+  const fishName = (id: string) => fishes.find((f) => f.id === id)?.name || 'Bilinmeyen';
+  const filteredPurchases = useMemo(
+    () =>
+      matchedRows.filter(
+        (x) =>
+          inPeriod(x.date, period) &&
+          (currentTab !== 1 || x.remainingAmount > 0) &&
+          matchesSearch(
+            query,
+            suppliers.find((s) => s.id === x.supplierId)?.name,
+            x.notes,
+            ...(x.items || []).flatMap((i) => [fishes.find((f) => f.id === i.fishTypeId)?.name, i.note]),
+          ),
+      ),
+    [matchedRows, period, query, currentTab, suppliers, fishes],
+  );
   // Calculate statistics
   const statistics = useMemo(() => {
     // Group by fish type
@@ -708,7 +708,7 @@ const PurchasesPage = () => {
     setEditingPurchaseId(null);
     setPurchaseItems([]);
     form.reset({
-      date: new Date().toISOString().split('T')[0],
+      date: calendarDay(new Date()),
       supplierId: '',
       travelCost: 0,
       notes: '',
@@ -723,7 +723,7 @@ const PurchasesPage = () => {
     if (!purchase.id) return;
     setEditingPurchaseId(purchase.id);
     form.reset({
-      date: purchase.date.toDate().toISOString().slice(0, 10),
+      date: calendarDay(purchase.date),
       supplierId: purchase.supplierId || '',
       travelCost: purchase.travelCost || 0,
       notes: purchase.notes || '',
@@ -748,506 +748,230 @@ const PurchasesPage = () => {
   };
 
   useQuickEntry(handleOpenDialog);
-  const visiblePayments = payments.filter(
-    (p) => inPeriod(p.date, period) && (!filterSupplierId || p.supplierId === filterSupplierId),
-  );
+  const visiblePayments = payments.filter((p) => {
+    if (
+      !inPeriod(p.date, period) ||
+      !inDateRange(p.date, filterStartDate, filterEndDate) ||
+      !matchesSearch(query, p.supplierName, p.notes)
+    )
+      return false;
+    if (filterSupplierId && p.supplierId !== filterSupplierId) return false;
+    if (!filterCategoryId && !filterFishTypeId) return true;
+    return purchases
+      .find((x) => x.id === p.purchaseId)
+      ?.items?.some(
+        (i) =>
+          (!filterFishTypeId || i.fishTypeId === filterFishTypeId) &&
+          (!filterCategoryId || fishes.find((f) => f.id === i.fishTypeId)?.categoryId === filterCategoryId),
+      );
+  });
+  const history = currentTab === 2;
+  const paidTotal = visiblePayments.reduce((n, x) => n + Number(x.paidAmount), 0);
   return (
     <Box sx={{ p: 2 }}>
       <Workspace
-        count={filteredPurchases.length}
+        title="Alışlar"
+        count={history ? visiblePayments.length : filteredPurchases.length}
         loading={loading}
-        label="İşlem tarihi"
-        series={[
-          group(
-            'Tedarikçiye göre alış',
-            filteredPurchases,
-            (x) => suppliers.find((s) => s.id === x.supplierId)?.name,
-            (x) => x.totalCostWithShipping,
-          ),
-          group(
-            'Balık türü · adet',
-            statistics.fishTypeArray,
-            (x) => x.fishName,
-            (x) => x.totalQty,
-            false,
-          ),
-          group(
-            'Kategori tutarı · yol hariç',
-            statistics.fishTypeArray,
-            (x) => x.categoryName,
-            (x) => x.totalAmount,
-          ),
-        ]}
+        label={history ? 'Ödeme tarihi' : 'Alış tarihi'}
+        tabs={
+          <Tabs value={currentTab} onChange={(_, v) => setCurrentTab(v)} variant="scrollable" aria-label="Alış durumu">
+            <Tab label="Alışlar" />
+            <Tab label="Ödenecekler" />
+            <Tab label="Ödeme geçmişi" />
+          </Tabs>
+        }
+        total={'Toplam ' + currency(history ? paidTotal : statistics.totalAmount)}
+        series={
+          history
+            ? [
+                group(
+                  'Tedarikçiye yapılan ödemeler',
+                  visiblePayments,
+                  (x) => x.supplierName,
+                  (x) => x.paidAmount,
+                ),
+              ]
+            : [
+                group('Tedarikçiye göre alış', filteredPurchases, supplierName, (x) => x.totalCostWithShipping),
+                group(
+                  'Balık türü · adet',
+                  statistics.fishTypeArray,
+                  (x) => x.fishName,
+                  (x) => x.totalQty,
+                  false,
+                ),
+                group(
+                  'Kategori tutarı · yol hariç',
+                  statistics.fishTypeArray,
+                  (x) => x.categoryName,
+                  (x) => x.totalAmount,
+                ),
+                group('Tedarikçiye göre yol parası', filteredPurchases, supplierName, (x) => x.travelCost || 0),
+              ]
+        }
         summary={
-          <Summary
-            items={[
-              ['Balık türü', statistics.totalFishTypes],
-              ['Toplam adet', statistics.totalQuantity.toLocaleString('tr-TR')],
-              ['Toplam tutar', currency(statistics.totalAmount)],
-              ['Toplam ödenen', currency(statistics.totalPaid)],
-              ['Toplam ödenecek', currency(statistics.totalPayable)],
-            ]}
-          />
+          history ? (
+            <Summary items={[['Toplam ödeme', currency(paidTotal)]]} />
+          ) : (
+            <>
+              <Summary
+                items={[
+                  ['Balık türü', statistics.totalFishTypes],
+                  ['Toplam adet', statistics.totalQuantity.toLocaleString('tr-TR')],
+                  ['Toplam tutar', currency(statistics.totalAmount)],
+                  ['Toplam ödenen', currency(statistics.totalPaid)],
+                  ['Toplam ödenecek', currency(statistics.totalPayable)],
+                ]}
+              />
+              <details>
+                <summary>Kategori ve tür detayları · yol hariç</summary>
+                {Object.entries(statistics.categorizedFishTypes).map(([id, items]) => (
+                  <div key={id}>
+                    <Typography px={2} variant="h6">
+                      {items[0].categoryName}
+                    </Typography>
+                    {items.map((i) => (
+                      <Summary
+                        key={i.fishId}
+                        items={[
+                          [i.fishName, i.totalQty.toLocaleString('tr-TR') + ' adet'],
+                          ['Tutar', currency(i.totalAmount)],
+                        ]}
+                      />
+                    ))}
+                  </div>
+                ))}
+                <Typography px={2} pb={2}>
+                  Yol parası {currency(filteredPurchases.reduce((n, x) => n + Number(x.travelCost || 0), 0))}
+                </Typography>
+              </details>
+            </>
+          )
+        }
+        action={
+          <Button variant="contained" onClick={handleOpenDialog}>
+            ＋ Yeni alış
+          </Button>
+        }
+        filters={
+          <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
+            <select aria-label="Tedarikçi" {...filterForm.register('supplierId')}>
+              <option value="">Tedarikçi</option>
+              {supplierOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Kategori" {...filterForm.register('categoryId')}>
+              <option value="">Kategori</option>
+              {categoryOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Balık türü" {...filterForm.register('fishTypeId')}>
+              <option value="">Balık türü</option>
+              {fishOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <input
+              aria-label="Başlangıç tarihi"
+              title="Başlangıç tarihi"
+              type="date"
+              {...filterForm.register('startDate')}
+            />
+            <input aria-label="Bitiş tarihi" title="Bitiş tarihi" type="date" {...filterForm.register('endDate')} />
+          </FilterBar>
         }
       >
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', mb: 3 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-            <Badge badgeContent={activeFilterCount} color="primary">
-              <Button
-                variant="outlined"
-                color="primary"
-                startIcon={<FilterListIcon />}
-                onClick={() => setFilterDrawerOpen(true)}
-                size="small"
-              >
-                Filtreler
-              </Button>
-            </Badge>
-            {activeFilterCount > 0 && (
-              <Button
-                variant="text"
-                color="error"
-                onClick={() =>
-                  filterForm.reset({ supplierId: '', categoryId: '', fishTypeId: '', startDate: '', endDate: '' })
+        {history ? (
+          <RecordTable
+            rows={visiblePayments}
+            columns={[
+              ['Tedarikçi', (x) => x.supplierName, (x) => x.supplierName],
+              ['Tarih', (x) => displayDate(x.date), (x) => calendarDay(x.date)],
+              ['Alış toplamı', (x) => currency(x.purchaseTotal), (x) => x.purchaseTotal],
+              ['Ödenen', (x) => currency(x.paidAmount), (x) => x.paidAmount],
+              ['Not', (x) => x.notes],
+            ]}
+          />
+        ) : (
+          <RecordTable
+            rows={filteredPurchases}
+            columns={[
+              [
+                'Tedarikçi',
+                (x) => (
+                  <>
+                    {supplierName(x)}
+                    <small>{x.items?.map((i) => fishName(i.fishTypeId)).join(', ')}</small>
+                  </>
+                ),
+                supplierName,
+              ],
+              ['Tarih', (x) => displayDate(x.date), (x) => calendarDay(x.date)],
+              ['Adet', (x) => x.items?.reduce((n, i) => n + Number(i.qty), 0)],
+              ['Toplam', (x) => <b>{currency(x.totalCostWithShipping)}</b>, (x) => x.totalCostWithShipping],
+              ['Ödenen', (x) => currency(x.totalPaid), (x) => x.totalPaid],
+              ['Kalan', (x) => currency(x.remainingAmount), (x) => x.remainingAmount],
+              [
+                'Durum',
+                (x) =>
+                  x.remainingAmount > 0 ? (
+                    <>
+                      <Button size="small" onClick={() => handleOpenPartialPayment(x)}>
+                        Kısmi öde
+                      </Button>
+                      <Button size="small" onClick={() => handleOpenFullPayment(x)}>
+                        Tam öde
+                      </Button>
+                    </>
+                  ) : (
+                    <span className="bom-tag">Kapandı</span>
+                  ),
+              ],
+            ]}
+            actions={(x) => (
+              <RecordActions
+                edit={() => editPurchase(x)}
+                remove={() => x.id && handleDeletePurchase(x.id)}
+                reason={
+                  x.totalPaid > 0 || payments.some((p) => p.purchaseId === x.id)
+                    ? 'Ödeme var'
+                    : !x.inventoryVersion && x.items?.some((i) => i.tankId)
+                      ? 'Mutabakat gerekli'
+                      : undefined
                 }
-                size="small"
-              >
-                Temizle
-              </Button>
+              />
             )}
-            <Button variant="contained" color="primary" startIcon={<AddIcon />} onClick={handleOpenDialog} size="small">
-              Yeni Alış Ekle
-            </Button>
-          </Box>
-        </Box>
-
-        {/* Fish Type Details */}
-        {statistics.fishTypeArray.length > 0 && (
-          <Paper sx={{ p: 2, mb: 3 }}>
-            <Box
-              sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, cursor: 'pointer' }}
-              onClick={() => setFishDetailsOpen(!fishDetailsOpen)}
-            >
-              <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                Balık Kategorilerine Göre Detaylar
-              </Typography>
-              <IconButton size="small">{fishDetailsOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}</IconButton>
-            </Box>
-            <Collapse in={fishDetailsOpen} timeout="auto" unmountOnExit>
-              <Stack spacing={3}>
-                {Object.entries(statistics.categorizedFishTypes).map(([categoryId, fishTypes]) => {
-                  const categoryName =
-                    categoryId === 'uncategorized' ? 'Kategori Yok' : fishTypes[0]?.categoryName || 'Bilinmeyen';
-                  const categoryTotal = fishTypes.reduce((sum, fish) => sum + fish.totalAmount, 0);
-                  const categoryQty = fishTypes.reduce((sum, fish) => sum + fish.totalQty, 0);
-
-                  return (
-                    <Box key={categoryId}>
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          mb: 2,
-                          pb: 1,
-                          borderBottom: '2px solid',
-                          borderColor: 'primary.main',
-                        }}
-                      >
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <CategoryIcon color="primary" />
-                          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                            {categoryName}
-                          </Typography>
-                        </Box>
-                        <Box sx={{ textAlign: 'right' }}>
-                          <Typography variant="body2" color="text.secondary">
-                            Toplam: {categoryQty} adet
-                          </Typography>
-                          <Typography variant="body2" sx={{ fontWeight: 600, color: theme.palette.success.main }}>
-                            ₺{categoryTotal.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
-                          </Typography>
-                        </Box>
-                      </Box>
-                      <Grid container spacing={2}>
-                        {fishTypes.map((fishType) => (
-                          <Grid item xs={12} sm={6} md={4} lg={3} key={fishType.fishId}>
-                            <Card variant="outlined" sx={{ height: '100%' }}>
-                              <CardContent>
-                                <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
-                                  {fishType.fishName}
-                                </Typography>
-                                <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                                  <Typography variant="body2" color="text.secondary">
-                                    Miktar:
-                                  </Typography>
-                                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                    {fishType.totalQty} adet
-                                  </Typography>
-                                </Box>
-                                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                                  <Typography variant="body2" color="text.secondary">
-                                    Tutar:
-                                  </Typography>
-                                  <Typography
-                                    variant="body2"
-                                    sx={{ fontWeight: 600, color: theme.palette.success.main }}
-                                  >
-                                    ₺{fishType.totalAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
-                                  </Typography>
-                                </Box>
-                              </CardContent>
-                            </Card>
-                          </Grid>
-                        ))}
-                      </Grid>
-                    </Box>
-                  );
-                })}
-              </Stack>
-            </Collapse>
-          </Paper>
-        )}
-
-        {/* Filter Drawer */}
-        <Drawer anchor="right" open={filterDrawerOpen} onClose={() => setFilterDrawerOpen(false)}>
-          <Box sx={{ width: 400, p: 3 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-              <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                Filtreler
-              </Typography>
-            </Box>
-            <Form form={filterForm} schema={purchaseFilterSchemaWithOptions} onSubmit={(e) => e.preventDefault()} />
-            <Box sx={{ mt: 3, display: 'flex', gap: 2 }}>
-              <Button
-                variant="outlined"
-                onClick={() =>
-                  filterForm.reset({ supplierId: '', categoryId: '', fishTypeId: '', startDate: '', endDate: '' })
-                }
-                fullWidth
-              >
-                Temizle
-              </Button>
-              <Button variant="contained" onClick={() => setFilterDrawerOpen(false)} fullWidth>
-                Uygula
-              </Button>
-            </Box>
-          </Box>
-        </Drawer>
-
-        {/* Tabs */}
-        <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
-          <Tabs value={currentTab} onChange={(_, newValue) => setCurrentTab(newValue)}>
-            <Tab label="Alışlar" />
-            <Tab
-              label={
-                <Badge badgeContent={filteredPurchases.filter((p) => p.remainingAmount > 0).length} color="error">
-                  Ödenecekler
-                </Badge>
-              }
-            />
-          </Tabs>
-        </Box>
-
-        {/* Alışlar Tab */}
-        {currentTab === 0 && (
-          <>
-            {loading ? (
-              <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-                <CircularProgress />
-              </Box>
-            ) : filteredPurchases.length === 0 ? (
-              <Paper sx={{ p: 3 }}>
-                <Typography color="text.secondary">
-                  {purchases.length === 0
-                    ? 'Henüz alış kaydı bulunmuyor. Yeni alış eklemek için yukarıdaki butonu kullanın.'
-                    : 'Filtreye uygun alış bulunamadı'}
-                </Typography>
-              </Paper>
-            ) : (
-              <Stack spacing={2}>
-                {filteredPurchases.map((purchase) => {
-                  const isExpanded = expandedPurchaseId === purchase.id;
-
-                  return (
-                    <Paper key={purchase.id} sx={{ p: 2 }}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <Box sx={{ flex: 1 }}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                            <Typography variant="h6">
-                              Tarih: {purchase.date?.toDate?.()?.toLocaleDateString('tr-TR') || '-'}
-                            </Typography>
-                            <IconButton
-                              size="small"
-                              onClick={() => setExpandedPurchaseId(isExpanded ? null : purchase.id!)}
-                            >
-                              {isExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                            </IconButton>
-                          </Box>
-
-                          {purchase.supplierId && (
-                            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 0.5 }}>
-                              Tedarikçi:{' '}
-                              {suppliers.find((s) => s.id === purchase.supplierId)?.name || purchase.supplierId}
-                            </Typography>
-                          )}
-                          <Typography variant="body2" color="text.secondary">
-                            Ürün Sayısı: {purchase.items?.length || 0}
-                          </Typography>
-                          <Typography variant="body2" color="text.secondary">
-                            Ara Toplam: ₺{purchase.grossTotal?.toFixed(2) || '0.00'}
-                          </Typography>
-                          {purchase.travelCost && purchase.travelCost > 0 && (
-                            <Typography variant="body2" color="text.secondary">
-                              Yol Parası: ₺{Number(purchase.travelCost).toFixed(2)}
-                            </Typography>
-                          )}
-                          <Typography variant="body1" sx={{ mt: 1, fontWeight: 600 }}>
-                            Toplam Maliyet: ₺{purchase.totalCostWithShipping?.toFixed(2) || '0.00'}
-                          </Typography>
-
-                          {/* Collapsible Items Section */}
-                          <Collapse in={isExpanded} timeout="auto" unmountOnExit>
-                            <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
-                              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
-                                Alınan Balıklar:
-                              </Typography>
-                              <Stack spacing={1}>
-                                {purchase.items?.map((item, index) => {
-                                  const fish = fishes.find((f) => f.id === item.fishTypeId);
-                                  const category = categories.find((c) => c.id === fish?.categoryId);
-                                  const tank = tanks.find((t) => t.id === item.tankId);
-
-                                  return (
-                                    <Paper key={index} sx={{ p: 1.5, backgroundColor: 'grey.50' }}>
-                                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                        {fish?.name || 'Bilinmeyen Balık'}
-                                      </Typography>
-                                      <Typography variant="caption" color="text.secondary" display="block">
-                                        Canlı Doğuran: {category?.name || '-'} | Boy:{' '}
-                                        {item.size
-                                          ? item.size === 'small'
-                                            ? 'Small'
-                                            : item.size === 'medium'
-                                              ? 'Medium'
-                                              : 'Large'
-                                          : 'Medium'}{' '}
-                                        | Miktar: {item.qty} | Birim: ₺{Number(item.unitPrice || 0).toFixed(2)} |
-                                        Toplam: ₺{Number(item.lineTotal || 0).toFixed(2)}
-                                      </Typography>
-                                      {tank && (
-                                        <Typography
-                                          variant="caption"
-                                          color="text.secondary"
-                                          display="block"
-                                          sx={{ mt: 0.5 }}
-                                        >
-                                          Tank: {tank.name} ({tank.code})
-                                        </Typography>
-                                      )}
-                                      {item.note && (
-                                        <Typography
-                                          variant="caption"
-                                          color="text.secondary"
-                                          display="block"
-                                          sx={{ mt: 0.5 }}
-                                        >
-                                          Not: {item.note}
-                                        </Typography>
-                                      )}
-                                    </Paper>
-                                  );
-                                })}
-                              </Stack>
-                            </Box>
-                          </Collapse>
-
-                          {purchase.notes && (
-                            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-                              Not: {purchase.notes}
-                            </Typography>
-                          )}
-                        </Box>
-                        <Box>
-                          <IconButton
-                            size="small"
-                            aria-label="Alışı düzenle"
-                            disabled={purchase.totalPaid > 0}
-                            onClick={() => editPurchase(purchase)}
-                          >
-                            <EditIcon />
-                          </IconButton>
-                          <IconButton
-                            size="small"
-                            aria-label="Alışı sil"
-                            disabled={purchase.totalPaid > 0}
-                            color="error"
-                            onClick={() => handleDeletePurchase(purchase.id!)}
-                          >
-                            <DeleteIcon />
-                          </IconButton>
-                        </Box>
-                      </Box>
-                    </Paper>
-                  );
-                })}
-              </Stack>
-            )}
-          </>
-        )}
-
-        {/* Ödenecekler Tab */}
-        {currentTab === 1 && (
-          <>
-            {filteredPurchases.filter((p) => p.remainingAmount > 0).length === 0 ? (
-              <Paper sx={{ p: 3, textAlign: 'center', mb: 3 }}>
-                <Typography color={theme.palette.grey[600]}>Ödenecek alış bulunmamaktadır</Typography>
-              </Paper>
-            ) : (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 3 }}>
-                {filteredPurchases
-                  .filter((p) => p.remainingAmount > 0)
-                  .map((purchase) => {
-                    const supplier = suppliers.find((s) => s.id === purchase.supplierId);
-                    return (
-                      <Paper
-                        key={purchase.id}
-                        sx={{
-                          p: 2,
-                          border: `1px solid ${theme.palette.grey[200]}`,
-                        }}
-                      >
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-                          <Box sx={{ flex: 1 }}>
-                            <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
-                              {supplier?.name || 'Bilinmeyen Tedarikçi'}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              Alış Tarihi: {purchase.date?.toDate?.()?.toLocaleDateString('tr-TR') || '-'}
-                            </Typography>
-                          </Box>
-                        </Box>
-
-                        <Box
-                          sx={{
-                            display: 'grid',
-                            gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
-                            gap: 2,
-                            mb: 2,
-                          }}
-                        >
-                          <Box>
-                            <Typography variant="caption" color="text.secondary" display="block">
-                              Toplam Tutar
-                            </Typography>
-                            <Typography variant="body1" sx={{ fontWeight: 600 }}>
-                              ₺{purchase.totalCostWithShipping.toFixed(2)}
-                            </Typography>
-                          </Box>
-                          <Box>
-                            <Typography variant="caption" color="text.secondary" display="block">
-                              Ödenen
-                            </Typography>
-                            <Chip label={`₺${purchase.totalPaid.toFixed(2)}`} color="info" size="small" />
-                          </Box>
-                          <Box>
-                            <Typography variant="caption" color="text.secondary" display="block">
-                              Kalan
-                            </Typography>
-                            <Chip label={`₺${purchase.remainingAmount.toFixed(2)}`} color="warning" size="small" />
-                          </Box>
-                        </Box>
-
-                        <Box sx={{ display: 'flex', gap: 1 }}>
-                          <Button
-                            fullWidth
-                            variant="outlined"
-                            color="primary"
-                            startIcon={<PaymentIcon />}
-                            onClick={() => handleOpenPartialPayment(purchase)}
-                            sx={{ py: 1 }}
-                          >
-                            Kısmi Ödeme
-                          </Button>
-                          <Button
-                            fullWidth
-                            variant="contained"
-                            color="success"
-                            startIcon={<CheckCircleIcon />}
-                            onClick={() => handleOpenFullPayment(purchase)}
-                            sx={{ py: 1 }}
-                          >
-                            Tümünü Öde
-                          </Button>
-                        </Box>
-                      </Paper>
-                    );
-                  })}
-              </Box>
-            )}
-
-            {/* Ödeme Geçmişi */}
-            <Typography variant="h6" sx={{ mb: 2, mt: 4, fontWeight: 600 }}>
-              Ödeme Geçmişi
-            </Typography>
-
-            {visiblePayments.length === 0 ? (
-              <Paper sx={{ p: 3, textAlign: 'center', mb: 3 }}>
-                <Typography color={theme.palette.grey[600]}>Henüz ödeme kaydı bulunmamaktadır</Typography>
-              </Paper>
-            ) : (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 3 }}>
-                {visiblePayments.map((payment) => (
-                  <Paper
-                    key={payment.id}
-                    sx={{
-                      p: 2,
-                      backgroundColor: theme.palette.grey[50],
-                      border: `1px solid ${theme.palette.grey[200]}`,
-                    }}
-                  >
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-                      <Box sx={{ flex: 1 }}>
-                        <Typography variant="body1" sx={{ fontWeight: 600, mb: 0.5 }}>
-                          {payment.supplierName}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {payment.date
-                            ? typeof payment.date === 'string'
-                              ? new Date(payment.date).toLocaleDateString('tr-TR')
-                              : payment.date instanceof Date
-                                ? payment.date.toLocaleDateString('tr-TR')
-                                : (payment.date as Timestamp).toDate?.()?.toLocaleDateString('tr-TR') || '-'
-                            : '-'}
-                        </Typography>
-                      </Box>
-                      <Chip label={`₺${payment.paidAmount.toFixed(2)}`} color="success" size="small" />
-                    </Box>
-
-                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' }, gap: 2 }}>
-                      <Box>
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          Alış Toplamı
-                        </Typography>
-                        <Typography variant="body2">₺{payment.purchaseTotal.toFixed(2)}</Typography>
-                      </Box>
-                      {payment.notes && (
-                        <Box>
-                          <Typography variant="caption" color="text.secondary" display="block">
-                            Not
-                          </Typography>
-                          <Typography variant="body2">{payment.notes}</Typography>
-                        </Box>
-                      )}
-                    </Box>
-                  </Paper>
+            detail={(x) => (
+              <>
+                <Summary
+                  items={[
+                    ['Ara toplam', currency(x.grossTotal)],
+                    ['Yol parası', currency(x.travelCost)],
+                    ['Toplam maliyet', currency(x.totalCostWithShipping)],
+                  ]}
+                />
+                {x.items?.map((i, j) => (
+                  <p key={j}>
+                    <b>{fishName(i.fishTypeId)}</b> · {tanks.find((t) => t.id === i.tankId)?.name || '—'} ·{' '}
+                    {i.size === 'small' ? 'Küçük' : i.size === 'large' ? 'Büyük' : 'Orta'} · {i.qty} adet ×{' '}
+                    {currency(i.unitPrice)} · Maliyet {currency(i.unitCost ?? i.unitPrice)} · {currency(i.lineTotal)}{' '}
+                    {i.note}
+                  </p>
                 ))}
-              </Box>
+                {x.notes && <p>{x.notes}</p>}
+              </>
             )}
-          </>
+          />
         )}
-
-        {/* Ödeme Dialog */}
         <Dialog
           className="bom-editor"
           open={openPaymentDialog}
@@ -1300,11 +1024,7 @@ const PurchasesPage = () => {
             >
               İptal
             </Button>
-            <Button
-              variant="contained"
-              onClick={handleAddPayment}
-              sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}
-            >
+            <Button variant="contained" onClick={handleAddPayment}>
               Ödeme Ekle
             </Button>
           </DialogActions>

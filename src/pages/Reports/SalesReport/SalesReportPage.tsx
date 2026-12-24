@@ -1,19 +1,14 @@
 import { ResponsiveTable } from '../components/ResponsiveTable';
 import { getTopProducts } from '../../Dashboard/dashboard-analytics.utils';
-import { Workspace, group, usePeriod } from 'src/components/Workspace';
+import { Workspace, group, usePeriod, FilterBar, matchesSearch } from 'src/components/Workspace';
 import { periodBounds } from 'src/utils/reportPeriod';
 import {
   Box,
   CircularProgress,
   Typography,
-  useTheme,
   Grid,
   Card,
   CardContent,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
   Button,
   TableBody,
   TableCell,
@@ -48,14 +43,15 @@ interface SalesReportData {
 }
 
 const SalesReportPage = () => {
-  const theme = useTheme();
   const notice = useNotice();
 
   const [loading, setLoading] = useState(false);
   const [sales, setSales] = useState<Sale[]>([]);
   const [fishes, setFishes] = useState<Fish[]>([]);
-  const [reportData, setReportData] = useState<SalesReportData[]>([]);
+  const [sourceData, setReportData] = useState<SalesReportData[]>([]);
 
+  const [query, setQuery] = useState('');
+  const reportData = sourceData.filter((x) => matchesSearch(query, x.fishName, x.categoryName));
   const { period } = usePeriod();
   const [startDate, setStartDate] = useState<Date | null>(() => periodBounds(period)[0]);
   const [endDate, setEndDate] = useState<Date | null>(() => periodBounds(period)[1]);
@@ -171,6 +167,45 @@ const SalesReportPage = () => {
   return (
     <Box sx={{ p: 3 }}>
       <Workspace
+        title="Satış İstatistikleri Raporu"
+        action={
+          <Button
+            variant="outlined"
+            startIcon={<Download />}
+            onClick={handleExport}
+            disabled={filteredReportData.length === 0}
+          >
+            CSV İndir
+          </Button>
+        }
+        filters={
+          <FilterBar
+            query={query}
+            setQuery={setQuery}
+            clear={() => {
+              setStartDate(null);
+              setEndDate(null);
+              setFilterType('all');
+            }}
+            active={Number(!!startDate) + Number(!!endDate) + Number(filterType !== 'all')}
+          >
+            <select
+              aria-label="Balık tipi"
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value as typeof filterType)}
+            >
+              <option value="all">Tüm kaynaklar</option>
+              <option value="own-production">Kendi üretim</option>
+              <option value="resale">Al-sat</option>
+            </select>
+            <DateRangeFilter
+              startDate={startDate}
+              endDate={endDate}
+              onStartDateChange={setStartDate}
+              onEndDateChange={setEndDate}
+            />
+          </FilterBar>
+        }
         label="Dönem"
         count={filteredReportData.length}
         loading={loading}
@@ -195,54 +230,7 @@ const SalesReportPage = () => {
           setEndDate(end);
         }}
       >
-        {/* Header */}
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-          <Box>
-            <Typography variant="h4" sx={{ fontWeight: 700, color: theme.palette.dark?.[800] || '#000', mb: 0.5 }}>
-              Satış İstatistikleri Raporu
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Tüm balık türlerine göre detaylı satış analizi
-            </Typography>
-          </Box>
-          <Button
-            variant="outlined"
-            startIcon={<Download />}
-            onClick={handleExport}
-            disabled={filteredReportData.length === 0}
-          >
-            CSV İndir
-          </Button>
-        </Box>
-
-        {/* Filtreler */}
-        <Card sx={{ mb: 3 }}>
-          <CardContent>
-            <Box sx={{ display: 'flex', gap: 3, alignItems: 'center', flexWrap: 'wrap' }}>
-              <DateRangeFilter
-                startDate={startDate}
-                endDate={endDate}
-                onStartDateChange={setStartDate}
-                onEndDateChange={setEndDate}
-              />
-              <FormControl size="small" sx={{ minWidth: 200 }}>
-                <InputLabel>Balık Tipi</InputLabel>
-                <Select
-                  value={filterType}
-                  label="Balık Tipi"
-                  onChange={(e) => setFilterType(e.target.value as 'all' | 'own-production' | 'resale')}
-                >
-                  <MenuItem value="all">Tümü</MenuItem>
-                  <MenuItem value="own-production">Kendi Üretim</MenuItem>
-                  <MenuItem value="resale">Al-Sat</MenuItem>
-                </Select>
-              </FormControl>
-            </Box>
-          </CardContent>
-        </Card>
-
-        {/* Özet Kartlar */}
-        <Grid container spacing={3} sx={{ mb: 3 }}>
+        <Grid container spacing={2} sx={{ mb: 3 }}>
           <Grid item xs={12} sm={6} md={3}>
             <ReportCard
               title="Kendi Üretim Satış"

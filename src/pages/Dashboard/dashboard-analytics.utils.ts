@@ -1,3 +1,4 @@
+import { calendarDay, calendarMonth } from '../../utils/reportPeriod';
 import { Sale } from '../../types/sale';
 import { Purchase } from '../../types/purchase';
 import { Expense } from '../../types/expense';
@@ -43,49 +44,22 @@ export const calculateMonthlyRevenue = (
     };
   }
 
-  // Satışları hesapla
-  sales.forEach((sale) => {
-    const date = sale.date?.toDate?.();
-    if (date && date.getFullYear() === currentYear) {
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].sales += sale.total || 0;
-      }
-    }
-  });
-
-  // Alışları hesapla
-  purchases.forEach((purchase) => {
-    const date = purchase.date?.toDate?.();
-    if (date && date.getFullYear() === currentYear) {
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].purchases += purchase.totalCostWithShipping || 0;
-      }
-    }
-  });
-
-  // Giderleri hesapla
-  expenses.forEach((expense) => {
-    const date = expense.date?.toDate?.();
-    if (date && date.getFullYear() === currentYear) {
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].expenses += expense.amount || 0;
-      }
-    }
-  });
-
-  // Tahsilatları hesapla
-  collections.forEach((collection) => {
-    const date = new Date(collection.date);
-    if (date.getFullYear() === currentYear) {
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].collections += collection.collectedAmount || 0;
-      }
-    }
-  });
+  for (const sale of sales) {
+    const month = monthlyData[calendarMonth(sale.date)];
+    if (month) month.sales += Number(sale.total || 0);
+  }
+  for (const purchase of purchases) {
+    const month = monthlyData[calendarMonth(purchase.date)];
+    if (month) month.purchases += Number(purchase.totalCostWithShipping || 0);
+  }
+  for (const expense of expenses) {
+    const month = monthlyData[calendarMonth(expense.date)];
+    if (month) month.expenses += Number(expense.amount || 0);
+  }
+  for (const entry of collections) {
+    const month = monthlyData[calendarMonth(entry.date)];
+    if (month) month.collections += Number(entry.collectedAmount || 0);
+  }
 
   // Kar hesapla
   Object.values(monthlyData).forEach((data) => {
@@ -150,41 +124,38 @@ export const calculateCashFlow = (cashTransactions: CashTransaction[], limit: nu
   return Object.values(flowMap).slice(-limit);
 };
 
-export const calculateCustomerCollections = (sales: Sale[], collections: Collection[]): CustomerCollectionSummary[] => {
-  const customerMap: { [key: string]: CustomerCollectionSummary } = {};
-
-  // Satışları topla
-  sales.forEach((sale) => {
-    const customerId = sale.customerId || 'unknown';
-    if (!customerMap[customerId]) {
-      customerMap[customerId] = {
-        customerId,
-        customerName: sale.customerName || 'Bilinmeyen Müşteri',
-        totalSales: 0,
-        totalCollected: 0,
-        remaining: 0,
-        collectionRate: 0,
-      };
-    }
-    customerMap[customerId].totalSales += sale.total || 0;
-  });
-
-  // Tahsilatları topla
-  collections.forEach((collection) => {
-    const customerId = collection.customerId || 'unknown';
-    if (customerMap[customerId]) {
-      customerMap[customerId].totalCollected += collection.collectedAmount || 0;
-    }
-  });
-
-  // Kalan ve oranı hesapla
-  Object.values(customerMap).forEach((customer) => {
-    customer.remaining = customer.totalSales - customer.totalCollected;
-    customer.collectionRate = customer.totalSales > 0 ? (customer.totalCollected / customer.totalSales) * 100 : 0;
-  });
-
-  return Object.values(customerMap).sort((a, b) => b.totalSales - a.totalSales);
-};
+export function calculateCustomerCollections(
+  sales: Sale[],
+  collections: Collection[],
+  asOf = new Date(),
+): CustomerCollectionSummary[] {
+  const paid = new Map<string, number>();
+  const today = calendarDay(asOf);
+  for (const entry of collections) {
+    const day = calendarDay(entry.date);
+    if (!entry.saleId || !day || day > today) continue;
+    paid.set(entry.saleId, (paid.get(entry.saleId) || 0) + Number(entry.collectedAmount || 0));
+  }
+  const customers = new Map<string, CustomerCollectionSummary>();
+  for (const sale of sales) {
+    const id = sale.customerId || sale.customerName || 'unknown';
+    const row = customers.get(id) ?? {
+      customerId: id,
+      customerName: sale.customerName || 'Bilinmeyen müşteri',
+      totalSales: 0,
+      totalCollected: 0,
+      remaining: 0,
+      collectionRate: 0,
+    };
+    const total = Number(sale.total || 0);
+    row.totalSales += total;
+    row.totalCollected += Math.min(total, paid.get(sale.id || '') || 0);
+    row.remaining = row.totalSales - row.totalCollected;
+    row.collectionRate = row.totalSales ? (100 * row.totalCollected) / row.totalSales : 0;
+    customers.set(id, row);
+  }
+  return [...customers.values()].sort((a, b) => b.totalSales - a.totalSales);
+}
 
 export const calculateProfitMargins = (
   sales: Sale[],

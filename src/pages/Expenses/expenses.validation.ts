@@ -2,7 +2,7 @@ import yup from '@validation';
 import * as fields from 'src/components/common/Form/schemas/_common';
 
 // Expense Category Options
-const categoryOptions = [
+export const categoryOptions = [
   { id: 'kira', name: 'Kira' },
   { id: 'elektrik', name: 'Elektrik' },
   { id: 'doğalgaz', name: 'Doğalgaz' },
@@ -16,7 +16,7 @@ const categoryOptions = [
 ];
 
 // Payment Type Options
-const paymentTypeOptions = [
+export const paymentTypeOptions = [
   { id: 'nakit', name: 'Nakit' },
   { id: 'kart', name: 'Kart' },
 ];
@@ -46,15 +46,11 @@ export type ExpenseFormData = yup.InferType<typeof expenseSchema>;
 // Expense Filter Schema
 export const createExpenseFilterSchema = (userOptions: Array<{ id: string; name: string }>) =>
   yup.object({
-    category: fields
-      .select([{ id: '', name: 'Tümü' }, ...categoryOptions], 'string', ['id', 'name'])
-      .label('Kategori'),
+    category: fields.select([{ id: '', name: 'Tümü' }, ...categoryOptions], 'string', ['id', 'name']).label('Kategori'),
     paymentType: fields
       .select([{ id: '', name: 'Tümü' }, ...paymentTypeOptions], 'string', ['id', 'name'])
       .label('Ödeme Tipi'),
-    userId: fields
-      .select([{ id: '', name: 'Tümü' }, ...userOptions], 'string', ['id', 'name'])
-      .label('Kullanıcı'),
+    userId: fields.select([{ id: '', name: 'Tümü' }, ...userOptions], 'string', ['id', 'name']).label('Kullanıcı'),
     startDate: fields.date.label('Başlangıç Tarihi'),
     endDate: fields.date.label('Bitiş Tarihi'),
   });

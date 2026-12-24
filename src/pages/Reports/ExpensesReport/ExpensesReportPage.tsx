@@ -1,11 +1,10 @@
 import { ResponsiveTable } from '../components/ResponsiveTable';
-import { Workspace, group, usePeriod } from 'src/components/Workspace';
+import { Workspace, group, usePeriod, FilterBar, matchesSearch } from 'src/components/Workspace';
 import { periodBounds } from 'src/utils/reportPeriod';
 import {
   Box,
   CircularProgress,
   Typography,
-  useTheme,
   Grid,
   Card,
   CardContent,
@@ -30,13 +29,14 @@ import { Download } from '@mui/icons-material';
 import { PieChart } from '@mui/x-charts/PieChart';
 
 const ExpensesReportPage = () => {
-  const theme = useTheme();
   const notice = useNotice();
 
   const [loading, setLoading] = useState(false);
   const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [reportData, setReportData] = useState<ExpenseReportData[]>([]);
+  const [sourceData, setReportData] = useState<ExpenseReportData[]>([]);
 
+  const [query, setQuery] = useState('');
+  const reportData = sourceData.filter((x) => matchesSearch(query, x.category));
   const { period } = usePeriod();
   const [startDate, setStartDate] = useState<Date | null>(() => periodBounds(period)[0]);
   const [endDate, setEndDate] = useState<Date | null>(() => periodBounds(period)[1]);
@@ -110,6 +110,30 @@ const ExpensesReportPage = () => {
   return (
     <Box sx={{ p: 3 }}>
       <Workspace
+        title="Gider Raporu"
+        action={
+          <Button variant="outlined" startIcon={<Download />} onClick={handleExport} disabled={reportData.length === 0}>
+            CSV İndir
+          </Button>
+        }
+        filters={
+          <FilterBar
+            query={query}
+            setQuery={setQuery}
+            clear={() => {
+              setStartDate(null);
+              setEndDate(null);
+            }}
+            active={Number(!!startDate) + Number(!!endDate)}
+          >
+            <DateRangeFilter
+              startDate={startDate}
+              endDate={endDate}
+              onStartDateChange={setStartDate}
+              onEndDateChange={setEndDate}
+            />
+          </FilterBar>
+        }
         label="Dönem"
         count={reportData.length}
         loading={loading}
@@ -134,32 +158,7 @@ const ExpensesReportPage = () => {
           setEndDate(end);
         }}
       >
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-          <Box>
-            <Typography variant="h4" sx={{ fontWeight: 700, color: theme.palette.dark?.[800] || '#000', mb: 0.5 }}>
-              Gider Raporu
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Kategori bazlı gider analizi
-            </Typography>
-          </Box>
-          <Button variant="outlined" startIcon={<Download />} onClick={handleExport} disabled={reportData.length === 0}>
-            CSV İndir
-          </Button>
-        </Box>
-
-        <Card sx={{ mb: 3 }}>
-          <CardContent>
-            <DateRangeFilter
-              startDate={startDate}
-              endDate={endDate}
-              onStartDateChange={setStartDate}
-              onEndDateChange={setEndDate}
-            />
-          </CardContent>
-        </Card>
-
-        <Grid container spacing={3} sx={{ mb: 3 }}>
+        <Grid container spacing={2} sx={{ mb: 3 }}>
           <Grid item xs={12} sm={6} md={4}>
             <ReportCard
               title="Toplam Gider"
@@ -176,7 +175,7 @@ const ExpensesReportPage = () => {
           </Grid>
         </Grid>
 
-        <Grid container spacing={3} sx={{ mb: 3 }}>
+        <Grid container spacing={2} sx={{ mb: 3 }}>
           <Grid item xs={12} md={6}>
             <Card>
               <CardContent>
