@@ -1,3 +1,5 @@
+import { dayNumber } from '../../utils/reportPeriod';
+import { formatTurkishCurrency } from '../../utils/currency';
 import {
   Box,
   Button,
@@ -127,7 +129,7 @@ const ExpensesPage = () => {
           expense.date && typeof expense.date === 'object' && 'toDate' in expense.date
             ? (expense.date as { toDate: () => Date }).toDate()
             : new Date(expense.date as unknown as string);
-        return expenseDate >= new Date(filterStartDate);
+        return dayNumber(expenseDate) >= dayNumber(filterStartDate);
       });
     }
 
@@ -138,7 +140,7 @@ const ExpensesPage = () => {
           expense.date && typeof expense.date === 'object' && 'toDate' in expense.date
             ? (expense.date as { toDate: () => Date }).toDate()
             : new Date(expense.date as unknown as string);
-        return expenseDate <= new Date(filterEndDate);
+        return dayNumber(expenseDate) <= dayNumber(filterEndDate);
       });
     }
 
@@ -330,6 +332,9 @@ const ExpensesPage = () => {
   const getCategoryLabel = (category: string) => {
     const labels: { [key: string]: string } = {
       kira: 'Kira',
+      doğalgaz: 'Doğalgaz',
+      akvaryumMalzeme: 'Akvaryum Malzeme',
+      poşet: 'Poşet',
       elektrik: 'Elektrik',
       yem: 'Yem',
       malzeme: 'Malzeme',
@@ -407,6 +412,10 @@ const ExpensesPage = () => {
       </Box>
 
       {/* Filter Drawer */}
+      <Typography variant="body2" sx={{ mb: 2 }} aria-live="polite">
+        {activeFilterCount ? 'Filtrelenen giderler' : 'Tüm giderler'} · {filteredExpenses.length} kayıt ·{' '}
+        {formatTurkishCurrency(filteredExpenses.reduce((sum, row) => sum + row.amount, 0))}
+      </Typography>
       <Drawer anchor="right" open={filterDrawerOpen} onClose={() => setFilterDrawerOpen(false)}>
         <Box sx={{ width: { xs: '100vw', sm: 400 }, p: { xs: 2, sm: 3 } }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>

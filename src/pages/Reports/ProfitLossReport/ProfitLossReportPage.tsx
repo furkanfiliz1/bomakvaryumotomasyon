@@ -1,3 +1,4 @@
+import { reportYears } from '../../../utils/reportPeriod';
 import {
   Box,
   CircularProgress,
@@ -46,7 +47,7 @@ const ProfitLossReportPage = () => {
 
   const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
 
-  const years = [2023, 2024, 2025, 2026];
+  const years = reportYears();
 
   const loadData = async () => {
     setLoading(true);
