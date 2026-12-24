@@ -148,3 +148,5 @@ Hata kaydı için adım numarasını, tarayıcıyı, ekran boyutunu, girdi değe
 - [ ] 3D Genel bakış ve Gezinme modları arasında geç; WASD/oklar ve sürükleme ile aralardan yürü. Q/E kamera yüksekliğini, Shift hızı değiştirmeli. Esc genel bakışa dönmeli. Gezinirken yerleşim geometrisi değişmemeli.
 - [ ] Sete git menüsü veya mini haritada set seç; uygun ön boşluğa geçmeli. Duvar/set içine tıklayınca geçmemeli; dar koridorda uyarı göstermeli. Kamera konumu mini haritada takip edilmeli.
 - [ ] 3D tankı tıkla, sağ panelde stok bilgisi açılmalı; balık hareketi durdurulabilmeli. Mobil yön tuşlarını basılı tutarak gez; bırakınca durmalı.
+
+- [ ] Masaüstünde ana menüyü, Kat / Oda / Set panelini ve Özellikler panelini bağımsız kapat/aç. Çizim/3D alanı genişlemeli; seçili nesne ve uygulanmamış özellik alanları korunmalı. Mobilde ana menü geçici çekmece olarak açılmalı.

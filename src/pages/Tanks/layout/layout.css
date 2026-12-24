@@ -645,3 +645,19 @@
     padding: 5px !important;
   }
 }
+
+/* Keep hidden panels mounted so unfinished inspector edits survive toggling. */
+.aq .aq-pane > [hidden] {
+  display: none !important;
+}
+@media (min-width: 961px) {
+  .aq .aq-pane.aq-no-left {
+    grid-template-columns: minmax(0, 1fr) minmax(222px, 23%);
+  }
+  .aq .aq-pane.aq-no-right {
+    grid-template-columns: minmax(164px, 18%) minmax(0, 1fr);
+  }
+  .aq .aq-pane.aq-no-left.aq-no-right {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

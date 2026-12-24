@@ -118,3 +118,5 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - Genel bakış (orbit) korunur; gezinme modunda WASD/oklar, sürükleyerek bakış, Q/E kamera yüksekliği, Shift hızlı hareket ve Esc ile genel bakış. Mobil webde basılı tutulan yön/yükseklik butonları var. Gezinmede geometri kısayolları devre dışıdır.
 - Gerçek oda konturunda, döndürülmüş setlerin ayak izinde ve 15 cm kamera yarıçapıyla çarpışma denetimi. Dar/kapalı noktaya geçiş engellenir. Mini harita oda içi geçiş ve set önüne güvenli hızlı konumlanma sağlar. Odalar arası geçiş şu aşamada oda seçicisinden yapılır.
 - Akvaryum seçimi ve canlı stok işlemleri korunur. Balık animasyonu durdurulabilir; WebGL açılmazsa önden görünüm kullanılabilir.
+
+- Ana uygulama menüsü üst çubuktan masaüstünde de açılıp kapatılabilir. Yerleşimde Kat / Oda / Set ve Özellikler panelleri bağımsız gizlenebilir; çizim alanı genişler, paneldeki taslak form korunur.

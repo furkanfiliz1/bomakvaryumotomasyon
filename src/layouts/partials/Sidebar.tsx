@@ -10,10 +10,11 @@ import { groups, pages, drawerWidth } from './navigation';
 export const DRAWER_WIDTH = drawerWidth;
 interface Props {
   isOpenSidebar: boolean;
+  desktopCollapsed: boolean;
   onCloseSidebar: () => void;
 }
 
-export default function Sidebar({ isOpenSidebar, onCloseSidebar }: Props) {
+export default function Sidebar({ isOpenSidebar, onCloseSidebar, desktopCollapsed }: Props) {
   const desktop = useResponsive('up', 'lg');
   const { pathname } = useLocation();
   const [expanded, setExpanded] = useState([true, true, true, false]);
@@ -44,6 +45,7 @@ export default function Sidebar({ isOpenSidebar, onCloseSidebar }: Props) {
       variant={desktop ? 'permanent' : 'temporary'}
       open={desktop || isOpenSidebar}
       onClose={onCloseSidebar}
+      sx={{ display: desktop && desktopCollapsed ? 'none' : undefined }}
       PaperProps={{ className: 'bom-side', sx: { width: drawerWidth, maxWidth: '95vw' } }}
     >
       <div className="bom-brand">
@@ -55,7 +57,7 @@ export default function Sidebar({ isOpenSidebar, onCloseSidebar }: Props) {
           </IconButton>
         )}
       </div>
-      <nav aria-label="Ana menü">
+      <nav id="bom-main-menu" aria-label="Ana menü">
         {link('/home')}
         {groups.map(({ title, paths }, index) => (
           <section key={title}>

@@ -9,6 +9,7 @@ import Sidebar, { DRAWER_WIDTH } from './partials/Sidebar';
 
 export default function AuthorizedLayout() {
   const [open, setOpen] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const isDesktop = useResponsive('up', 'lg');
 
   const { token } = useAppSelector((state) => state.auth);
@@ -41,18 +42,21 @@ export default function AuthorizedLayout() {
 
   return (
     <>
-      <Sidebar isOpenSidebar={open} onCloseSidebar={onCloseSideBar} />
+      <Sidebar isOpenSidebar={open} onCloseSidebar={onCloseSideBar} desktopCollapsed={desktopCollapsed} />
 
       <Navbar
-        onOpenSidebar={() => {
-          setOpen(true);
+        sidebarVisible={isDesktop ? !desktopCollapsed : open}
+        desktopCollapsed={desktopCollapsed}
+        onToggleSidebar={() => {
+          if (isDesktop) setDesktopCollapsed((value) => !value);
+          else setOpen((value) => !value);
         }}
       />
 
       <Box
         className="bom-main"
         sx={{
-          ml: isDesktop ? `${DRAWER_WIDTH}px` : 0,
+          ml: isDesktop && !desktopCollapsed ? `${DRAWER_WIDTH}px` : 0,
           mt: `${APPBAR_HEIGHT}px`,
           pb: 2,
           backgroundColor: '#f3f7fb',

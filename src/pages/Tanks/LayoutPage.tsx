@@ -19,6 +19,7 @@ import ContentCopy from '@mui/icons-material/ContentCopy';
 import RotateRight from '@mui/icons-material/RotateRight';
 import GridView from '@mui/icons-material/GridView';
 import ViewInAr from '@mui/icons-material/ViewInAr';
+import ViewSidebar from '@mui/icons-material/ViewSidebar';
 import { fishService } from '../../services/fishService';
 import { breedingService } from '../../services/breedingService';
 import { watchInventory, InventoryView } from '../../services/tankService';
@@ -98,6 +99,8 @@ export default function LayoutPage() {
     [carry, setCarry] = useState<TankStock>(),
     [confirming, setConfirming] = useState(false),
     [removal, setRemoval] = useState<{ kind: GeometryKind; id: string; name: string }>();
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
   const [clipboard, setClipboard] = useState<RackClipboard>();
   const [inspectorReset, resetInspector] = useState(0);
   const [busy, setBusy] = useState(false),
@@ -561,6 +564,30 @@ export default function LayoutPage() {
           </small>
         </div>
         <div className="aq-tools">
+          {ready && (
+            <>
+              <button
+                type="button"
+                aria-expanded={leftOpen}
+                aria-controls="aq-navigation"
+                aria-pressed={leftOpen}
+                title={leftOpen ? 'Kat/oda/set panelini gizle' : 'Kat/oda/set panelini göster'}
+                onClick={() => setLeftOpen((value) => !value)}
+              >
+                <ViewSidebar fontSize="small" sx={{ transform: 'scaleX(-1)' }} /> Kat / Oda / Set
+              </button>
+              <button
+                type="button"
+                aria-expanded={rightOpen}
+                aria-controls="aq-inspector"
+                aria-pressed={rightOpen}
+                title={rightOpen ? 'Özellikler panelini gizle' : 'Özellikler panelini göster'}
+                onClick={() => setRightOpen((value) => !value)}
+              >
+                <ViewSidebar fontSize="small" /> Özellikler
+              </button>
+            </>
+          )}
           <button disabled={!ready || busy || !!drawing} onClick={() => download()}>
             Dışa aktar
           </button>
@@ -649,8 +676,11 @@ export default function LayoutPage() {
         </Alert>
       )}
       {ready && (
-        <fieldset className="aq-pane" disabled={busy}>
-          <fieldset className="aq-list">
+        <fieldset
+          className={'aq-pane' + (leftOpen ? '' : ' aq-no-left') + (rightOpen ? '' : ' aq-no-right')}
+          disabled={busy}
+        >
+          <fieldset className="aq-list" id="aq-navigation" hidden={!leftOpen}>
             <div className="aq-row">
               <b>Katlar</b>
               <button onClick={() => edit('floor')} disabled={!!drawing}>
@@ -859,7 +889,7 @@ export default function LayoutPage() {
               <small>Oklar 1 cm · Shift 10 cm · R · Delete · Ctrl+C/V</small>
             </div>
           </section>
-          <aside className="aq-info" ref={inspectorPanel}>
+          <aside className="aq-info" id="aq-inspector" hidden={!rightOpen} ref={inspectorPanel}>
             {drawing && area ? (
               <>
                 <b>{area.name} · Köşeler</b>

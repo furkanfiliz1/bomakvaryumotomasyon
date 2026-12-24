@@ -1,5 +1,6 @@
 import { AppBar, Toolbar, Autocomplete, TextField, IconButton, Box } from '@mui/material';
 import Menu from '@mui/icons-material/Menu';
+import MenuOpen from '@mui/icons-material/MenuOpen';
 import Search from '@mui/icons-material/Search';
 import { useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -8,7 +9,15 @@ import AccountPopover from './AccountPopover';
 import { pages, drawerWidth } from './navigation';
 
 export const APPBAR_HEIGHT = 60;
-export default function Navbar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
+export default function Navbar({
+  onToggleSidebar,
+  sidebarVisible,
+  desktopCollapsed,
+}: {
+  onToggleSidebar: () => void;
+  sidebarVisible: boolean;
+  desktopCollapsed: boolean;
+}) {
   const navigate = useNavigate();
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -27,11 +36,21 @@ export default function Navbar({ onOpenSidebar }: { onOpenSidebar: () => void })
       position="fixed"
       color="inherit"
       elevation={0}
-      sx={{ bgcolor: 'white', borderBottom: '1px solid #dce7f1', width: { lg: 'calc(100% - ' + drawerWidth + 'px)' } }}
+      sx={{
+        bgcolor: 'white',
+        borderBottom: '1px solid #dce7f1',
+        width: { lg: desktopCollapsed ? '100%' : 'calc(100% - ' + drawerWidth + 'px)' },
+      }}
     >
       <Toolbar sx={{ minHeight: { sm: APPBAR_HEIGHT }, height: APPBAR_HEIGHT, gap: 1.5 }}>
-        <IconButton aria-label="Menüyü aç" sx={{ display: { lg: 'none' } }} onClick={onOpenSidebar}>
-          <Menu />
+        <IconButton
+          aria-label={sidebarVisible ? 'Ana menüyü kapat' : 'Ana menüyü aç'}
+          title={sidebarVisible ? 'Ana menüyü kapat' : 'Ana menüyü aç'}
+          aria-expanded={sidebarVisible}
+          aria-controls="bom-main-menu"
+          onClick={onToggleSidebar}
+        >
+          {sidebarVisible ? <MenuOpen /> : <Menu />}
         </IconButton>
         <Box sx={{ display: { xs: 'none', md: 'block' } }}>
           <Breadcrumb />
