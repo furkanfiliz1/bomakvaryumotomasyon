@@ -82,3 +82,8 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - [ ] Fiziksel cihazlarda Safari ve 200 tanklık oda performansını ölçün. Giriş paketinin yaklaşık 4,15 MB, sonradan yüklenen 3D paketinin yaklaşık 530 kB olması derleme uyarısı üretir.
 - [ ] Pilot öncesinde geçmişteki açık çift, yavru ve bağlantısız nakit kayıtlarını gözden geçirin. Eski stokların yeni tanklara otomatik aktarımı yoktur.
 - [ ] Uygulama kabulü için `DEVELOP_V2_TEST_PLANI.md` içindeki adımları test ortamında işaretleyin.
+
+## Gider kategorileri
+
+- Yönetim menüsünde mevcut `expenseCategories` koleksiyonu kullanılmaktadır. Ad, açıklama ve aktiflik düzenlenebilir. Pasif kategoriler yeni girişlerde listelenmez. Eski giderlerdeki kategori yazısı korunur. Yeni giderler kategori adını metin olarak saklar.
+- Düzenli giderler aktif katalog adını büyük/küçük harf ve Türkçe karakter eşleştirmesiyle bulur. Eksik kategori için yönetim ekranını açar. Kategori otomatik oluşturulmaz. Eski/yeni aynı adlı giderler aynı filtre ve rapor altında toplanır.

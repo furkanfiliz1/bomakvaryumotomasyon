@@ -1,3 +1,4 @@
+import { categoryKey } from './expenseCategories';
 import { calendarMonth, type CalendarValue } from './reportPeriod';
 export const monthlyExpenses = [
   { id: 'kira', name: 'Kira', amount: 13000 },
@@ -17,11 +18,11 @@ const normalize = (s = '') =>
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/ı/g, 'i');
 export function monthlyCategory(entry: Entry) {
-  const key = normalize(entry.category);
+  const key = categoryKey(entry.category);
   // Historical Artemia entries were entered under feed. One entry covers only one reminder.
   if ((key === 'yem' || key === 'diger') && /\b(?:artemia|artemya|artamia)\b/.test(normalize(entry.description)))
     return 'artemia';
-  return monthlyExpenses.find((c) => normalize(c.id) === key)?.id;
+  return monthlyExpenses.find((c) => categoryKey(c.id) === key)?.id;
 }
 export function recorded(entry: Entry | undefined, month: string, id: string) {
   return (

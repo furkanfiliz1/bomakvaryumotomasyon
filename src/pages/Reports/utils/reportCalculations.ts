@@ -1,3 +1,4 @@
+import { categoryLabel as getCategoryLabel, categoryKey } from '../../../utils/expenseCategories';
 import { calendarMonth } from '../../../utils/reportPeriod';
 import { Sale } from '../../../types/sale';
 import { Purchase } from '../../../types/purchase';
@@ -274,7 +275,7 @@ export const calculateSupplierReport = (
 };
 
 export const calculateExpenseReport = (expenses: Expense[], startDate?: Date, endDate?: Date): ExpenseReportData[] => {
-  const categoryMap: { [key: string]: ExpenseReportData } = {};
+  const categoryMap: { [key: string]: ExpenseReportData } = Object.create(null);
   let total = 0;
 
   // Tarih filtresi uygula
@@ -287,11 +288,12 @@ export const calculateExpenseReport = (expenses: Expense[], startDate?: Date, en
   });
 
   filteredExpenses.forEach((expense) => {
-    const category = expense.category || 'diğer';
+    const label = getCategoryLabel(expense.category || 'diğer');
+    const category = categoryKey(label);
 
     if (!categoryMap[category]) {
       categoryMap[category] = {
-        category: getCategoryLabel(category),
+        category: label,
         totalAmount: 0,
         percentage: 0,
         itemCount: 0,
@@ -366,19 +368,4 @@ export const calculateRegionSalesReport = (
   });
 
   return Object.values(regionMap).sort((a, b) => b.totalRevenue - a.totalRevenue);
-};
-
-const getCategoryLabel = (category: string): string => {
-  const labels: { [key: string]: string } = {
-    kira: 'Kira',
-    artemia: 'Artemia',
-    su: 'Su',
-    doğalgaz: 'Doğalgaz',
-    elektrik: 'Elektrik',
-    yem: 'Yem',
-    malzeme: 'Malzeme',
-    kargo: 'Kargo',
-    diğer: 'Diğer',
-  };
-  return labels[category] || category;
 };

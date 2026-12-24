@@ -69,3 +69,26 @@ test('legacy entries suppress quick save, changing category reopens reminder wit
   await assert.rejects(service.addExpense({ ...rent, amount: -2 }, 'kira'));
   await assert.rejects(service.addExpense({ ...rent, category: 'su', date: new Date('2020-01-01') }, 'su'));
 });
+
+test('catalog text and old category strings match without rewriting records', () => {
+  const { load } = isolatedStore();
+  const { categoryKey, categoryFilters, categoryLabel } = load('src/utils/expenseCategories.ts');
+  const { monthlyCategory, outstanding } = load('src/utils/monthlyExpenses.ts');
+  const old = [
+    { category: 'doğalgaz', amount: 100, monthKey: '2026-12' },
+    { category: 'Doğalgaz', amount: 200, monthKey: '2026-12' },
+  ];
+  const choices = categoryFilters(
+    [
+      { id: 'Doğalgaz', name: 'Doğalgaz' },
+      { id: 'Bakım', name: 'Bakım' },
+    ],
+    old.map((x) => x.category),
+  );
+  assert.equal(choices.length, 2);
+  assert.equal(categoryKey(old[0].category), categoryKey(old[1].category));
+  assert.equal(categoryLabel('akvaryumMalzeme'), 'Akvaryum Malzeme');
+  assert.equal(monthlyCategory(old[1]), 'doğalgaz');
+  assert.equal(outstanding(old, '2026-12').length, 5);
+  assert.equal(old[0].category, 'doğalgaz');
+});

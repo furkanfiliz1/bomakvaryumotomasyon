@@ -17,7 +17,7 @@ export const pages = config
 export const groups = [
   { title: 'Satış ve alış', paths: ['/sales', '/purchases', '/customers', '/suppliers'] },
   { title: 'Finans', paths: ['/collections', '/expenses', '/cash', '/reports'] },
-  { title: 'Üretim ve stok', paths: ['/layout','/tanks', '/tank-stocks', '/breeding-pairs', '/fry-batches'] },
-  { title: 'Yönetim', paths: ['/fish/categories', '/fish/species', '/users'] },
+  { title: 'Üretim ve stok', paths: ['/layout', '/tanks', '/tank-stocks', '/breeding-pairs', '/fry-batches'] },
+  { title: 'Yönetim', paths: ['/fish/categories', '/fish/species', '/expense-categories', '/users'] },
 ];
 export const drawerWidth = 232;

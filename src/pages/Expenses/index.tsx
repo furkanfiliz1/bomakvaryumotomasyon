@@ -1,3 +1,7 @@
+import { useExpenseCategories } from '../../hooks/useExpenseCategories';
+import { categoryKey, categoryLabel as labelCategory, categoryFilters } from '../../utils/expenseCategories';
+import { Link } from 'react-router-dom';
+import { Alert } from '@mui/material';
 import { customerService } from '../../services/customerService';
 import { Customer } from '../../types/customer';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
@@ -13,7 +17,6 @@ import { Form, useNotice } from '@components';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import {
-  categoryOptions,
   paymentTypeOptions,
   createExpenseSchema,
   createExpenseFilterSchema,
@@ -35,6 +38,25 @@ const ExpensesPage = () => {
   const [openDialog, setOpenDialog] = useState(false);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
 
+  const catalog = useExpenseCategories();
+  const activeOptions = useMemo(
+    () => catalog.categories.filter((c) => c.isActive).map((c) => ({ id: c.name, name: c.name })),
+    [catalog.categories],
+  );
+  const filterOptions = useMemo(
+    () =>
+      categoryFilters(
+        activeOptions,
+        expenses.map((e) => e.category),
+      ),
+    [activeOptions, expenses],
+  );
+  const editOptions = useMemo(() => {
+    const current = expenses.find((e) => e.id === editingExpenseId)?.category;
+    return current && !activeOptions.some((c) => c.id === current)
+      ? [...activeOptions, { id: current, name: labelCategory(current) + ' (eski kayıt)' }]
+      : activeOptions;
+  }, [activeOptions, expenses, editingExpenseId]);
   // Load users
   useEffect(() => {
     const loadUsers = async () => {
@@ -58,14 +80,15 @@ const ExpensesPage = () => {
     return createExpenseSchema(
       userOptions,
       customers.filter((c) => c.id).map((c) => ({ id: c.id!, name: c.name })),
+      editOptions,
     );
-  }, [users, customers]);
+  }, [users, customers, editOptions]);
 
   // Create filter schema with user options
   const expenseFilterSchema = useMemo(() => {
     const userOptions = users.map((user) => ({ id: user.id, name: user.username }));
-    return createExpenseFilterSchema(userOptions);
-  }, [users]);
+    return createExpenseFilterSchema(userOptions, filterOptions);
+  }, [users, filterOptions]);
 
   // Filter Form
   const filterForm = useForm({
@@ -101,7 +124,7 @@ const ExpensesPage = () => {
     if (relatedPartyId) filtered = filtered.filter((x) => x.relatedPartyId === relatedPartyId);
     // Filter by category
     if (filterCategory) {
-      filtered = filtered.filter((expense) => expense.category === filterCategory);
+      filtered = filtered.filter((expense) => categoryKey(expense.category) === filterCategory);
     }
 
     // Filter by payment type
@@ -242,6 +265,8 @@ const ExpensesPage = () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleAddExpense = async (values: any) => {
     try {
+      if (catalog.error || catalog.loading || !activeOptions.some((c) => c.id === values.category))
+        throw Error('Aktif gider kategorisi seçin.');
       setLoading(true);
       const selectedUser = users.find((u) => u.id === values.userId);
       await expenseService.addExpense({
@@ -335,13 +360,20 @@ const ExpensesPage = () => {
     }
   };
 
-  const categoryLabel = (x: Expense) => categoryOptions.find((o) => o.id === x.category)?.name || x.category;
+  const categoryLabel = (x: Expense) =>
+    activeOptions.find((o) => categoryKey(o.id) === categoryKey(x.category))?.name || labelCategory(x.category);
   const paymentLabel = (x: Expense) => paymentTypeOptions.find((o) => o.id === x.paymentType)?.name || x.paymentType;
   const expenseTotal = filteredExpenses.reduce((n, x) => n + Number(x.amount), 0);
   useQuickEntry(() => setOpenDialog(true));
 
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
+      {!catalog.loading && (catalog.error || !activeOptions.length) && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          Gider kategorileri {catalog.error ? 'okunamadı' : 'henüz tanımlı değil'}.{' '}
+          <Link to="/expense-categories">Gider kategorilerini yönet</Link>
+        </Alert>
+      )}
       <Workspace
         title="Giderler"
         label="Gider tarihi"
@@ -365,7 +397,11 @@ const ExpensesPage = () => {
           ),
         ]}
         action={
-          <Button variant="contained" onClick={() => setOpenDialog(true)}>
+          <Button
+            variant="contained"
+            disabled={catalog.loading || !!catalog.error || !activeOptions.length}
+            onClick={() => setOpenDialog(true)}
+          >
             ＋ Yeni gider
           </Button>
         }
@@ -381,7 +417,7 @@ const ExpensesPage = () => {
             </select>
             <select aria-label="Kategori" {...filterForm.register('category')}>
               <option value="">Kategori</option>
-              {categoryOptions.map((o) => (
+              {filterOptions.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
                 </option>
@@ -477,7 +513,14 @@ const ExpensesPage = () => {
                   addForm.handleSubmit(handleAddExpense)();
                 }
               }}
-              disabled={loading || addForm.formState.isSubmitting || editForm.formState.isSubmitting}
+              disabled={
+                loading ||
+                catalog.loading ||
+                !!catalog.error ||
+                (!editingExpenseId && !activeOptions.length) ||
+                addForm.formState.isSubmitting ||
+                editForm.formState.isSubmitting
+              }
               variant="contained"
             >
               {editingExpenseId ? 'Güncelle' : 'Ekle'}

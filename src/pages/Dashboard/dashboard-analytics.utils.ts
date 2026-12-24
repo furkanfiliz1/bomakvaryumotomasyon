@@ -1,3 +1,4 @@
+import { categoryLabel as getCategoryLabel, categoryKey } from '../../utils/expenseCategories';
 import { calendarDay, calendarMonth } from '../../utils/reportPeriod';
 import { Sale } from '../../types/sale';
 import { Purchase } from '../../types/purchase';
@@ -70,12 +71,13 @@ export const calculateMonthlyRevenue = (
 };
 
 export const calculateCategoryExpenses = (expenses: Expense[]): CategoryExpense[] => {
-  const categoryMap: { [key: string]: number } = {};
+  const categoryMap: { [key: string]: number } = Object.create(null);
   let total = 0;
 
   expenses.forEach((expense) => {
-    const category = expense.category || 'diğer';
-    categoryMap[category] = (categoryMap[category] || 0) + (expense.amount || 0);
+    const category = getCategoryLabel(expense.category || 'diğer');
+    const existing = Object.keys(categoryMap).find((key) => categoryKey(key) === categoryKey(category)) || category;
+    categoryMap[existing] = (categoryMap[existing] || 0) + (expense.amount || 0);
     total += expense.amount || 0;
   });
 
@@ -388,19 +390,4 @@ export const getRecentActivities = (
   });
 
   return activities.sort((a, b) => b.date.getTime() - a.date.getTime()).slice(0, limit);
-};
-
-const getCategoryLabel = (category: string): string => {
-  const labels: { [key: string]: string } = {
-    kira: 'Kira',
-    artemia: 'Artemia',
-    su: 'Su',
-    doğalgaz: 'Doğalgaz',
-    elektrik: 'Elektrik',
-    yem: 'Yem',
-    malzeme: 'Malzeme',
-    kargo: 'Kargo',
-    diğer: 'Diğer',
-  };
-  return labels[category] || category;
 };

@@ -1,3 +1,6 @@
+import { useExpenseCategories } from '../../../hooks/useExpenseCategories';
+import { categoryKey } from '../../../utils/expenseCategories';
+import { useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -53,6 +56,10 @@ export function MonthlyExpenses({ entries, saved }: Props) {
   }, []);
   const month = calendarMonth(day);
   const missing = outstanding(entries, month);
+  const catalog = useExpenseCategories(),
+    navigate = useNavigate();
+  const findCategory = (x: MonthlyExpense) =>
+    catalog.categories.find((c) => c.isActive && categoryKey(c.name) === categoryKey(x.name));
   const title = new Date(day + 'T12:00:00+03:00').toLocaleDateString('tr-TR', {
     month: 'long',
     year: 'numeric',
@@ -79,6 +86,10 @@ export function MonthlyExpenses({ entries, saved }: Props) {
     };
   }, [item, setValue, username]);
   function open(x: MonthlyExpense) {
+    if (!findCategory(x)) {
+      navigate('/expense-categories', { state: { categoryName: x.name } });
+      return;
+    }
     setError('');
     setUsers([]);
     setItem(x);
@@ -93,12 +104,14 @@ export function MonthlyExpenses({ entries, saved }: Props) {
       if (!user) throw Error('Kullanıcı seçin.');
       if (changed || calendarMonth(values.date) !== calendarMonth(new Date()))
         throw Error('Gider veya ay değişti. Güncel listeyi kontrol edin.');
+      const category = findCategory(item);
+      if (catalog.error || !category) throw Error('Aktif gider kategorisini kontrol edin.');
       await expenseService.addExpense(
         {
           ...values,
           userName: user.username,
           amount: Number(values.amount),
-          category: item.id,
+          category: category.name,
           date: new Date(values.date + 'T12:00:00+03:00'),
         },
         item.id,
@@ -137,17 +150,20 @@ export function MonthlyExpenses({ entries, saved }: Props) {
               : monthlyExpenses.length + ' gider de kaydedildi'}
           </Typography>
         </Stack>
+        {catalog.error && <Alert severity="error">Gider kategorileri okunamadı.</Alert>}
         {!!missing.length && (
           <Stack direction="row" gap={1} mt={1.3} flexWrap="wrap">
             {missing.map((x) => (
               <Button
                 key={x.id}
+                disabled={catalog.loading || !!catalog.error}
                 onClick={() => open(x)}
                 variant={x.id === 'kira' ? 'contained' : 'outlined'}
                 size="small"
                 startIcon={<AddIcon />}
               >
                 {x.name}
+                {!catalog.loading && !findCategory(x) ? ' · Kategori ekle' : ''}
                 {'amount' in x ? ' · ' + formatTurkishCurrency(x.amount) : ''}
               </Button>
             ))}

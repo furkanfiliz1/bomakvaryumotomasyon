@@ -117,3 +117,10 @@ Hata kaydı için adım numarasını, tarayıcıyı, ekran boyutunu, girdi değe
   - Yarım veya mükerrer işlem yok. Eski ayın ödemesi yeni ayın uyarısını kapatmaz. Hata sonrası tekrar giriş mümkün.
 - [ ] **47 · P1 · Telefon ve büyük oda** — iPhone 12 Safari ve Windows tarayıcısında seçimleri, modal kapanışını, zoom ve 3D’yi dene. Büyük test krokisinde 200 tankla oda değiştir.
   - Yatay sayfa kayması, kilitlenme veya kaybolan seçim yok. Donma görürsen oda, tank sayısı ve tarayıcıyı not et. Bu tur yalnız web içindir.
+
+## Gider kategorileri
+
+- [ ] Yönetim → Gider kategorileri. Mevcut `expenseCategories` belgeleri görünür. Yeni bir test kategorisi (ör. QA Bakım) ekle, Giderler'den seç. Yeni giderde kategori adı metin halinde saklanır.
+- [ ] Kategoriyi pasife al ve yeni gider formunda görünmediğini doğrula. Eski gider ve filtresi korunur. Yeniden aktifleştir.
+- [ ] Eski `doğalgaz` ve yeni `Doğalgaz` kayıtları aynı kategori filtresinde ve rapor toplamında görünür. Eski belgenin kategori değeri değişmez.
+- [ ] Artemia gibi eksik düzenli kategori için Dashboard'daki Kategori ekle seçeneğinden yönetim ekranına git. Kaydet, Genel bakışa dön ve gideri gir. Uyarı kalkar.

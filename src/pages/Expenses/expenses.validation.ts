@@ -1,22 +1,6 @@
 import yup from '@validation';
 import * as fields from 'src/components/common/Form/schemas/_common';
 
-// Expense Category Options
-export const categoryOptions = [
-  { id: 'kira', name: 'Kira' },
-  { id: 'elektrik', name: 'Elektrik' },
-  { id: 'doğalgaz', name: 'Doğalgaz' },
-  { id: 'akvaryumMalzeme', name: 'Akvaryum Malzeme' },
-  { id: 'artemia', name: 'Artemia' },
-  { id: 'su', name: 'Su' },
-  { id: 'yem', name: 'Yem' },
-  { id: 'poşet', name: 'Poşet' },
-  { id: 'malzeme', name: 'Malzeme' },
-  { id: 'kargo', name: 'Kargo' },
-  { id: 'diğer', name: 'Diğer' },
-  { id: 'Kredi Taksit', name: 'Kredi Taksit' },
-];
-
 // Payment Type Options
 export const paymentTypeOptions = [
   { id: 'nakit', name: 'Nakit' },
@@ -28,6 +12,7 @@ export const paymentTypeOptions = [
 export const createExpenseSchema = (
   userOptions: Array<{ id: string; name: string }>,
   customers: Array<{ id: string; name: string }> = [],
+  categoryOptions: Array<{ id: string; name: string }> = [],
 ) =>
   yup.object({
     relatedPartyId: fields
@@ -53,7 +38,10 @@ export const expenseSchema = createExpenseSchema([]);
 export type ExpenseFormData = yup.InferType<typeof expenseSchema>;
 
 // Expense Filter Schema
-export const createExpenseFilterSchema = (userOptions: Array<{ id: string; name: string }>) =>
+export const createExpenseFilterSchema = (
+  userOptions: Array<{ id: string; name: string }>,
+  categoryOptions: Array<{ id: string; name: string }> = [],
+) =>
   yup.object({
     relatedPartyId: yup.string().optional(),
     category: fields.select([{ id: '', name: 'Tümü' }, ...categoryOptions], 'string', ['id', 'name']).label('Kategori'),
