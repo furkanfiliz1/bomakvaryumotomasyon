@@ -9,7 +9,11 @@ import {
   Typography,
   useTheme,
   Fade,
+  Tabs,
+  Tab,
+  Alert,
 } from '@mui/material';
+import { forYear, reportYears } from '../../utils/reportPeriod';
 import { useState, useEffect } from 'react';
 import { useNotice } from '@components';
 import { salesService } from '../../services/salesService';
@@ -57,23 +61,25 @@ const DashboardPage = () => {
   const notice = useNotice();
 
   const [loading, setLoading] = useState(false);
-  const [sales, setSales] = useState<Sale[]>([]);
-  const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [allSales, setSales] = useState<Sale[]>([]);
+  const [allPurchases, setPurchases] = useState<Purchase[]>([]);
   const [fishes, setFishes] = useState<Fish[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [collections, setCollections] = useState<Collection[]>([]);
+  const [allExpenses, setExpenses] = useState<Expense[]>([]);
+  const [allCollections, setCollections] = useState<Collection[]>([]);
   const [cashTransactions, setCashTransactions] = useState<CashTransaction[]>([]);
   const [tanks, setTanks] = useState<Tank[]>([]);
   const [tankStocks, setTankStocks] = useState<TankStock[]>([]);
 
   const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
 
-  const years = [
-    { value: 2023, label: '2023' },
-    { value: 2024, label: '2024' },
-    { value: 2025, label: '2025' },
-    { value: 2026, label: '2026' },
-  ];
+  const years = reportYears();
+  const [section, setSection] = useState('overview');
+  const sales = forYear(allSales, selectedYear);
+  const purchases = forYear(allPurchases, selectedYear);
+  const expenses = forYear(allExpenses, selectedYear);
+  const collections = forYear(allCollections, selectedYear);
+  const collected = collections.reduce((sum, item) => sum + Number(item.collectedAmount || 0), 0);
+  const hasActivity = sales.length + purchases.length + expenses.length + collections.length > 0;
 
   const loadData = async () => {
     setLoading(true);
@@ -124,7 +130,7 @@ const DashboardPage = () => {
   const topProducts = getTopProducts(sales, fishes, 5);
   const topFishSales = getTopProducts(sales, fishes, 10); // En çok satılan 10 balık
   const allFishSales = getTopProducts(sales, fishes, 9999); // Tüm balıklar
-  const recentActivities = getRecentActivities(sales, purchases, expenses, collections, 10);
+  const recentActivities = getRecentActivities(sales, purchases, expenses, collections, 5);
 
   // Kendi üretim ve al-sat balıkları ayırma
   const ownProductionFish = allFishSales.filter((fish) => fish.saleType === 'own-production');
@@ -151,199 +157,221 @@ const DashboardPage = () => {
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 700, color: theme.palette.dark?.[800] || '#000', mb: 0.5 }}>
-            Dashboard
+            Genel bakış
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            İşletme performansınızı anlık olarak takip edin
+            {section === 'stock' ? 'Son kayıtlı tank ve stok durumu' : selectedYear + ' yılına ait işlemler'}
           </Typography>
         </Box>
 
-        <FormControl size="small" sx={{ minWidth: 150 }}>
-          <InputLabel>Yıl Seçin</InputLabel>
-          <Select value={selectedYear} label="Yıl Seçin" onChange={(e) => setSelectedYear(Number(e.target.value))}>
-            {years.map((year) => (
-              <MenuItem key={year.value} value={year.value}>
-                {year.label}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        {section !== 'stock' && (
+          <FormControl size="small" sx={{ minWidth: 150 }}>
+            <InputLabel>Yıl Seçin</InputLabel>
+            <Select value={selectedYear} label="Yıl Seçin" onChange={(e) => setSelectedYear(Number(e.target.value))}>
+              {years.map((year) => (
+                <MenuItem key={year} value={year}>
+                  {year}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        )}
       </Box>
 
       <Fade in timeout={500}>
         <Box>
-          {/* Ana İstatistik Kartları */}
-          <Grid container spacing={3} sx={{ mb: 4 }}>
-            <Grid item xs={12} sm={6} md={3}>
-              <StatCard
-                title="Toplam Satış Geliri"
-                value={formatTurkishCurrency(stats.totalRevenue)}
-                subtitle={`${stats.salesCount} satış`}
-                icon="revenue"
-                color="success"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6} md={3}>
-              <StatCard
-                title="Kendi Üretim Satış"
-                value={formatTurkishCurrency(ownProductionTotalSales)}
-                subtitle={`${ownProductionFish.length} farklı balık türü`}
-                icon="revenue"
-                color="success"
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={6} md={3}>
-              <StatCard
-                title="Al-Sat Balığı Satış"
-                value={formatTurkishCurrency(resaleTotalSales)}
-                subtitle={`${resaleFish.length} farklı balık türü`}
-                icon="revenue"
-                color="info"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6} md={3}>
-              <StatCard
-                title="Al-Sat Balığı Kar"
-                value={formatTurkishCurrency(resaleTotalProfit)}
-                subtitle={`%${resaleTotalSales > 0 ? ((resaleTotalProfit / resaleTotalSales) * 100).toFixed(1) : 0} kar marjı`}
-                icon="profit"
-                color="info"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6} md={3}>
-              <StatCard
-                title="Toplam Alış"
-                value={formatTurkishCurrency(stats.totalPurchases)}
-                subtitle={`${stats.purchaseCount} alış`}
-                icon="expense"
-                color="warning"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6} md={3}>
-              <StatCard
-                title="Toplam Gider"
-                value={formatTurkishCurrency(stats.totalExpensesOnly)}
-                subtitle={`${stats.expenseCount} gider`}
-                icon="expense"
-                color="error"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6} md={3}>
-              <StatCard
-                title="Kasa Bakiyesi"
-                value={formatTurkishCurrency(stats.totalCashBalance)}
-                subtitle={`${cashTransactions.length} işlem`}
-                icon="cash"
-                color="info"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6} md={3}>
-              <StatCard
-                title="Tahsilat Oranı"
-                value={`${stats.collectionCount} adet`}
-                subtitle="Toplam tahsilat"
-                icon="sales"
-                color="success"
-              />
-            </Grid>
-          </Grid>
-
-          {/* İkinci Sıra İstatistikler */}
-          <Grid container spacing={3} sx={{ mb: 4 }}>
-            <Grid item xs={12} sm={6} md={3}>
-              <StatCard
-                title="Stok Değeri"
-                value={formatTurkishCurrency(stats.stockValue)}
-                subtitle={`${stats.stockCount} adet ürün`}
-                icon="stock"
-                color="primary"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6} md={3}>
-              <StatCard
-                title="Tahmini Satış Değeri"
-                value={formatTurkishCurrency(
-                  tankStocks.reduce((sum, s) => sum + s.quantity * (s.estimatedPrice || 0), 0),
-                )}
-                subtitle={`${tankStocks.filter((s) => (s.estimatedPrice || 0) > 0).length} fiyatlı stok`}
-                icon="revenue"
-                color="info"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6} md={3}>
-              <StatCard
-                title="Düşük Stok"
-                value={stats.lowStockCount}
-                subtitle="Uyarı gerektiren ürün"
-                icon="warning"
-                color="warning"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6} md={3}>
-              <StatCard
-                title="Balık Ölümü"
-                value={stats.totalFishDeaths}
-                subtitle={`${formatTurkishCurrency(stats.totalDeathLoss)} zarar`}
-                icon="warning"
-                color="error"
-              />
-            </Grid>
-          </Grid>
-
-          {/* En Çok Satılan Balıklar Listesi */}
-          <Grid container spacing={3} sx={{ mb: 4 }}>
-            <Grid item xs={12}>
-              <TopFishSalesList data={topFishSales} />
-            </Grid>
-          </Grid>
-
-          {/* Ana Chart'lar */}
-          <Grid container spacing={3} sx={{ mb: 4 }}>
-            <Grid item xs={12} lg={8}>
-              <MonthlyTrendChart data={monthlyRevenue} />
-            </Grid>
-            <Grid item xs={12} lg={4}>
-              <ExpenseCategoryChart data={categoryExpenses} />
-            </Grid>
-          </Grid>
-
-          {/* Gider Kategorileri Özeti */}
-          <Grid container spacing={3} sx={{ mb: 4 }}>
-            <Grid item xs={12}>
-              <ExpenseCategorySummary data={categoryExpenses} />
-            </Grid>
-          </Grid>
-
-          {/* İkinci Sıra Chart'lar */}
-          <Grid container spacing={3} sx={{ mb: 4 }}>
-            <Grid item xs={12} lg={6}>
-              <ProfitMarginChart data={profitMargins} />
-            </Grid>
-            <Grid item xs={12} lg={6}>
-              <TopProductsChart data={topProducts} />
-            </Grid>
-          </Grid>
-
-          {/* Üçüncü Sıra Chart'lar */}
-          <Grid container spacing={3} sx={{ mb: 4 }}>
-            <Grid item xs={12} lg={6}>
-              <CustomerCollectionChart data={customerCollections} />
-            </Grid>
-            <Grid item xs={12} lg={6}>
+          <Tabs
+            value={section}
+            onChange={(_, next) => setSection(next)}
+            variant="scrollable"
+            sx={{ mb: 3 }}
+            aria-label="Gösterge paneli"
+          >
+            <Tab value="overview" label="Özet" />
+            <Tab value="details" label="Finans detayları" />
+            <Tab value="stock" label="Stok" />
+          </Tabs>
+          {section !== 'stock' && !hasActivity && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              {selectedYear} yılında satış, alış, gider veya tahsilat kaydı yok.
+            </Alert>
+          )}
+          {section === 'overview' && (
+            <>
+              <Grid container spacing={3} sx={{ mb: 3 }}>
+                <Grid item xs={12} sm={6} md={3}>
+                  <StatCard
+                    title="Toplam Satış Geliri"
+                    value={formatTurkishCurrency(stats.totalRevenue)}
+                    subtitle={`${stats.salesCount} satış`}
+                    icon="revenue"
+                    color="success"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                  <StatCard
+                    title="Tahsilat"
+                    value={formatTurkishCurrency(collected)}
+                    subtitle={`${stats.collectionCount} tahsilat`}
+                    icon="sales"
+                    color="success"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                  <StatCard
+                    title="Toplam Gider"
+                    value={formatTurkishCurrency(stats.totalExpensesOnly)}
+                    subtitle={`${stats.expenseCount} gider`}
+                    icon="expense"
+                    color="error"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                  <StatCard
+                    title="Ana kasa"
+                    value={formatTurkishCurrency(stats.totalCashBalance)}
+                    subtitle="Tüm dönemler"
+                    icon="cash"
+                    color="info"
+                  />
+                </Grid>
+              </Grid>
               <RecentActivitiesList data={recentActivities} />
-            </Grid>
-          </Grid>
-
-          {/* Tank Analizi */}
-          <Grid container spacing={3}>
-            <Grid item xs={12} lg={6}>
-              <TankOverview tanks={tanks} tankStocks={tankStocks} />
-            </Grid>
-            <Grid item xs={12} lg={6}>
-              <TankStockDistribution tankStocks={tankStocks} />
-            </Grid>
-          </Grid>
+            </>
+          )}
+          {section === 'details' && hasActivity && (
+            <>
+              <Grid container spacing={3} sx={{ mb: 3 }}>
+                <Grid item xs={12} sm={6} md={3}>
+                  <StatCard
+                    title="Kendi Üretim Satış"
+                    value={formatTurkishCurrency(ownProductionTotalSales)}
+                    subtitle={`${ownProductionFish.length} farklı balık türü`}
+                    icon="revenue"
+                    color="success"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                  <StatCard
+                    title="Al-Sat Balığı Satış"
+                    value={formatTurkishCurrency(resaleTotalSales)}
+                    subtitle={`${resaleFish.length} farklı balık türü`}
+                    icon="revenue"
+                    color="info"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                  <StatCard
+                    title="Al-Sat Balığı Kar"
+                    value={formatTurkishCurrency(resaleTotalProfit)}
+                    subtitle={`%${resaleTotalSales > 0 ? ((resaleTotalProfit / resaleTotalSales) * 100).toFixed(1) : 0} kar marjı`}
+                    icon="profit"
+                    color="info"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                  <StatCard
+                    title="Toplam Alış"
+                    value={formatTurkishCurrency(stats.totalPurchases)}
+                    subtitle={`${stats.purchaseCount} alış`}
+                    icon="expense"
+                    color="warning"
+                  />
+                </Grid>
+              </Grid>{' '}
+              {/* En Çok Satılan Balıklar Listesi */}
+              <Grid container spacing={3} sx={{ mb: 4 }}>
+                <Grid item xs={12}>
+                  <TopFishSalesList data={topFishSales} />
+                </Grid>
+              </Grid>
+              {/* Ana Chart'lar */}
+              <Grid container spacing={3} sx={{ mb: 4 }}>
+                <Grid item xs={12} lg={8}>
+                  <MonthlyTrendChart data={monthlyRevenue} />
+                </Grid>
+                <Grid item xs={12} lg={4}>
+                  <ExpenseCategoryChart data={categoryExpenses} />
+                </Grid>
+              </Grid>
+              {/* Gider Kategorileri Özeti */}
+              <Grid container spacing={3} sx={{ mb: 4 }}>
+                <Grid item xs={12}>
+                  <ExpenseCategorySummary data={categoryExpenses} />
+                </Grid>
+              </Grid>
+              {/* İkinci Sıra Chart'lar */}
+              <Grid container spacing={3} sx={{ mb: 4 }}>
+                <Grid item xs={12} lg={6}>
+                  <ProfitMarginChart data={profitMargins} />
+                </Grid>
+                <Grid item xs={12} lg={6}>
+                  <TopProductsChart data={topProducts} />
+                </Grid>
+              </Grid>
+              {/* Üçüncü Sıra Chart'lar */}
+              <Grid container spacing={3} sx={{ mb: 4 }}>
+                <Grid item xs={12} lg={6}>
+                  <CustomerCollectionChart data={customerCollections} />
+                </Grid>
+              </Grid>
+            </>
+          )}
+          {section === 'stock' && (
+            <>
+              {' '}
+              {/* İkinci Sıra İstatistikler */}
+              <Grid container spacing={3} sx={{ mb: 4 }}>
+                <Grid item xs={12} sm={6} md={3}>
+                  <StatCard
+                    title="Stok Değeri"
+                    value={formatTurkishCurrency(stats.stockValue)}
+                    subtitle={`${stats.stockCount} adet ürün`}
+                    icon="stock"
+                    color="primary"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                  <StatCard
+                    title="Tahmini Satış Değeri"
+                    value={formatTurkishCurrency(
+                      tankStocks.reduce((sum, s) => sum + s.quantity * (s.estimatedPrice || 0), 0),
+                    )}
+                    subtitle={`${tankStocks.filter((s) => (s.estimatedPrice || 0) > 0).length} fiyatlı stok`}
+                    icon="revenue"
+                    color="info"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                  <StatCard
+                    title="Düşük Stok"
+                    value={stats.lowStockCount}
+                    subtitle="Uyarı gerektiren ürün"
+                    icon="warning"
+                    color="warning"
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                  <StatCard
+                    title="Balık Ölümü"
+                    value={stats.totalFishDeaths}
+                    subtitle={`${formatTurkishCurrency(stats.totalDeathLoss)} zarar`}
+                    icon="warning"
+                    color="error"
+                  />
+                </Grid>
+              </Grid>
+              {/* Tank Analizi */}
+              <Grid container spacing={3}>
+                <Grid item xs={12} lg={6}>
+                  <TankOverview tanks={tanks} tankStocks={tankStocks} />
+                </Grid>
+                <Grid item xs={12} lg={6}>
+                  <TankStockDistribution tankStocks={tankStocks} />
+                </Grid>
+              </Grid>
+            </>
+          )}
         </Box>
       </Fade>
     </Box>
