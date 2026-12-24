@@ -120,3 +120,6 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - Akvaryum seçimi ve canlı stok işlemleri korunur. Balık animasyonu durdurulabilir; WebGL açılmazsa önden görünüm kullanılabilir.
 
 - Ana uygulama menüsü üst çubuktan masaüstünde de açılıp kapatılabilir. Yerleşimde Kat / Oda / Set ve Özellikler panelleri bağımsız gizlenebilir; çizim alanı genişler, paneldeki taslak form korunur.
+
+## 3D görsel iyileştirme
+- B görünümü: üstü açık cam, çerçeveden aşağıda şeffaf dalgalı su yüzeyi, taban ve arka ortada çift pipo temsili. Paylaşımlı malzeme/geometri ve iki WebP atlasıyla 16 balık görünümü; tür adı/kategori eşleme, boyuta göre temsil ve mevcut yüzme hareketi. Tanımsız türde veya görsel yüklenemediğinde eski geometrik balık kullanılır. Stok miktarını değiştirmez.

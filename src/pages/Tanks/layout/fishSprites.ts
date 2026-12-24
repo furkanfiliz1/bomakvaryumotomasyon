@@ -1,0 +1,70 @@
+export type FishAtlas = 'angelfish' | 'cichlids';
+export type FishSprite = { atlas: FishAtlas; cell: number; aspect: number; uv: [number, number, number, number] };
+
+const bounds: Record<FishAtlas, number[][]> = {
+  angelfish: [
+    [26, 5, 221, 247],
+    [10, 7, 243, 250],
+    [25, 4, 222, 247],
+    [9, 6, 245, 250],
+    [24, 8, 220, 245],
+    [24, 6, 223, 247],
+    [24, 8, 221, 246],
+    [25, 6, 229, 249],
+  ],
+  cichlids: [
+    [10, 75, 254, 216],
+    [8, 83, 250, 213],
+    [5, 86, 245, 215],
+    [0, 79, 248, 214],
+    [8, 68, 248, 201],
+    [7, 63, 249, 198],
+    [5, 62, 250, 206],
+    [3, 57, 247, 210],
+  ],
+};
+const normalize = (name = '') =>
+  name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ı/g, 'i');
+
+function sprite(atlas: FishAtlas, cell: number): FishSprite {
+  const [l, t, r, b] = bounds[atlas][cell];
+  const x = (cell % 4) * 256,
+    y = Math.floor(cell / 4) * 256;
+  // Inset atlas cells to prevent sampling the adjacent fish.
+  const left = Math.max(1, l - 2),
+    top = Math.max(1, t - 2),
+    right = Math.min(255, r + 2),
+    bottom = Math.min(255, b + 2);
+  return {
+    atlas,
+    cell,
+    aspect: (right - left) / (bottom - top),
+    uv: [(x + left) / 1024, 1 - (y + bottom) / 512, (x + right) / 1024, 1 - (y + top) / 512],
+  };
+}
+
+export function fishSprite(name?: string, category?: string): FishSprite | undefined {
+  const n = normalize(name),
+    c = normalize(category);
+  const veil = /\btul\b|veil/.test(n);
+  if (/demasoni/.test(n)) return sprite('cichlids', 4);
+  if (/iceman|ice man/.test(n)) return sprite('cichlids', 5);
+  if (/maswa|duboisi/.test(n)) return sprite('cichlids', 6);
+  if (/zebra/.test(n) && !/melek|angel/.test(n + c)) return sprite('cichlids', 7);
+  if (/yunus|moorii/.test(n)) return sprite('cichlids', 0);
+  if (/sari prenses|labidochromis/.test(n)) return sprite('cichlids', 1);
+  if (/beyaz prenses/.test(n)) return sprite('cichlids', 2);
+  if (/mavi prenses/.test(n)) return sprite('cichlids', 3);
+  if (/yarasa|jet black|siyah melek/.test(n)) return sprite('angelfish', 7);
+  if (/pinoy/.test(n)) return sprite('angelfish', 5);
+  if (/tri.?color|trikolor|koi melek/.test(n)) return sprite('angelfish', 4);
+  if (/marble|mermer/.test(n)) return sprite('angelfish', veil ? 3 : 2);
+  if (/silver/.test(n)) return sprite('angelfish', veil ? 1 : 0);
+  if (/\bblue\b|mavi melek/.test(n) && !/ciklet/.test(c)) return sprite('angelfish', 6);
+  if (/melek|angel/.test(n + c)) return sprite('angelfish', veil ? 1 : 0);
+  return undefined;
+}

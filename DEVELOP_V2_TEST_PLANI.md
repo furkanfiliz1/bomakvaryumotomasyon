@@ -150,3 +150,5 @@ Hata kaydı için adım numarasını, tarayıcıyı, ekran boyutunu, girdi değe
 - [ ] 3D tankı tıkla, sağ panelde stok bilgisi açılmalı; balık hareketi durdurulabilmeli. Mobil yön tuşlarını basılı tutarak gez; bırakınca durmalı.
 
 - [ ] Masaüstünde ana menüyü, Kat / Oda / Set panelini ve Özellikler panelini bağımsız kapat/aç. Çizim/3D alanı genişlemeli; seçili nesne ve uygulanmamış özellik alanları korunmalı. Mobilde ana menü geçici çekmece olarak açılmalı.
+
+- [ ] 3D görünümde su seviyesinin cam kenarından aşağıda olduğunu, üstte kapak olmadığını ve çift piponun arka ortada olduğunu kontrol et. Silver, Marble tül, Yunus, Sarı Prenses ve birden çok tür içeren akvaryumda doğru balık görünümü ve yüzme kontrolü; tanımsız türde temsili balık. Hareketi durdur ve yeniden başlat.
