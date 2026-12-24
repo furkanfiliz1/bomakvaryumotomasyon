@@ -139,3 +139,6 @@ Hata kaydı için adım numarasını, tarayıcıyı, ekran boyutunu, girdi değe
 
 - [ ] Oda, set ve akvaryuma sırayla tıkla; sağ panelde ilgili özellik alanları doğrudan görünmeli, Düzenle butonu veya modal olmamalı. Taslağa uygula, seçimi değiştir, geri dönerek kaydı kontrol et.
 - [ ] 720 px ve daha kısa ekran yüksekliğinde Set ekle; içerik kaydırılırken İptal ve Taslağa kaydet düğmeleri görünür kalmalı.
+
+- [ ] 175 cm üç raflı sette alt iki rafa 175 cm, üçüncü rafa ayrı ayrı 60/65/50 cm tank ekle; ölçüler farklı kalmalı, alt rafların tankları değişmemeli. Üst raf dolunca ekleme kapanmalı.
+- [ ] Çizimde rafın + işareti ve sağ panelde ilgili rafın Akvaryum ekle butonu doğru rafı önceden seçmeli. Raf sayısını artırınca boş raf açılmalı; mevcut tanklar korunmalı.

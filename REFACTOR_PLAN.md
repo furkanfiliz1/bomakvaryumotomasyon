@@ -104,3 +104,9 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 
 - Kat, oda, set ve akvaryum seçildiğinde sağ panelde özellikleri doğrudan düzenlenebilir. Düzenle düğmesi veya modal gerekmez. Değişiklikleri Taslağa uygula ile kaydet; yeni nesneye geçilebilir, çizim kilitlenmez.
 - Ekleme modallarında kaydırılabilir içerik ile İptal/Kaydet eylemleri ayrıldı; kısa ekranlarda da eylemler görünür.
+
+## Raf bazında akvaryum yerleşimi
+
+- Set ön görünümünde ve sağ panelde her raf için bağımsız Akvaryum ekle, tank listesi ve kalan en. Aynı rafta farklı en/derinlik/yükseklik girilebilir. Raf bazında ekleme sonrasında set seçili kalır.
+- Mevcut setin raf adedi/yükseklikleri değiştirilirken mevcut tanklar yeniden şablonlanmaz. Yeni raflar boş açılır; tank bulunan rafı kaldırmak engellenir. İlk kurulumdaki eş ölçülü hızlı şablon korunur.
+- Yeni tankın varsayılan otomatik konumu uygun boşluğu kullanır; alan parçalıysa sadece hedef raftaki tankları hizalar. Kimlikler, numaralar ve diğer raflar değişmez.

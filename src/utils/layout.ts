@@ -198,6 +198,42 @@ export function rackRemainingWidth(plan: Plan, rack: Rack, level: number, exclud
         .reduce((sum, t) => sum + t.w, 0),
   );
 }
+// Add to an existing gap first. If the free space is fragmented, compact only this shelf.
+export function autoPlaceTank(plan: Plan, rack: Rack, tank: Placement) {
+  const others = plan.tanks
+    .filter((t) => t.id !== tank.id && t.rackId === rack.id && t.level === tank.level)
+    .sort((a, b) => a.x - b.x);
+  if (tank.w > rackRemainingWidth(plan, rack, tank.level, tank.id) + 1e-6 || tank.d > rack.d + 1e-6)
+    throw Error('Akvaryum seçili rafa sığmıyor.');
+  let left = 0;
+  const valid = others.every((t) => {
+    if (t.x < left - 1e-6 || t.x + t.w > rack.w + 1e-6) return false;
+    left = t.x + t.w;
+    return true;
+  });
+  let spot: number | undefined;
+  if (valid) {
+    left = 0;
+    for (const t of others) {
+      if (t.x - left >= tank.w - 1e-6) {
+        spot = left;
+        break;
+      }
+      left = t.x + t.w;
+    }
+    if (spot === undefined && rack.w - left >= tank.w - 1e-6) spot = left;
+  }
+  if (spot === undefined) {
+    left = 0;
+    for (const t of others) {
+      t.x = left;
+      left += t.w;
+    }
+    spot = left;
+  }
+  tank.x = spot;
+  tank.z = (rack.d - tank.d) / 2;
+}
 export function checkRackCapacity(plan: Plan, rack: Rack) {
   const tanks = plan.tanks.filter((t) => t.rackId === rack.id);
   for (const t of tanks) {

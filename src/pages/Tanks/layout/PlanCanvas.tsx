@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, PointerEvent } from 'react';
 import type { Plan, Point, Room, Rack, Placement, Floor } from '../../../types/layout';
-import { extent, local, wallSegments } from '../../../utils/layout';
+import { extent, local, wallSegments, rackRemainingWidth } from '../../../utils/layout';
 import { partitions, sectionName } from '../../../utils/partitions';
 import type { Tank, TankStock } from '../../../types/tank';
 
@@ -16,6 +16,7 @@ type Props = Focus & {
   selectedPoint: number;
   onCornerSelect: (index: number) => void;
   onSelect: (id: string, enter: boolean, slot?: string) => void;
+  onAddTank: (level: number) => void;
   change: (next: Plan) => void;
   rotate: () => void;
   draft: (p: Plan) => void;
@@ -87,6 +88,7 @@ export default function PlanCanvas({
   selectedPoint,
   onCornerSelect,
   onSelect,
+  onAddTank,
   change,
   rotate,
   draft,
@@ -117,7 +119,7 @@ export default function PlanCanvas({
   const coords = front
     ? [
         { x: 0, z: 0 },
-        { x: rack.w, z: -Math.max(100, ...rack.shelfHeights.map((y) => y + 50)) },
+        { x: rack.w + 30, z: -Math.max(100, ...rack.shelfHeights.map((y) => y + 50)) },
         ...tanks.flatMap((t) => [
           { x: t.x, z: 0 },
           { x: t.x + t.w, z: -rack.shelfHeights[t.level] - t.h },
@@ -143,7 +145,11 @@ export default function PlanCanvas({
   }
   function down(e: PointerEvent<SVGSVGElement>) {
     if (e.button > 1) return;
-    const node = (e.target as Element).closest<SVGElement>('[data-object],[data-corner],[data-turn]');
+    const node = (e.target as Element).closest<SVGElement>('[data-object],[data-corner],[data-turn],[data-add-shelf]');
+    if (node?.dataset.addShelf !== undefined && !readOnly) {
+      onAddTank(Number(node.dataset.addShelf));
+      return;
+    }
     if (node?.dataset.turn && !readOnly) {
       rotate();
       return;
@@ -392,6 +398,37 @@ export default function PlanCanvas({
                 </text>
               </g>
             )}
+            {rack.shelfHeights.map((h, i) => {
+              const free = rackRemainingWidth(model, rack, i) >= 1;
+              return (
+                <g key={'shelf-add-' + i} transform={`translate(${rack.w + 18 * scale} ${-h - 12 * scale})`}>
+                  <text y={-12 * scale} fontSize={10 * scale} fill="#365970">
+                    {i + 1}. raf
+                  </text>
+                  {free && (
+                    <g
+                      data-add-shelf={i}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${i + 1}. rafa akvaryum ekle (çizim)`}
+                      cursor="pointer"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onAddTank(i);
+                        }
+                      }}
+                    >
+                      <circle r={10 * scale} fill="white" stroke="#087ea8" strokeWidth={1.5 * scale} />
+                      <text y={5 * scale} fontSize={16 * scale} fill="#087ea8">
+                        +
+                      </text>
+                      <title>{i + 1}. rafa akvaryum ekle</title>
+                    </g>
+                  )}
+                </g>
+              );
+            })}
             {tanks.map((t) => {
               const ref = live.find((a) => a.id === t.id);
               let x = 0;

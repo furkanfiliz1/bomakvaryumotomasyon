@@ -38,6 +38,7 @@ import {
   captureRack,
   pasteRack,
   checkChangedRackCapacities,
+  rackRemainingWidth,
 } from '../../utils/layout';
 import { partitions, resolveSection, portion, stockLabel, sectionName } from '../../utils/partitions';
 import type { Draft, Plan, Point } from '../../types/layout';
@@ -108,7 +109,8 @@ export default function LayoutPage() {
     undo = useRef<Plan[]>([]),
     redo = useRef<Plan[]>([]),
     publishId = useRef(''),
-    file = useRef<HTMLInputElement>(null);
+    file = useRef<HTMLInputElement>(null),
+    inspectorPanel = useRef<HTMLElement>(null);
   const [liveError, setLiveError] = useState('');
   const [inventoryReady, setInventoryReady] = useState(false);
   const [recovery, setRecovery] = useState<Plan>();
@@ -143,6 +145,9 @@ export default function LayoutPage() {
           ? 'floor'
           : undefined;
   const inspectorItem = inspectorKind ? { floor, room, rack, tank }[inspectorKind] : undefined;
+  useEffect(() => {
+    inspectorPanel.current?.scrollTo({ top: 0 });
+  }, [inspectorItem?.id]);
   const editing = !!form || !!action || !!confirming || !!removal;
   const area = drawing === 'floor' ? floor : room;
   const report = (e: unknown) => setError(text(e));
@@ -260,6 +265,11 @@ export default function LayoutPage() {
   function edit(kind: Edit['kind'], isEdit = false, doorId?: string) {
     if (drawing) return setToast('Önce çizimi bitir veya iptal et.');
     setForm({ kind, edit: isEdit, doorId });
+  }
+  function addTankAt(level: number) {
+    if (!rack || drawing || rackRemainingWidth(plan, rack, level) < 1) return;
+    setSel(focus(plan, rack.id, 'front'));
+    setForm({ kind: 'tank', level });
   }
   function fishTask(kind: FishTask['kind'], source?: TankStock, slot = section.id) {
     if (liveError || conflict) return setToast('Önce güncel planı ve stokları yükleyin.');
@@ -510,7 +520,8 @@ export default function LayoutPage() {
       free={free}
       close={() => setForm(undefined)}
       apply={(p, id) => {
-        commit(p, id);
+        if (form.kind === 'tank' && !form.edit && form.level !== undefined && rack) commit(p, rack.id, 'front');
+        else commit(p, id);
         setForm(undefined);
       }}
     />
@@ -749,8 +760,11 @@ export default function LayoutPage() {
                   <button onClick={() => edit('rack')} disabled={!room}>
                     + Set
                   </button>
-                  <button onClick={() => edit('tank')} disabled={!rack}>
-                    + Akvaryum
+                  <button
+                    onClick={() => edit('tank')}
+                    disabled={!rack || !rack.shelfHeights.some((_, i) => rackRemainingWidth(plan, rack, i) >= 1)}
+                  >
+                    + Akvaryum ekle
                   </button>
                   <button disabled={!object} onClick={() => modify(0, 0, 90)} title="Döndür · R">
                     <RotateRight fontSize="small" />
@@ -823,6 +837,7 @@ export default function LayoutPage() {
                 selectedPoint={point}
                 onCornerSelect={setPoint}
                 onSelect={pick}
+                onAddTank={addTankAt}
                 change={(p) => {
                   try {
                     commit(p);
@@ -843,7 +858,7 @@ export default function LayoutPage() {
               <small>Oklar 1 cm · Shift 10 cm · R · Delete · Ctrl+C/V</small>
             </div>
           </section>
-          <aside className="aq-info">
+          <aside className="aq-info" ref={inspectorPanel}>
             {drawing && area ? (
               <>
                 <b>{area.name} · Köşeler</b>
@@ -871,6 +886,53 @@ export default function LayoutPage() {
               </>
             ) : (
               <>
+                {rack && !tank && (
+                  <div className="aq-shelves">
+                    <h3>Raflar</h3>
+                    {rack.shelfHeights
+                      .map((_, i) => {
+                        const row = tankList.filter((t) => t.level === i).sort((a, b) => a.x - b.x);
+                        const remaining = rackRemainingWidth(plan, rack, i);
+                        return (
+                          <section className="aq-shelf" key={i}>
+                            <div className="aq-row">
+                              <b>{i + 1}. raf</b>
+                              <small>
+                                {row.length} tank · {+remaining.toFixed(2)} cm boş
+                              </small>
+                            </div>
+                            <button
+                              className="aq-primary"
+                              disabled={remaining < 1}
+                              onClick={() => addTankAt(i)}
+                              aria-label={`${i + 1}. rafa akvaryum ekle`}
+                            >
+                              + Akvaryum ekle
+                            </button>
+                            <div className="aq-mini">
+                              {row.map((t) => (
+                                <button key={t.id} onClick={() => setSel(focus(plan, t.id, 'front'))}>
+                                  {t.code} · {t.w} cm
+                                </button>
+                              ))}
+                            </div>
+                          </section>
+                        );
+                      })
+                      .reverse()}
+                  </div>
+                )}
+                {rack && tank && (
+                  <div className="aq-mini">
+                    <button onClick={() => setSel(focus(plan, rack.id, 'front'))}>Sete dön</button>
+                    <button
+                      disabled={rackRemainingWidth(plan, rack, tank.level) < 1}
+                      onClick={() => addTankAt(tank.level)}
+                    >
+                      + Aynı rafa akvaryum
+                    </button>
+                  </div>
+                )}
                 {inspector}
                 {inspectorKind === 'floor' && floor && (
                   <>
@@ -933,22 +995,10 @@ export default function LayoutPage() {
                       Seti kaldır
                     </button>
                     <button onClick={() => setSel(focus(plan, rack.id, 'front'))}>Önden göster</button>
-                    <h4>Akvaryumlar</h4>
-                    <div className="aq-mini">
-                      {tankList.map((t) => (
-                        <button key={t.id} onClick={() => setSel(focus(plan, t.id, 'front'))}>
-                          {t.code}
-                        </button>
-                      ))}
-                    </div>
                   </>
                 )}
                 {tank && rack && (
                   <>
-                    <div className="aq-row">
-                      <b>{tank.code}</b>
-                      <button onClick={() => setSel(focus(plan, rack.id, 'front'))}>Sete dön</button>
-                    </div>
                     <small>
                       {tank.w} × {tank.d} × {tank.h} cm · {+((tank.w * tank.d * tank.h) / 1000).toFixed(1)} L brüt
                     </small>

@@ -484,3 +484,38 @@
 .aq-inline-form .aq-fields label:has(input[type='checkbox']) {
   grid-column: 1 / -1;
 }
+
+.aq-shelves {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.aq-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  border: 1px solid #d7e6ef;
+  border-radius: 9px;
+  background: #f7fbfd;
+}
+.aq .aq-shelf .aq-mini button {
+  font-size: 11px;
+  padding: 4px 6px;
+  min-height: 27px;
+}
+
+.aq-shelves {
+  max-height: 245px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+.aq-shelf .aq-row {
+  gap: 4px;
+}
+.aq .aq-shelf > button {
+  align-self: flex-start;
+  padding: 4px 7px;
+  min-height: 27px;
+  font-size: 12px;
+}

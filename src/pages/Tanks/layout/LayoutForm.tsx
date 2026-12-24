@@ -11,13 +11,14 @@ import {
   validatePlan,
   rackRemainingWidth,
   checkRackCapacity,
+  autoPlaceTank,
 } from '../../../utils/layout';
 import { newId } from '../../../services/layoutService';
 import type { Focus } from './PlanCanvas';
 import { partitions } from '../../../utils/partitions';
 import type { Tank } from '../../../types/tank';
 export type FormKind = 'floor' | 'room' | 'rack' | 'tank' | 'door' | 'place';
-export type Edit = { kind: FormKind; edit?: boolean; doorId?: string };
+export type Edit = { kind: FormKind; edit?: boolean; doorId?: string; level?: number };
 const nouns = {
   floor: 'Kat',
   room: 'Oda / alan',
@@ -47,7 +48,6 @@ export function LayoutForm({
     { kind, edit, doorId } = form;
   const r = edit ? rack : undefined,
     t = edit ? tank : undefined;
-  const sample = plan.tanks.find((q) => q.rackId === r?.id);
   const area = edit ? (kind === 'room' ? room : floor) : undefined;
   const door = room?.doors.find((d) => d.id === doorId);
   const [zone, setZone] = useState<Zone>(edit && room ? room.kind : 'room');
@@ -63,11 +63,14 @@ export function LayoutForm({
     );
   const [rackW, setRackW] = useState(String(r?.w || 200));
   const [rackD, setRackD] = useState(String(r?.d || 60));
+  const [gridW, setGridW] = useState<string>();
+  const [gridD, setGridD] = useState<string>();
   const [targetRackId, setTargetRackId] = useState(t?.rackId || rack?.id || '');
-  const [level, setLevel] = useState(t?.level || 0);
+  const firstFree = rack?.shelfHeights.findIndex((_, i) => rackRemainingWidth(plan, rack, i) >= 1) ?? 0;
+  const [level, setLevel] = useState(form.level ?? t?.level ?? Math.max(0, firstFree));
+  const [automatic, setAutomatic] = useState(!edit);
   const targetRack = plan.racks.find((q) => q.id === targetRackId) || rack;
   const remainingWidth = targetRack ? rackRemainingWidth(plan, targetRack, level, t?.id) : 0;
-  const [reset, setReset] = useState(!edit);
   const [error, setError] = useState('');
   const [changed, setChanged] = useState(false);
   const [wall, setWall] = useState(door?.edge || 0);
@@ -145,7 +148,11 @@ export function LayoutForm({
       } else if (kind === 'rack' && a) {
         const count = Number(levels);
         if (!Number.isInteger(count) || count < 1 || count > 12) throw Error('1–12 raf seçin.');
-        const heights = Array.from({ length: count }, (_, i) => num('first') + num('gap') * i);
+        const heights = Array.from({ length: count }, (_, i) =>
+          edit ? num('height' + i) : num('first') + num('gap') * i,
+        );
+        if (edit && b && p.tanks.some((t) => t.rackId === b.id && t.level >= count))
+          throw Error('Kaldırılacak rafta akvaryum var. Önce tankları taşı veya kaldır.');
         const target =
           edit && b
             ? b
@@ -176,20 +183,8 @@ export function LayoutForm({
           roomId: str('room') || a.id,
         });
         if (!/^[A-ZÇĞİÖŞÜ0-9]{1,12}$/.test(target.prefix)) throw Error('Geçerli bir önek seçin.');
-        if (reset) {
-          target.shelfHeights = heights;
-          const old = p.tanks.filter((q) => q.rackId === target.id);
-          rackGrid(p, target, Number(each), num('tw'), num('td'), num('th'), newId, f.has('uniform'));
-          const removed = old.filter((q) => !p.tanks.some((t) => t.id === q.id));
-          if (
-            removed.length &&
-            !confirm(
-              removed.map((t) => t.code).join(', ') +
-                ' plandan kaldırılacak. Onaylı tanklar ve balıklar kaybolmaz. Devam edilsin mi?',
-            )
-          )
-            return;
-        } else target.shelfHeights = target.shelfHeights.map((_, i) => num('height' + i));
+        target.shelfHeights = heights;
+        if (!edit) rackGrid(p, target, Number(each), num('tw'), num('td'), num('th'), newId);
         checkRackCapacity(p, target);
         select = target.id;
       } else if ((kind === 'tank' || kind === 'place') && b) {
@@ -202,7 +197,9 @@ export function LayoutForm({
           const existing = kind === 'place' ? free.find((t) => t.id === str('free')) : undefined;
           if (kind === 'place' && !existing) throw Error('Tank seçin.');
           select = existing?.id || id;
-          p.tanks.push({ ...values, id: select, code: existing?.code || nextCode(p, b.prefix) });
+          const newTank = { ...values, id: select, code: existing?.code || nextCode(p, b.prefix) };
+          if (automatic) autoPlaceTank(p, p.racks.find((q) => q.id === values.rackId)!, newTank);
+          p.tanks.push(newTank);
         }
         checkRackCapacity(p, p.racks.find((q) => q.id === values.rackId)!);
       }
@@ -308,13 +305,9 @@ export function LayoutForm({
                     ))}
                   </select>
                 </label>
-                <label className="span">
-                  <input type="checkbox" checked={reset} onChange={(e) => setReset(e.target.checked)} /> Raf / tank
-                  sayısını düzenle
-                </label>
               </>
             )}
-            {reset ? (
+            {!edit ? (
               <>
                 <label>
                   Raf sayısı
@@ -328,7 +321,7 @@ export function LayoutForm({
                   />
                 </label>
                 <label>
-                  Her raftaki tank
+                  Her raftaki tank (aynı ölçü)
                   <input
                     type="number"
                     min="0"
@@ -343,27 +336,73 @@ export function LayoutForm({
                 </strong>
                 {input('first', 'İlk raf · cm', r?.shelfHeights[0] ?? 45, 0)}
                 {input('gap', 'Raf aralığı · cm', 65)}
-                {input(
-                  'tw',
-                  'Tank eni · cm',
-                  Math.min(sample?.w || 200, +rackW / Math.max(1, +each)),
-                  1,
-                  +rackW / Math.max(1, +each),
+                {+each > 0 && (
+                  <>
+                    <label>
+                      Tank eni · cm
+                      <input
+                        name="tw"
+                        type="number"
+                        min="1"
+                        max={+rackW / Math.max(1, +each)}
+                        step="any"
+                        required
+                        value={gridW ?? Math.min(200, +rackW / Math.max(1, +each))}
+                        onChange={(e) => setGridW(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Tank derinliği · cm
+                      <input
+                        name="td"
+                        type="number"
+                        min="1"
+                        max={+rackD}
+                        step="any"
+                        required
+                        value={gridD ?? Math.min(50, +rackD)}
+                        onChange={(e) => setGridD(e.target.value)}
+                      />
+                    </label>
+                    <small className="span">
+                      Her tank en fazla {Math.floor((+rackW / Math.max(1, +each)) * 100) / 100} cm eninde, {rackD} cm
+                      derinlikte olabilir.
+                    </small>
+                    {input('th', 'Tank yüksekliği · cm', 50)}
+                  </>
                 )}
-                {input('td', 'Tank derinliği · cm', Math.min(sample?.d || 50, +rackD), 1, +rackD)}
-                <small className="span">
-                  Her tank en fazla {Math.floor((+rackW / Math.max(1, +each)) * 100) / 100} cm eninde, {rackD} cm
-                  derinlikte olabilir.
-                </small>
-                {input('th', 'Tank yüksekliği · cm', sample?.h || 50)}
-                {edit && (
-                  <label>
-                    <input type="checkbox" name="uniform" /> Ölçüleri kalan tanklara da uygula
-                  </label>
+                {+each === 0 && (
+                  <small className="span">Raflar boş oluşturulacak; her rafa farklı tanklar ekleyebilirsin.</small>
                 )}
               </>
             ) : (
-              r?.shelfHeights.map((v, i) => <div key={i}>{input('height' + i, i + 1 + '. raf yüksekliği', v, 0)}</div>)
+              <>
+                <label className="span">
+                  Raf sayısı
+                  <input
+                    type="number"
+                    min="1"
+                    max="12"
+                    value={levels}
+                    onChange={(e) => setLevels(e.target.value)}
+                    required
+                  />
+                </label>
+                <small className="span">Yeni raflar boş eklenir. Tankları istediğin rafa tek tek ekleyebilirsin.</small>
+                {Array.from({ length: Math.min(12, Math.max(0, Math.floor(+levels))) }, (_, i) => (
+                  <div key={i}>
+                    {input(
+                      'height' + i,
+                      i + 1 + '. raf yüksekliği',
+                      r?.shelfHeights[i] ??
+                        (r?.shelfHeights[r.shelfHeights.length - 1] || 0) +
+                          65 * (i - (r?.shelfHeights.length || 0) + 1),
+                      0,
+                      1000,
+                    )}
+                  </div>
+                ))}
+              </>
             )}
             {input('x', 'Merkez X', r?.x ?? rack?.x ?? c.x, -50000)}
             {input('z', 'Merkez Y', r?.z ?? (rack ? rack.z + rack.d / 2 + 40 : c.z), -50000)}
@@ -417,8 +456,8 @@ export function LayoutForm({
                 Raf
                 <select name="level" value={level} onChange={(e) => setLevel(+e.target.value)}>
                   {targetRack!.shelfHeights.map((_, i) => (
-                    <option key={i} value={i}>
-                      {i + 1}. raf
+                    <option key={i} value={i} disabled={!edit && rackRemainingWidth(plan, targetRack!, i) < 1}>
+                      {i + 1}. raf · {+rackRemainingWidth(plan, targetRack!, i, t?.id).toFixed(2)} cm boş
                     </option>
                   ))}
                 </select>
@@ -429,8 +468,22 @@ export function LayoutForm({
               {input('w', 'En · cm', t?.w || Math.max(1, Math.min(60, remainingWidth)), 1, remainingWidth)}
               {input('d', 'Derinlik · cm', t?.d || Math.min(40, targetRack!.d), 1, targetRack!.d)}
               {input('h', 'Yükseklik · cm', t?.h || 30)}
-              {input('x', 'Soldan · cm', t?.x ?? 0, -5000)}
-              {input('z', 'Önden · cm', t?.z ?? 0, -5000)}
+              {!edit && (
+                <label className="span">
+                  <input type="checkbox" checked={automatic} onChange={(e) => setAutomatic(e.target.checked)} />{' '}
+                  Otomatik yerleştir
+                </label>
+              )}
+              {automatic && !edit ? (
+                <small className="span">
+                  Uygun boşluğa yerleştirilir; gerekirse yalnızca bu raftaki tanklar hizalanır.
+                </small>
+              ) : (
+                <>
+                  {input('x', 'Soldan · cm', t?.x ?? 0, -5000)}
+                  {input('z', 'Önden · cm', t?.z ?? 0, -5000)}
+                </>
+              )}
               {input('angle', 'Dönüş · °', t?.angle || 0, -360, 360)}
             </>
           )

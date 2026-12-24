@@ -277,3 +277,33 @@ test('140 cm racks reject oversized or overfilled shelves but accept exact remai
   t.d = 61;
   assert.throws(() => utils.checkRackCapacity(plan, rack), /derinliği en fazla 60/);
 });
+
+test('different tank sizes fit the same shelf without changing lower shelves', () => {
+  const {utils, plan, rack, service} = fixture();
+  rack.w=175;
+  plan.tanks = plan.tanks.filter(t=>t.level<2);
+  plan.tanks.forEach(t=>{t.w=175;t.x=0;});
+  const lower=JSON.stringify(plan.tanks);
+  for (const [w,d,h] of [[60,40,30],[65,50,45],[50,60,50]]) {
+    const t={id:service.newId(),code:utils.nextCode(plan,rack.prefix),rackId:rack.id,level:2,w,d,h,x:0,z:0,angle:0};
+    utils.autoPlaceTank(plan,rack,t);
+    plan.tanks.push(t);
+  }
+  assert.equal(JSON.stringify(plan.tanks.filter(t=>t.level<2)),lower);
+  assert.equal(plan.tanks.filter(t=>t.level===2).map(t=>t.x).join(','),'0,60,125');
+  assert.equal(utils.rackRemainingWidth(plan,rack,2),0);
+  utils.checkRackCapacity(plan,rack);
+});
+test('auto-place fills existing gaps or compacts only a fragmented shelf', () => {
+  const {utils, plan, rack, service} = fixture();
+  rack.w=140;
+  plan.tanks.forEach(t=>{t.w=40;t.x=50;});
+  const before=JSON.stringify(plan.tanks.filter(t=>t.level!==2));
+  const t={...plan.tanks[2],id:service.newId(),code:utils.nextCode(plan,rack.prefix),w:100};
+  utils.autoPlaceTank(plan,rack,t);
+  plan.tanks.push(t);
+  assert.equal(plan.tanks[2].x,0);
+  assert.equal(t.x,40);
+  assert.equal(JSON.stringify(plan.tanks.filter(t=>t.level!==2)),before);
+  utils.checkRackCapacity(plan,rack);
+});
