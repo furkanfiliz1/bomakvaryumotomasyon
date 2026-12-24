@@ -1,0 +1,283 @@
+import type { Door, Floor, Plan, Point, Rack, Room, Zone, Placement } from '../types/layout';
+export const areas: Record<Zone, string> = {
+  room: 'Oda',
+  corridor: 'Geçiş / koridor',
+  pool: 'Havuz',
+  storage: 'Malzeme rafı',
+  void: 'Boş alan',
+  stairs: 'Merdiven',
+};
+export const emptyPlan = (): Plan => ({ floors: [], rooms: [], racks: [], tanks: [], counters: {} });
+export const rectangle = (w: number, d: number) => [
+  { x: 0, z: 0 },
+  { x: w, z: 0 },
+  { x: w, z: d },
+  { x: 0, z: d },
+];
+export function extent(pts: Point[]) {
+  if (!pts.length) pts = rectangle(100, 100);
+  const x = Math.min(...pts.map((p) => p.x)),
+    z = Math.min(...pts.map((p) => p.z));
+  return { x, z, w: Math.max(...pts.map((p) => p.x)) - x, d: Math.max(...pts.map((p) => p.z)) - z };
+}
+export function local(p: Point, r: Room, reverse = false) {
+  const a = ((r.angle * Math.PI) / 180) * (reverse ? -1 : 1),
+    x = p.x - (reverse ? r.x : 0),
+    z = p.z - (reverse ? r.z : 0);
+  return {
+    x: x * Math.cos(a) - z * Math.sin(a) + (reverse ? 0 : r.x),
+    z: x * Math.sin(a) + z * Math.cos(a) + (reverse ? 0 : r.z),
+  };
+}
+export function edge(points: Point[], i: number) {
+  const a = points[i],
+    b = points[(i + 1) % points.length];
+  if (!a || !b) throw Error('Kapının duvarını yeniden seçin.');
+  const length = Math.hypot(b.x - a.x, b.z - a.z);
+  return {
+    a,
+    b,
+    length,
+    at: (cm: number) => ({ x: a.x + ((b.x - a.x) * cm) / length, z: a.z + ((b.z - a.z) * cm) / length }),
+  };
+}
+export function wallSegments(r: Room) {
+  return r.outline.flatMap((_, i) => {
+    const { at, length } = edge(r.outline, i);
+    let pos = 0;
+    const segments: { from: Point; to: Point; door?: Door }[] = [];
+    for (const door of r.doors.filter((d) => d.edge === i).sort((a, b) => a.start - b.start)) {
+      if (door.start > pos) segments.push({ from: at(pos), to: at(door.start) });
+      segments.push({ from: at(door.start), to: at(door.start + door.width), door });
+      pos = door.start + door.width;
+    }
+    if (pos < length) segments.push({ from: at(pos), to: at(length) });
+    return segments;
+  });
+}
+export function checkDoors(r: Room) {
+  for (const door of r.doors) {
+    const { length } = edge(r.outline, door.edge);
+    if (
+      !Number.isFinite(door.start) ||
+      !Number.isFinite(door.width) ||
+      door.width < 1 ||
+      door.start < 0 ||
+      door.start + door.width > length + 1e-6
+    )
+      throw Error('Kapı duvarın sınırları içinde olmalı.');
+    if (
+      r.doors.some(
+        (d) =>
+          d !== door && d.edge === door.edge && d.start < door.start + door.width && door.start < d.start + d.width,
+      )
+    )
+      throw Error('İki kapı çakışıyor.');
+  }
+}
+export function checkOutline(pts: Point[]) {
+  if (pts.length < 3 || pts.length > 100) throw Error('3–100 köşe gerekli.');
+  let area = 0;
+  const cross = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+  pts.forEach((p, i) => {
+    const { a, b, length } = edge(pts, i);
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.z) || Math.max(Math.abs(p.x), Math.abs(p.z)) > 50000 || length < 1)
+      throw Error('Geçersiz veya tekrarlı köşe.');
+    area += a.x * b.z - a.z * b.x;
+    for (let j = i + 2; j < pts.length; j++) {
+      if (i === 0 && j === pts.length - 1) continue;
+      const { a: c, b: d } = edge(pts, j);
+      if (
+        cross(a, b, c) * cross(a, b, d) <= 0 &&
+        cross(c, d, a) * cross(c, d, b) <= 0 &&
+        Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x)) <= Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) &&
+        Math.max(Math.min(a.z, b.z), Math.min(c.z, d.z)) <= Math.min(Math.max(a.z, b.z), Math.max(c.z, d.z))
+      )
+        throw Error('Duvarlar birbirini kesemez.');
+    }
+  });
+  if (Math.abs(area) < 200) throw Error('Alan çok küçük.');
+}
+export function validatePlan(plan: Plan) {
+  if (new TextEncoder().encode(JSON.stringify(plan)).length > 680000) throw Error('Plan tek kayıt sınırını aşıyor.');
+  for (const n of Object.values(plan.counters))
+    if (!Number.isSafeInteger(n) || n < 0 || n > 1000000) throw Error('Geçersiz tank sayacı.');
+  const ids = new Set<string>(),
+    codes = new Set<string>();
+  for (const item of [...plan.floors, ...plan.rooms, ...plan.racks, ...plan.tanks]) {
+    if (!/^[a-zA-Z0-9_-]{1,120}$/.test(item.id) || ids.has(item.id)) throw Error('Geçersiz veya tekrarlı kayıt.');
+    ids.add(item.id);
+    if ('name' in item && (!item.name.trim() || item.name.length > 80)) throw Error('Ad 1–80 karakter olmalı.');
+    if ('outline' in item) checkOutline(item.outline);
+    if ('angle' in item && [item.x, item.z, item.angle].some((n) => !Number.isFinite(n) || Math.abs(n) > 50000))
+      throw Error('Geçersiz konum.');
+    if ('w' in item && [item.w, item.d].some((n) => !Number.isFinite(n) || n < 1 || n > 5000))
+      throw Error('Ölçüleri kontrol edin.');
+    if ('h' in item && (!Number.isFinite(item.h) || item.h < 1 || item.h > 1000))
+      throw Error('Yüksekliği kontrol edin.');
+  }
+  for (const r of plan.rooms) {
+    if (!plan.floors.some((f) => f.id === r.floorId) || !Object.hasOwnProperty.call(areas, r.kind))
+      throw Error('Geçersiz oda.');
+    checkDoors(r);
+  }
+  for (const r of plan.racks) {
+    if (
+      !plan.rooms.some((m) => m.id === r.roomId) ||
+      !r.shelfHeights.length ||
+      r.shelfHeights.length > 12 ||
+      r.shelfHeights.some((h, i) => !Number.isFinite(h) || h < 0 || h > 1000 || (i > 0 && h <= r.shelfHeights[i - 1]))
+    )
+      throw Error('Setin odasını ve raflarını kontrol edin.');
+  }
+  for (const t of plan.tanks) {
+    const r = plan.racks.find((r) => r.id === t.rackId);
+    if (
+      !r ||
+      !Number.isInteger(t.level) ||
+      t.level < 0 ||
+      t.level >= r.shelfHeights.length ||
+      codes.has(t.code) ||
+      !t.code ||
+      t.code.length > 24
+    )
+      throw Error('Tank kodunu veya rafını kontrol edin.');
+    codes.add(t.code);
+  }
+}
+export function nextCode(plan: Plan, prefix: string) {
+  const p = prefix.trim().toLocaleUpperCase('tr-TR');
+  if (!/^[A-ZÇĞİÖŞÜ0-9]{1,12}$/.test(p)) throw Error('Önek 1–12 harf veya rakam olmalı.');
+  let n = Number(plan.counters[p] || 0);
+  do {
+    n++;
+  } while (plan.tanks.some((t) => t.code === p + n));
+  if (!Number.isSafeInteger(n) || n > 1000000) throw Error('Geçersiz tank sayacı.');
+  plan.counters[p] = n;
+  return p + n;
+}
+export function rackGrid(
+  p: Plan,
+  r: Rack,
+  each: number,
+  w: number,
+  d: number,
+  h: number,
+  id: () => string,
+  uniform = false,
+) {
+  if (!Number.isInteger(each) || each < 0 || each > 20) throw Error('Raf başına 0–20 akvaryum girin.');
+  const old = p.tanks.filter((t) => t.rackId === r.id);
+  const rows = r.shelfHeights.flatMap((_, level) => {
+    const prev = old.filter((t) => t.level === level).sort((a, b) => a.x - b.x);
+    const row = Array.from({ length: each }, (_, j) => {
+      const t = prev[j] || {
+        id: id(),
+        rackId: r.id,
+        code: nextCode(p, r.prefix),
+        level,
+        x: 0,
+        z: 0,
+        w,
+        d,
+        h,
+        angle: 0,
+      };
+      return uniform ? { ...t, w, d, h, angle: 0 } : { ...t };
+    });
+    const span = row.reduce((s, t) => s + t.w, 0);
+    if (span > r.w || row.some((t) => t.d > r.d))
+      throw Error('Akvaryumlar sete sığmıyor. Raf başına adedi veya ölçüyü azaltın.');
+    const gap = (r.w - span) / (each + 1);
+    let left = gap;
+    for (const t of row) {
+      t.x = left;
+      t.z = (r.d - t.d) / 2;
+      left += t.w + gap;
+    }
+    return row;
+  });
+  p.tanks = [...p.tanks.filter((t) => t.rackId !== r.id), ...rows];
+}
+// Treat imported ids only as local references. No sample fish or operation data is accepted.
+export function importGeometry(data: string, id: () => string, counters: Record<string, number>): Plan {
+  if (data.length > 5000000) throw Error('Yedek çok büyük.');
+  const src = JSON.parse(data) as {
+    floors: (Floor & { w: number; d: number })[];
+    rooms: (Room & { w: number; d: number; doorEdge?: number; doorOffset?: number; door?: number })[];
+    racks: Rack[];
+    tanks: Placement[];
+  };
+  const p = emptyPlan();
+  p.counters = { ...counters };
+  const map = new Map<string, string>();
+  function fresh(key: string) {
+    if (!key || map.has(key)) throw Error('Geçersiz geometri kimliği.');
+    const value = id();
+    map.set(key, value);
+    return value;
+  }
+  const points = (o: { outline: Point[]; w: number; d: number }) =>
+    (o.outline || rectangle(o.w, o.d)).map(({ x, z }) => ({ x, z }));
+  for (const f of src.floors) p.floors.push({ id: fresh(f.id), name: f.name, outline: points(f) });
+  for (const a of src.rooms) {
+    const r: Room = {
+      id: fresh(a.id),
+      floorId: map.get(a.floorId)!,
+      name: a.name,
+      x: a.x,
+      z: a.z,
+      angle: a.angle || 0,
+      kind: a.kind || 'room',
+      h: a.h,
+      outline: points(a),
+      doors: [],
+    };
+    if (a.doors?.length) r.doors = a.doors.map(({ edge, start, width }) => ({ id: id(), edge, start, width }));
+    else if (a.door && ['room', 'corridor'].includes(r.kind)) {
+      const i = a.doorEdge ?? 2,
+        l = edge(r.outline, i).length,
+        width = Math.min(a.door, l);
+      r.doors.push({
+        id: id(),
+        edge: i,
+        width,
+        start: Math.max(0, Math.min(l - width, l * (a.doorOffset ?? 0.5) - width / 2)),
+      });
+    }
+    p.rooms.push(r);
+  }
+  for (const a of src.racks)
+    p.racks.push({
+      id: fresh(a.id),
+      name: a.name,
+      roomId: map.get(a.roomId)!,
+      prefix: a.prefix || 'E',
+      w: a.w,
+      d: a.d,
+      x: a.x,
+      z: a.z,
+      angle: a.angle || 0,
+      material: a.material === 'wood' ? 'wood' : 'metal',
+      sump: !!a.sump,
+      shelfHeights: a.shelfHeights.map(Number),
+    });
+  for (const a of src.tanks) {
+    const rack = p.racks.find((r) => r.id === map.get(a.rackId));
+    if (!rack) throw Error('Set bulunamadı.');
+    p.tanks.push({
+      id: fresh(a.id),
+      rackId: rack.id,
+      code: nextCode(p, rack.prefix),
+      x: a.x,
+      z: a.z,
+      angle: a.angle || 0,
+      w: a.w,
+      h: a.h,
+      d: a.d,
+      level: a.level,
+    });
+  }
+  validatePlan(p);
+  return p;
+}

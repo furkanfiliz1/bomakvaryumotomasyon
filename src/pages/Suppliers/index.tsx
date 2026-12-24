@@ -50,7 +50,7 @@ const SuppliersPage = () => {
   const { period } = usePeriod();
   const matchedRows = useMemo(() => {
     return suppliers.filter((supplier) => {
-      const nameMatch = !watchFilters.name || supplier.name.toLowerCase().includes(watchFilters.name.toLowerCase());
+      const nameMatch = !watchFilters.name || supplier.id === watchFilters.name;
       const fishMatch = !watchFilters.fishId || supplier.fishIds?.includes(String(watchFilters.fishId));
       return nameMatch && fishMatch;
     });
@@ -259,7 +259,10 @@ const SuppliersPage = () => {
         }
         filters={
           <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
-            <input placeholder="Tedarikçi adı" aria-label="Tedarikçi adı" {...filterForm.register('name')} />
+            <select aria-label="Tedarikçi adı" {...filterForm.register('name')}>
+              <option value="">Tedarikçi adı</option>
+              {suppliers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
             <select aria-label="Balık türü" {...filterForm.register('fishId')}>
               <option value="">Balık türü</option>
               {fishOptions.map((o) => (

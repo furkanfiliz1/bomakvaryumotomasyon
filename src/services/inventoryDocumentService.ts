@@ -1,4 +1,15 @@
-import { collection, doc, getDocs, query, where, runTransaction, Timestamp, DocumentData } from 'firebase/firestore';
+import { stockKey, resolveSection, intakeKey } from '../utils/partitions';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where,
+  runTransaction,
+  Timestamp,
+  DocumentData,
+} from 'firebase/firestore';
 import { db } from '../config/firebase';
 
 type Kind = 'sales' | 'purchases';
@@ -12,7 +23,7 @@ export async function saveInventoryDocument(
 ): Promise<void> {
   if (data && !Array.isArray(data.items)) throw new Error('Güncelleme tüm ürün kalemlerini içermelidir');
   const recordRef = doc(db, kind, id);
-  const items = data?.items || [];
+  const items: DocumentData[] = (data?.items || []).map((item: DocumentData) => ({ ...item }));
   const effects: Record<string, number> = {};
   const costs: Record<string, number> = {};
   const seeds: Record<string, DocumentData> = {};
@@ -21,24 +32,51 @@ export async function saveInventoryDocument(
     const fishId = kind === 'sales' ? item.fishId : item.fishTypeId;
     const size = item.size || 'medium';
     const quantities = kind === 'sales' ? [item.quantity, item.gift || 0] : [item.qty];
-    if (quantities.some(value => !Number.isSafeInteger(Number(value)) || Number(value) < 0)) throw new Error('Geçersiz stok miktarı');
+    if (quantities.some((value) => !Number.isSafeInteger(Number(value)) || Number(value) < 0))
+      throw new Error('Geçersiz stok miktarı');
     const amount = kind === 'sales' ? Number(item.quantity) + Number(item.gift || 0) : Number(item.qty);
     if (!fishId || !Number.isSafeInteger(amount) || amount < 0) throw new Error('Geçersiz stok miktarı');
-    const matches = await getDocs(
-      query(
-        collection(db, 'tankStocks'),
-        where('tankId', '==', item.tankId),
-        where('fishTypeId', '==', fishId),
-        where('size', '==', size),
-      ),
-    );
-    if (matches.size > 1) throw new Error('Aynı tank, tür ve boy için birden fazla stok kaydı var');
-    if (matches.empty && kind === 'sales') throw new Error('Tank stok kaydı bulunamadı');
-    const stockId = matches.empty
-      ? [item.tankId, fishId, size].map((value) => encodeURIComponent(value)).join('~')
-      : matches.docs[0].id;
+    let stockId: string = item.stockId || '';
+    const sectionId = item.sectionId || 'main';
+    if (!stockId && kind === 'purchases' && item.sectionId) {
+      stockId = await intakeKey(
+        stockKey(item.tankId, sectionId, fishId, item.grade || '', size, 'purchase', 'exact'),
+        {},
+        async (id) => (await getDoc(doc(db, 'tankStocks', id))).data(),
+      );
+    }
+    if (!stockId) {
+      const matches = await getDocs(
+        query(
+          collection(db, 'tankStocks'),
+          where('tankId', '==', item.tankId),
+          where('fishTypeId', '==', fishId),
+          where('size', '==', size),
+        ),
+      );
+      if (matches.size > 1) throw Error('Birden fazla grup var. Stok kaydını seçin.');
+      if (matches.empty && kind === 'sales') throw Error('Tank stok kaydı bulunamadı');
+      stockId = matches.empty
+        ? [item.tankId, fishId, size].map((v) => encodeURIComponent(v)).join('~')
+        : matches.docs[0].id;
+    }
+    item.stockId = stockId;
+    if (!stockId || stockId.includes('/') || Object.prototype.hasOwnProperty.call(Object.prototype, stockId))
+      throw Error('Geçersiz stok kimliği.');
+    const prior = seeds[stockId];
+    if (
+      prior &&
+      (prior.tankId !== item.tankId ||
+        prior.fishTypeId !== fishId ||
+        prior.sectionId !== sectionId ||
+        prior.size !== size)
+    )
+      throw Error('Aynı stokta farklı ürünler olamaz.');
     seeds[stockId] = {
       tankId: item.tankId,
+      sectionId,
+      grade: item.grade || '',
+      origin: 'purchase',
       fishTypeId: fishId,
       size,
       quantity: 0,
@@ -69,11 +107,45 @@ export async function saveInventoryDocument(
     const oldEffects: Record<string, number> = old?.inventoryEffects || {};
     const stockIds = [...new Set([...Object.keys(effects), ...Object.keys(oldEffects)])];
     const stocks = await Promise.all(stockIds.map((stockId) => tx.get(doc(db, 'tankStocks', stockId))));
+    const scope = (await tx.get(doc(db, 'aquariumLayouts', 'current'))).data()?.inventoryId;
+    const ids = [...new Set(stocks.map((s, i) => s.data()?.tankId || seeds[stockIds[i]]?.tankId).filter(Boolean))];
+    const tankDocs = await Promise.all(ids.map((t) => tx.get(doc(db, 'tanks', t))));
+    const tanks = new Map(tankDocs.map((t) => [t.id, t.data()]));
     const updates = stocks.map((snapshot, index) => {
       const stockId = stockIds[index];
       if (!snapshot.exists() && (!seeds[stockId] || kind !== 'purchases' || oldEffects[stockId]))
         throw new Error('Bağlı stok kaydı bulunamadı');
       const stock = snapshot.data() || seeds[stockId];
+      const tank = tanks.get(stock.tankId);
+      if (
+        !tank ||
+        tank.isActive === false ||
+        tank.inventoryId !== scope ||
+        (snapshot.exists() && stock.inventoryId !== scope)
+      )
+        throw Error('Arşiv veya pasif tank ile stok işlemi yapılamaz.');
+      if (stock.unknown) throw Error('Önce sayım yapın.');
+      if (!resolveSection(tank, stock.sectionId || 'main')) throw Error('Bölme değişti.');
+      if (scope && !snapshot.exists()) stock.inventoryId = scope;
+      for (const item of items.filter((i) => i.stockId === stockId)) {
+        if (
+          stock.tankId !== item.tankId ||
+          stock.fishTypeId !== (item.fishId || item.fishTypeId) ||
+          (stock.size || 'medium') !== (item.size || 'medium') ||
+          (item.sectionId && item.sectionId !== (stock.sectionId || 'main')) ||
+          (item.grade !== undefined && item.grade !== (stock.grade || ''))
+        )
+          throw Error('Kalem ve stok bilgisi uyuşmuyor.');
+        if (kind === 'purchases' && scope && (stock.origin !== 'purchase' || stock.estimated))
+          throw Error('Alış için geçerli bir hedef seçin.');
+        if (
+          kind === 'sales' &&
+          item.unitCost !== undefined &&
+          oldEffects[stockId] === undefined &&
+          Number(item.unitCost) !== Number(stock.unitCost || 0)
+        )
+          throw Error('Maliyet değişti. Stoku yeniden seçin.');
+      }
       const quantity = Number(stock.quantity) + (effects[stockId] || 0) - (oldEffects[stockId] || 0);
       if (!Number.isSafeInteger(quantity) || quantity < 0) throw new Error('Stok yetersiz');
       const totalCost =
@@ -97,6 +169,7 @@ export async function saveInventoryDocument(
     for (const update of updates) {
       const fields = {
         quantity: update.quantity,
+        version: Number(update.seed.version || 0) + 1,
         totalCost: update.totalCost,
         unitCost: update.unitCost,
         lastUpdated: Timestamp.now(),
@@ -108,6 +181,7 @@ export async function saveInventoryDocument(
       tx.set(recordRef, {
         ...old,
         ...data,
+        items,
         inventoryVersion: 1,
         inventoryEffects: effects,
         inventoryCosts: costs,

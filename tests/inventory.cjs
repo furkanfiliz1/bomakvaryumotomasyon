@@ -4,7 +4,7 @@ const ts = require('typescript');
 const vm = require('node:vm');
 const fs = require('node:fs');
 function harness() {
-  const state = { 'tankStocks/stock': { tankId: 't', fishTypeId: 'f', size: 'medium', quantity: 100, unitCost: 20, totalCost: 2000 } };
+  const state = { 'tanks/t':{isActive:true},'tankStocks/stock': { tankId: 't', fishTypeId: 'f', size: 'medium', quantity: 100, unitCost: 20, totalCost: 2000 } };
   const snap = path => ({ id: path.split('/')[1], ref: path, exists: () => !!state[path], data: () => state[path] });
   const api = {
     collection: (_, name) => name, doc: (_, name, id) => `${name}/${id}`, where: (field, _, value) => [field, value], query: (name, ...filters) => ({ name, filters }),
@@ -17,7 +17,9 @@ function harness() {
     },
   };
   const code = ts.transpileModule(fs.readFileSync('src/services/inventoryDocumentService.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
-  const exports = {}; vm.runInNewContext(code, { exports, require: name => name.includes('firebase/firestore') ? api : { db: {} } });
+  const partitions = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/utils/partitions.ts','utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:partitions});
+  const exports = {}; vm.runInNewContext(code, { exports, require: name => name.includes('firebase/firestore') ? api : name.endsWith('/partitions') ? partitions : { db: {} } });
   return { state, save: exports.saveInventoryDocument };
 }
 const item = (quantity, gift = 0) => ({ tankId: 't', fishId: 'f', quantity, gift });

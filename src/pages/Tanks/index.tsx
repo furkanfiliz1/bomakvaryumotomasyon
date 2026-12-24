@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
 import { Workspace, FilterBar, matchesSearch, usePeriod, group } from 'src/components/Workspace';
 import { inPeriod } from 'src/utils/reportPeriod';
@@ -38,12 +39,12 @@ const TanksPage = () => {
 
     // Filter by name
     if (filterName) {
-      filtered = filtered.filter((tank) => tank.name.toLowerCase().includes(filterName.toLowerCase()));
+      filtered = filtered.filter((tank) => tank.id === filterName);
     }
 
     // Filter by code
     if (filterCode) {
-      filtered = filtered.filter((tank) => tank.code.toLowerCase().includes(filterCode.toLowerCase()));
+      filtered = filtered.filter((tank) => tank.id === filterCode);
     }
 
     return filtered;
@@ -54,9 +55,11 @@ const TanksPage = () => {
     (x) =>
       inPeriod(x.createdAt, period) &&
       matchesSearch(query, x.code, x.name) &&
-      (!status || (x.isActive ? 'active' : 'inactive') === status),
+      (status === 'archive'
+        ? !!x.archived
+        : !x.archived && (!status || (x.isActive ? 'active' : 'inactive') === status)),
   );
-  const usage = (x: Tank) => (occupied.has(x.id || '') ? 'Stoklu' : 'Boş');
+  const usage = (x: Tank) => (x.archived ? 'Arşiv' : occupied.has(x.id || '') ? 'Stoklu' : 'Boş');
   // Count active filters
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -116,7 +119,7 @@ const TanksPage = () => {
     try {
       const tankData = {
         ...data,
-        isActive: true,
+        isActive: editingTankId ? (tanks.find((tank) => tank.id === editingTankId)?.isActive ?? true) : true,
       };
 
       if (editingTankId) {
@@ -171,7 +174,7 @@ const TanksPage = () => {
       notice({
         variant: 'error',
         title: 'Hata',
-        message: 'Tank devre dışı bırakılırken hata oluştu',
+        message: error instanceof Error ? error.message : 'Tank kapatılamadı',
         buttonTitle: 'Tamam',
       });
     } finally {
@@ -179,34 +182,8 @@ const TanksPage = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Bu tankı silmek istediğinize emin misiniz? Bu işlem geri alınamaz.')) {
-      return;
-    }
-
-    setLoading(true);
-    try {
-      await tankService.deleteTank(id);
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Tank silindi',
-        buttonTitle: 'Tamam',
-      });
-      loadTanks();
-    } catch (error) {
-      console.error('Error deleting tank:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Tank silinirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const navigate = useNavigate();
+  const managed = tanks.some((t) => !!t.inventoryId && !t.archived);
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
       <Workspace
@@ -215,8 +192,8 @@ const TanksPage = () => {
         loading={loading}
         count={filteredTanks.length}
         action={
-          <Button variant="contained" onClick={() => handleOpenDialog()}>
-            ＋ Yeni tank
+          <Button variant="contained" onClick={() => (managed ? navigate('/layout') : handleOpenDialog())}>
+            {managed ? 'Yerleşimi aç' : '＋ Yeni tank'}
           </Button>
         }
         series={[
@@ -234,22 +211,39 @@ const TanksPage = () => {
               setStatus('');
             }}
           >
-            <input
-              placeholder="Tank adı"
-              aria-label="Tank adı"
-              value={filterName}
-              onChange={(e) => setFilterName(e.target.value)}
-            />
-            <input
-              placeholder="Tank kodu"
-              aria-label="Tank kodu"
-              value={filterCode}
-              onChange={(e) => setFilterCode(e.target.value)}
-            />
-            <select aria-label="Durum" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select aria-label="Tank adı" value={filterName} onChange={(e) => setFilterName(e.target.value)}>
+              <option value="">Tank adı</option>
+              {tanks
+                .filter((t) => (status === 'archive' ? t.archived : !t.archived))
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+            </select>
+            <select aria-label="Tank kodu" value={filterCode} onChange={(e) => setFilterCode(e.target.value)}>
+              <option value="">Tank kodu</option>
+              {tanks
+                .filter((t) => (status === 'archive' ? t.archived : !t.archived))
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.code}
+                  </option>
+                ))}
+            </select>
+            <select
+              aria-label="Durum"
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setFilterName('');
+                setFilterCode('');
+              }}
+            >
               <option value="">Tüm durumlar</option>
               <option value="active">Aktif</option>
               <option value="inactive">Pasif</option>
+              <option value="archive">Eski tanklar · Arşiv</option>
             </select>
           </FilterBar>
         }
@@ -266,19 +260,23 @@ const TanksPage = () => {
             ],
             ['Kullanım', usage, usage],
           ]}
-          actions={(x) => (
-            <>
-              <IconButton
-                aria-label="Pasife al"
-                title="Pasife al"
-                disabled={!x.isActive}
-                onClick={() => x.id && handleDeactivate(x.id)}
-              >
-                <BlockIcon />
-              </IconButton>
-              <RecordActions edit={() => handleOpenDialog(x)} remove={() => x.id && handleDelete(x.id)} />
-            </>
-          )}
+          actions={(x) =>
+            x.archived ? null : x.inventoryId ? (
+              <Button onClick={() => navigate('/layout', { state: { tank: x.id } })}>Planda aç</Button>
+            ) : (
+              <>
+                <IconButton
+                  aria-label="Pasife al"
+                  title="Pasife al"
+                  disabled={!x.isActive}
+                  onClick={() => x.id && handleDeactivate(x.id)}
+                >
+                  <BlockIcon />
+                </IconButton>
+                <RecordActions edit={() => handleOpenDialog(x)} />
+              </>
+            )
+          }
         />
         <Dialog className="bom-editor" open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth>
           <DialogTitle>{editingTankId ? 'Tank Düzenle' : 'Yeni Tank Ekle'}</DialogTitle>

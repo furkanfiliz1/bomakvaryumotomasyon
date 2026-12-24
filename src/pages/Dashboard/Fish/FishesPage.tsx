@@ -79,7 +79,7 @@ const FishesPage = () => {
   const { period } = usePeriod();
   const matchedRows = useMemo(() => {
     return fishes.filter((fish) => {
-      const nameMatch = !filterName || fish.name.toLowerCase().includes(filterName.toLowerCase());
+      const nameMatch = !filterName || fish.id === filterName;
       const categoryMatch = !filterCategoryId || fish.categoryId === filterCategoryId;
       return nameMatch && categoryMatch;
     });
@@ -341,7 +341,10 @@ const FishesPage = () => {
         }
         filters={
           <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
-            <input aria-label="Balık adı" placeholder="Balık adı" {...filterForm.register('name')} />
+            <select aria-label="Balık adı" {...filterForm.register('name')}>
+              <option value="">Balık adı</option>
+              {fishes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
             <select aria-label="Kategori" {...filterForm.register('categoryId')}>
               <option value="">Kategori</option>
               {categories.map((c) => (

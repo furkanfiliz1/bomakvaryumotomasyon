@@ -1,3 +1,5 @@
+import { customerService } from '../../services/customerService';
+import { Customer } from '../../types/customer';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
 import { displayDate, calendarMonth, calendarDay } from 'src/utils/reportPeriod';
 import { Workspace, FilterBar, matchesSearch, usePeriod, group } from 'src/components/Workspace';
@@ -27,6 +29,7 @@ const ExpensesPage = () => {
   const notice = useNotice();
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
@@ -37,21 +40,26 @@ const ExpensesPage = () => {
     const loadUsers = async () => {
       try {
         const data = await userService.getAllUsers();
-        console.log('✅ Loaded users:', data);
         setUsers(data);
       } catch (error) {
         console.error('❌ Users loading error:', error);
       }
     };
     loadUsers();
+    customerService
+      .getAllCustomers()
+      .then(setCustomers)
+      .catch((e) => console.error('Müşteri listesi alınamadı', e));
   }, []);
 
   // Create dynamic schema with user options
   const expenseSchema = useMemo(() => {
     const userOptions = users.map((user) => ({ id: user.id, name: user.username }));
-    console.log('📝 User options for schema:', userOptions);
-    return createExpenseSchema(userOptions);
-  }, [users]);
+    return createExpenseSchema(
+      userOptions,
+      customers.filter((c) => c.id).map((c) => ({ id: c.id!, name: c.name })),
+    );
+  }, [users, customers]);
 
   // Create filter schema with user options
   const expenseFilterSchema = useMemo(() => {
@@ -61,10 +69,11 @@ const ExpensesPage = () => {
 
   // Filter Form
   const filterForm = useForm({
-    defaultValues: { category: '', paymentType: '', userId: '', startDate: '', endDate: '' },
+    defaultValues: { relatedPartyId: '', category: '', paymentType: '', userId: '', startDate: '', endDate: '' },
     resolver: yupResolver(expenseFilterSchema),
   });
 
+  const relatedPartyId = filterForm.watch('relatedPartyId');
   const filterCategory = filterForm.watch('category');
   const filterPaymentType = filterForm.watch('paymentType');
   const filterUserId = filterForm.watch('userId');
@@ -75,12 +84,13 @@ const ExpensesPage = () => {
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (filterCategory) count++;
+    if (relatedPartyId) count++;
     if (filterPaymentType) count++;
     if (filterUserId) count++;
     if (filterStartDate) count++;
     if (filterEndDate) count++;
     return count;
-  }, [filterCategory, filterPaymentType, filterUserId, filterStartDate, filterEndDate]);
+  }, [relatedPartyId, filterCategory, filterPaymentType, filterUserId, filterStartDate, filterEndDate]);
 
   // Filtered expenses based on form filters
   const [query, setQuery] = useState('');
@@ -88,6 +98,7 @@ const ExpensesPage = () => {
   const matchedRows = useMemo(() => {
     let filtered = [...expenses];
 
+    if (relatedPartyId) filtered = filtered.filter((x) => x.relatedPartyId === relatedPartyId);
     // Filter by category
     if (filterCategory) {
       filtered = filtered.filter((expense) => expense.category === filterCategory);
@@ -126,19 +137,29 @@ const ExpensesPage = () => {
     }
 
     return filtered;
-  }, [expenses, filterCategory, filterPaymentType, filterUserId, filterStartDate, filterEndDate]);
+  }, [expenses, relatedPartyId, filterCategory, filterPaymentType, filterUserId, filterStartDate, filterEndDate]);
   const filteredExpenses = useMemo(
     () =>
       matchedRows.filter(
-        (r) => inPeriod(r.date, period) && matchesSearch(query, r.description, r.category, r.userName, r.paymentType),
+        (r) =>
+          inPeriod(r.date, period) &&
+          matchesSearch(
+            query,
+            r.description,
+            r.category,
+            r.userName,
+            r.paymentType,
+            customers.find((c) => c.id === r.relatedPartyId)?.name,
+          ),
       ),
-    [matchedRows, period, query],
+    [matchedRows, period, query, customers],
   );
 
   // Add Form
   const addForm = useForm<ExpenseFormData>({
     defaultValues: {
       date: calendarDay(new Date()),
+      relatedPartyId: '',
       category: '',
       amount: 0,
       paymentType: '',
@@ -152,6 +173,7 @@ const ExpensesPage = () => {
   const editForm = useForm<ExpenseFormData>({
     defaultValues: {
       date: calendarDay(new Date()),
+      relatedPartyId: '',
       category: '',
       amount: 0,
       paymentType: '',
@@ -224,6 +246,7 @@ const ExpensesPage = () => {
       const selectedUser = users.find((u) => u.id === values.userId);
       await expenseService.addExpense({
         date: new Date(values.date),
+        relatedPartyId: values.relatedPartyId || '',
         category: values.category,
         amount: Number(values.amount),
         description: values.description || '',
@@ -260,6 +283,7 @@ const ExpensesPage = () => {
     const date = expense.date?.toDate ? expense.date.toDate() : new Date();
     editForm.reset({
       date: calendarDay(date),
+      relatedPartyId: expense.relatedPartyId || '',
       category: expense.category,
       amount: expense.amount,
       paymentType: expense.paymentType || '',
@@ -278,6 +302,7 @@ const ExpensesPage = () => {
       const selectedUser = users.find((u) => u.id === values.userId);
       await expenseService.updateExpense(editingExpenseId, {
         date: new Date(values.date),
+        relatedPartyId: values.relatedPartyId || '',
         category: values.category,
         amount: Number(values.amount),
         description: values.description || '',
@@ -346,6 +371,14 @@ const ExpensesPage = () => {
         }
         filters={
           <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
+            <select aria-label="Müşteri" {...filterForm.register('relatedPartyId')}>
+              <option value="">Tüm müşteriler</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
             <select aria-label="Kategori" {...filterForm.register('category')}>
               <option value="">Kategori</option>
               {categoryOptions.map((o) => (
@@ -361,7 +394,6 @@ const ExpensesPage = () => {
                   {o.name}
                 </option>
               ))}
-              <option value="havale">Havale</option>
             </select>
             <select aria-label="Kullanıcı" {...filterForm.register('userId')}>
               <option value="">Kullanıcı</option>
@@ -387,6 +419,7 @@ const ExpensesPage = () => {
             ['Açıklama', (x) => x.description || '—', (x) => x.description],
             ['Tarih', (x) => displayDate(x.date), (x) => calendarDay(x.date)],
             ['Kategori', (x) => <span className="bom-tag warm">{categoryLabel(x)}</span>, categoryLabel],
+            ['Müşteri', (x) => customers.find((c) => c.id === x.relatedPartyId)?.name || '—'],
             ['Ödeme', paymentLabel],
             ['Kullanıcı', (x) => x.userName, (x) => x.userName],
             ['Tutar', (x) => <b>{currency(x.amount)}</b>, (x) => x.amount],
@@ -444,6 +477,7 @@ const ExpensesPage = () => {
                   addForm.handleSubmit(handleAddExpense)();
                 }
               }}
+              disabled={loading || addForm.formState.isSubmitting || editForm.formState.isSubmitting}
               variant="contained"
             >
               {editingExpenseId ? 'Güncelle' : 'Ekle'}

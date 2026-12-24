@@ -1,6 +1,18 @@
 import { Timestamp } from 'firebase/firestore';
 
-export type ExpenseCategory = 'kira' | 'elektrik' | 'yem' | 'malzeme' | 'kargo' | 'diğer';
+export type ExpenseCategory =
+  | 'kira'
+  | 'akvaryumMalzeme'
+  | 'poşet'
+  | 'Kredi Taksit'
+  | 'su'
+  | 'artemia'
+  | 'doğalgaz'
+  | 'elektrik'
+  | 'yem'
+  | 'malzeme'
+  | 'kargo'
+  | 'diğer';
 export type PaymentType = 'nakit' | 'kart' | 'havale';
 
 export interface Expense {

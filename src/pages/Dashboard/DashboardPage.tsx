@@ -23,7 +23,7 @@ import { fishService } from '../../services/fishService';
 import { expenseService } from '../../services/expenseService';
 import { collectionService } from '../../services/collectionService';
 import { cashService } from '../../services/cashService';
-import { tankService } from '../../services/tankService';
+import { watchInventory } from '../../services/tankService';
 import { Sale } from '../../types/sale';
 import { Purchase } from '../../types/purchase';
 import { Fish } from '../../types/fish';
@@ -44,6 +44,7 @@ import {
 } from './dashboard-analytics.utils';
 
 // Components
+import { MonthlyExpenses } from './components/MonthlyExpenses';
 import { StatCard } from './components/StatCard';
 import { MonthlyTrendChart } from './components/MonthlyTrendChart';
 import { ExpenseCategorySummary } from './components/ExpenseCategorySummary';
@@ -63,6 +64,7 @@ const DashboardPage = () => {
   const [allPurchases, setPurchases] = useState<Purchase[]>([]);
   const [fishes, setFishes] = useState<Fish[]>([]);
   const [allExpenses, setExpenses] = useState<Expense[]>([]);
+  const [expenseState, setExpenseState] = useState<'pending' | 'error' | 'ready'>('pending');
   const [allCollections, setCollections] = useState<Collection[]>([]);
   const [cashTransactions, setCashTransactions] = useState<CashTransaction[]>([]);
   const [tanks, setTanks] = useState<Tank[]>([]);
@@ -77,7 +79,7 @@ const DashboardPage = () => {
   const expenses = allExpenses.filter((x) => inPeriod(x.date, period));
   const collections = allCollections.filter((x) => inPeriod(x.date, period));
   const tankStocks = allStocks.filter((x) => inPeriod(x.lastUpdated, period));
-  const exact = tankStocks.filter((x) => !x.estimated);
+  const exact = tankStocks.filter((x) => !x.estimated && !x.unknown);
   const estimates = tankStocks.filter((x) => x.estimated);
   const quantity = (list: TankStock[]) => list.reduce((n, x) => n + Number(x.quantity), 0).toLocaleString('tr-TR');
   const occupied = new Set(tankStocks.filter((x) => x.quantity > 0).map((x) => x.tankId)).size;
@@ -88,25 +90,18 @@ const DashboardPage = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [salesData, purchasesData, fishesData, expensesData, collectionsData, cashData, tanksData, tankStocksData] =
-        await Promise.all([
-          salesService.getAllSales(),
-          purchaseService.getAllPurchases(),
-          fishService.getAllFishes(),
-          expenseService.getAllExpenses(),
-          collectionService.getAllCollections(),
-          cashService.getAllTransactions(),
-          tankService.getAllTanks(),
-          tankService.getAllTankStocks(),
-        ]);
+      const [salesData, purchasesData, fishesData, collectionsData, cashData] = await Promise.all([
+        salesService.getAllSales(),
+        purchaseService.getAllPurchases(),
+        fishService.getAllFishes(),
+        collectionService.getAllCollections(),
+        cashService.getAllTransactions(),
+      ]);
       setSales(salesData);
       setPurchases(purchasesData);
       setFishes(fishesData);
-      setExpenses(expensesData);
       setCollections(collectionsData);
       setCashTransactions(cashData);
-      setTanks(tanksData);
-      setTankStocks(tankStocksData);
     } catch (error) {
       console.error('Dashboard verileri yüklenirken hata:', error);
       notice({
@@ -125,6 +120,29 @@ const DashboardPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(
+    () =>
+      expenseService.watchExpenses(
+        (values) => {
+          setExpenses(values);
+          setExpenseState('ready');
+        },
+        () => setExpenseState('error'),
+      ),
+    [],
+  );
+  const [inventoryError, setInventoryError] = useState(false);
+  useEffect(
+    () =>
+      watchInventory(
+        ({ tanks, stocks }) => {
+          setTanks(tanks.filter((t) => !t.archived));
+          setTankStocks(stocks);
+        },
+        () => setInventoryError(true),
+      ),
+    [],
+  );
   // Hesaplamalar
   const stats = calculateDashboardStats(sales, purchases, expenses, collections, fishes, cashTransactions, tankStocks);
   const keys = new Set(
@@ -166,7 +184,7 @@ const DashboardPage = () => {
   const resaleTotalSales = resaleFish.reduce((sum, fish) => sum + fish.totalAmount, 0);
   const resaleTotalProfit = resaleFish.reduce((sum, fish) => sum + fish.totalProfit, 0);
 
-  if (loading) {
+  if (loading || expenseState === 'pending') {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '400px' }}>
         <CircularProgress size={60} />
@@ -227,6 +245,24 @@ const DashboardPage = () => {
             <Tab value="stock" label="Stok" />
             <Tab value="production" label="Üretim" />
           </Tabs>
+          {inventoryError && (
+            <Alert severity="warning">Canlı stok bağlantısı kurulamadı. Stok verilerini kontrol edin.</Alert>
+          )}
+          {expenseState === 'error' ? (
+            <Alert severity="warning">Giderler okunamadı. Gider toplamları ve kâr eksik olabilir.</Alert>
+          ) : (
+            !inventory && (
+              <MonthlyExpenses
+                entries={allExpenses}
+                saved={() =>
+                  cashService
+                    .getAllTransactions()
+                    .then(setCashTransactions)
+                    .catch(() => setExpenseState('error'))
+                }
+              />
+            )
+          )}
           {!inventory && !hasActivity && (
             <Alert severity="info" sx={{ mb: 2 }}>
               Seçili dönemde satış, alış, gider veya tahsilat kaydı yok.
@@ -291,6 +327,8 @@ const DashboardPage = () => {
                   </div>
                   <div className="bom-links">
                     <Button onClick={() => navigate('/tanks')}>Tanklar · {tanks.length}</Button>
+                    <Button onClick={() => navigate('/breeding-pairs')}>Damızlık çiftler →</Button>
+                    <Button onClick={() => navigate('/fry-batches')}>Yavru takibi →</Button>
                     <Button onClick={() => navigate('/tank-stocks')}>Stoklu tank · {occupied}</Button>
                     <Button onClick={() => setSection('production')}>Üretime git →</Button>
                   </div>
@@ -428,6 +466,8 @@ const DashboardPage = () => {
                   ),
                 ]}
               />
+              <Button onClick={() => navigate('/breeding-pairs')}>Damızlık çiftler →</Button>
+              <Button onClick={() => navigate('/fry-batches')}>Yavru takibi →</Button>
               <Button onClick={() => navigate('/tank-stocks')}>Stok yönetimine git →</Button>
             </>
           )}

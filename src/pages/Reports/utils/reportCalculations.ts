@@ -371,6 +371,9 @@ export const calculateRegionSalesReport = (
 const getCategoryLabel = (category: string): string => {
   const labels: { [key: string]: string } = {
     kira: 'Kira',
+    artemia: 'Artemia',
+    su: 'Su',
+    doğalgaz: 'Doğalgaz',
     elektrik: 'Elektrik',
     yem: 'Yem',
     malzeme: 'Malzeme',

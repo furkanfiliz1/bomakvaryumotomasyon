@@ -7,6 +7,8 @@ export const categoryOptions = [
   { id: 'elektrik', name: 'Elektrik' },
   { id: 'doğalgaz', name: 'Doğalgaz' },
   { id: 'akvaryumMalzeme', name: 'Akvaryum Malzeme' },
+  { id: 'artemia', name: 'Artemia' },
+  { id: 'su', name: 'Su' },
   { id: 'yem', name: 'Yem' },
   { id: 'poşet', name: 'Poşet' },
   { id: 'malzeme', name: 'Malzeme' },
@@ -18,12 +20,19 @@ export const categoryOptions = [
 // Payment Type Options
 export const paymentTypeOptions = [
   { id: 'nakit', name: 'Nakit' },
+  { id: 'havale', name: 'Havale' },
   { id: 'kart', name: 'Kart' },
 ];
 
 // Expense Schema - userOptions will be set dynamically
-export const createExpenseSchema = (userOptions: Array<{ id: string; name: string }>) =>
+export const createExpenseSchema = (
+  userOptions: Array<{ id: string; name: string }>,
+  customers: Array<{ id: string; name: string }> = [],
+) =>
   yup.object({
+    relatedPartyId: fields
+      .select([{ id: '', name: 'İlişkisiz' }, ...customers], 'string', ['id', 'name'])
+      .label('Müşteri (isteğe bağlı)'),
     date: fields.date.required('Tarih zorunludur').label('Tarih'),
     category: fields
       .select(categoryOptions, 'string', ['id', 'name'])
@@ -46,6 +55,7 @@ export type ExpenseFormData = yup.InferType<typeof expenseSchema>;
 // Expense Filter Schema
 export const createExpenseFilterSchema = (userOptions: Array<{ id: string; name: string }>) =>
   yup.object({
+    relatedPartyId: yup.string().optional(),
     category: fields.select([{ id: '', name: 'Tümü' }, ...categoryOptions], 'string', ['id', 'name']).label('Kategori'),
     paymentType: fields
       .select([{ id: '', name: 'Tümü' }, ...paymentTypeOptions], 'string', ['id', 'name'])

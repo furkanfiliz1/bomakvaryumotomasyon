@@ -1,3 +1,8 @@
+import { useRef } from 'react';
+import { newId } from '../../services/layoutService';
+import { receive, recount } from '../../services/stockMovementService';
+import { watchInventory } from '../../services/tankService';
+import { locations, destination, stockLabel, portion } from '../../utils/partitions';
 import { formatTurkishCurrency as currency } from 'src/utils/currency';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
 import { displayDate } from 'src/utils/reportPeriod';
@@ -19,7 +24,6 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
-import { tankService } from '../../services/tankService';
 import { fishService } from '../../services/fishService';
 import { Tank, TankStock } from '../../types/tank';
 import { Fish, FishCategory } from '../../types/fish';
@@ -40,9 +44,22 @@ const TankStocksPage = () => {
   const [openAddDialog, setOpenAddDialog] = useState(false);
   const [selectedTankId, setSelectedTankId] = useState<string>('');
 
+  const op = useRef('');
+  useEffect(
+    () =>
+      watchInventory(
+        ({ tanks, stocks }) => {
+          setTanks(tanks.filter((t) => t.isActive));
+          setTankStocks(stocks);
+        },
+        (e) => console.warn(e.message),
+      ),
+    [],
+  );
   // Form state for editing stock
   const [editingStock, setEditingStock] = useState<{
     tankId: string;
+    source: TankStock;
     tankName: string;
     fishTypeId: string;
     fishTypeName: string;
@@ -57,11 +74,7 @@ const TankStocksPage = () => {
   } | null>(null);
 
   // Create dynamic options for form selects
-  const tankOptions = useMemo(
-    () => tanks.map((tank) => ({ id: tank.id!, name: `${tank.name} (${tank.code})` })),
-    [tanks],
-  );
-
+  const tankOptions = useMemo(() => locations(tanks), [tanks]);
   const categoryOptions = useMemo(() => categories.map((cat) => ({ id: cat.id!, name: cat.name })), [categories]);
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
@@ -133,21 +146,9 @@ const TankStocksPage = () => {
 
   const loadData = async () => {
     setLoading(true);
-    console.log('geldi');
     try {
       const fishesData = await fishService.getAllFishes();
       const categoriesData = await fishService.getAllCategories();
-      const tanksData = await tankService.getAllTanks();
-      const stocksData = await tankService.getAllTankStocks();
-      console.log('tanksData', tanksData);
-      console.log('fishesData', fishesData);
-      console.log('categoriesData', categoriesData);
-
-      console.log('tanksData', tanksData);
-      console.log('fishesData', fishesData);
-      console.log('categoriesData', categoriesData);
-      setTanks(tanksData);
-      setTankStocks(stocksData);
       setFishes(fishesData);
       setCategories(categoriesData);
     } catch (error) {
@@ -179,9 +180,11 @@ const TankStocksPage = () => {
   );
   const handleOpenEditDialog = (stock: TankStock) => {
     setEstimated(!!stock.estimated);
+    op.current = newId();
     setEditingStock({
+      source: stock,
       tankId: stock.tankId,
-      tankName: stock.tankName || '',
+      tankName: [stock.tankName, stock.sectionName].filter(Boolean).join(' / '),
       fishTypeId: stock.fishTypeId,
       fishTypeName: stock.fishTypeName || '',
       categoryName: stock.categoryName || '',
@@ -202,6 +205,7 @@ const TankStocksPage = () => {
   };
 
   const handleOpenAddDialog = () => {
+    op.current = newId();
     setEstimated(false);
     setSelectedCategoryId('');
     addStockForm.reset({
@@ -223,7 +227,8 @@ const TankStocksPage = () => {
   const handleAddNewStock = async (data: TankStockFormData) => {
     setLoading(true);
     try {
-      const tank = tanks.find((t) => t.id === data.tankId);
+      const dest = destination(String(data.tankId));
+      const tank = tanks.find((t) => t.id === dest.tankId);
       const fish = fishes.find((f) => f.id === data.fishId);
       const category = categories.find((c) => c.id === fish?.categoryId);
 
@@ -231,20 +236,18 @@ const TankStocksPage = () => {
         throw new Error('Tank veya balık bulunamadı');
       }
 
-      await tankService.setTankStock(
-        tank.id!,
-        tank.name,
-        fish.id!,
-        fish.name,
-        category?.name || '',
-        data.quantity,
-        0,
-        0,
-        data.size as 'small' | 'medium' | 'large',
-        data.estimatedPrice || 0,
-        estimated,
+      await receive(
+        {
+          ...dest,
+          fishTypeId: fish.id!,
+          categoryName: category?.name || '',
+          quantity: Number(data.quantity),
+          size: data.size as 'small' | 'medium' | 'large',
+          estimatedPrice: data.estimatedPrice || 0,
+          estimated,
+        },
+        op.current,
       );
-
       notice({
         variant: 'success',
         title: 'Başarılı',
@@ -271,7 +274,7 @@ const TankStocksPage = () => {
     if (!editingStock) return;
 
     // Calculate final values
-    const totalDeaths = editingStock.deathCount + editingStock.newDeathCount;
+
     const finalQuantity = editingStock.newQuantity - editingStock.newDeathCount;
 
     if (finalQuantity < 0) {
@@ -286,20 +289,14 @@ const TankStocksPage = () => {
 
     setLoading(true);
     try {
-      await tankService.setTankStock(
-        editingStock.tankId,
-        editingStock.tankName,
-        editingStock.fishTypeId,
-        editingStock.fishTypeName,
-        editingStock.categoryName,
-        finalQuantity,
-        editingStock.unitCost,
-        totalDeaths,
-        editingStock.size,
-        editingStock.estimatedPrice || 0,
+      await recount(
+        editingStock.source,
+        editingStock.newQuantity,
+        editingStock.newDeathCount,
         estimated,
+        editingStock.estimatedPrice,
+        op.current,
       );
-
       notice({
         variant: 'success',
         title: 'Başarılı',
@@ -328,7 +325,7 @@ const TankStocksPage = () => {
   const [size, setSize] = useState('');
   const [precision, setPrecision] = useState('');
   const [category, setCategory] = useState('');
-  const sizeText = (x: TankStock) => (x.size === 'small' ? 'Küçük' : x.size === 'large' ? 'Büyük' : 'Orta');
+  const sizeText = stockLabel;
   const filteredStocks = tankStocks.filter(
     (x) =>
       inPeriod(x.lastUpdated, period) &&
@@ -336,7 +333,7 @@ const TankStocksPage = () => {
       (!fish || x.fishTypeId === fish) &&
       (!category || x.categoryName === category) &&
       (!size || (x.size || 'medium') === size) &&
-      (!precision || (x.estimated ? 'estimated' : 'exact') === precision) &&
+      (!precision || (x.unknown ? 'unknown' : x.estimated ? 'estimated' : 'exact') === precision) &&
       matchesSearch(
         query,
         x.tankName,
@@ -346,7 +343,7 @@ const TankStocksPage = () => {
         tanks.find((t) => t.id === x.tankId)?.code,
       ),
   );
-  const exact = filteredStocks.filter((x) => !x.estimated);
+  const exact = filteredStocks.filter((x) => !x.estimated && !x.unknown);
   const estimates = filteredStocks.filter((x) => x.estimated);
   const quantity = (rows: TankStock[]) => rows.reduce((n, x) => n + x.quantity, 0).toLocaleString('tr-TR');
   useQuickEntry(handleOpenAddDialog);
@@ -458,6 +455,7 @@ const TankStocksPage = () => {
               <option value="">Sayım</option>
               <option value="exact">Net</option>
               <option value="estimated">Tahmini</option>
+              <option value="unknown">Sayılmadı</option>
             </select>
           </FilterBar>
         }
@@ -498,9 +496,8 @@ const TankStocksPage = () => {
               'Adet',
               (x) => (
                 <b>
-                  {x.estimated ? '≈ ' : ''}
-                  {x.quantity.toLocaleString('tr-TR')}
-                  <small>{x.estimated ? 'Tahmini' : 'Net'}</small>
+                  {portion(x)}
+                  <small>{x.unknown ? 'Sayılmadı' : x.estimated ? 'Tahmini' : 'Net'}</small>
                 </b>
               ),
               (x) => x.quantity,

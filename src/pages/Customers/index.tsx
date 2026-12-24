@@ -51,9 +51,9 @@ const CustomersPage = () => {
   const { period } = usePeriod();
   const matchedRows = useMemo(() => {
     return customers.filter((customer) => {
-      const nameMatch = !watchFilters.name || customer.name.toLowerCase().includes(watchFilters.name.toLowerCase());
+      const nameMatch = !watchFilters.name || customer.id === watchFilters.name;
       const typeMatch = !watchFilters.type || customer.type === watchFilters.type;
-      const cityMatch = !watchFilters.city || customer.city?.toLowerCase().includes(watchFilters.city.toLowerCase());
+      const cityMatch = !watchFilters.city || customer.city === watchFilters.city;
       return nameMatch && typeMatch && cityMatch;
     });
   }, [customers, watchFilters]);
@@ -246,7 +246,10 @@ const CustomersPage = () => {
         }
         filters={
           <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
-            <input placeholder="Müşteri adı" aria-label="Müşteri adı" {...filterForm.register('name')} />
+            <select aria-label="Müşteri adı" {...filterForm.register('name')}>
+              <option value="">Müşteri adı</option>
+              {customers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
             <select aria-label="Müşteri tipi" {...filterForm.register('type')}>
               <option value="">Müşteri tipi</option>
               {[...new Set(customers.map((x) => x.type))].map((t) => (
@@ -255,12 +258,10 @@ const CustomersPage = () => {
                 </option>
               ))}
             </select>
-            <input placeholder="Şehir" aria-label="Şehir" list="cities" {...filterForm.register('city')} />
-            <datalist id="cities">
-              {[...new Set(customers.map((x) => x.city).filter(Boolean))].map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
+            <select aria-label="Şehir" {...filterForm.register('city')}>
+              <option value="">Tüm şehirler</option>
+              {[...new Set(customers.map(c=>c.city).filter(Boolean))].sort().map(city=><option key={city} value={city}>{city}</option>)}
+            </select>
           </FilterBar>
         }
         total={unavailable ? 'Satış ve alacak bilgileri alınamadı' : undefined}

@@ -1,3 +1,5 @@
+import { customerService } from '../../services/customerService';
+import { Customer } from '../../types/customer';
 import { Tabs, Tab } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
@@ -39,19 +41,22 @@ const CollectionsPage = () => {
   const [selectedSale, setSelectedSale] = useState<SaleWithCollection | null>(null);
   const [collectionAmount, setCollectionAmount] = useState<number>(0);
   const [collectionNotes, setCollectionNotes] = useState<string>('');
-  const [filterCustomerName, setFilterCustomerName] = useState<string>('');
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [filterCustomerId, setFilterCustomerId] = useState<string>('');
   const [filterStartDate, setFilterStartDate] = useState<string>('');
   const [filterEndDate, setFilterEndDate] = useState<string>('');
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [collectionsData, salesData] = await Promise.all([
+      const [collectionsData, salesData, customersData] = await Promise.all([
         collectionService.getAllCollections(),
         salesService.getAllSales(),
+        customerService.getAllCustomers().catch(() => []),
       ]);
 
       setCollections(collectionsData);
+      setCustomers(customersData);
 
       // Satışları tahsilatlarla birleştir
       const salesWithCollectionsData: SaleWithCollection[] = salesData.map((sale) => {
@@ -200,10 +205,16 @@ const CollectionsPage = () => {
       navigate(location.pathname, { replace: true, state: null });
     }
   }, [location, navigate, salesWithCollections]);
+  const customerOptions = new Map<string, string>();
+  const customerKey = (x: Sale | Collection) => x.customerId || 'legacy:' + x.customerName;
+  for (const x of [...collections, ...salesWithCollections]) {
+    if (x.customerName) customerOptions.set(customerKey(x), x.customerName);
+  }
+  for (const c of customers) if (c.id) customerOptions.set(c.id, c.name);
   const matches = (x: Sale | Collection) =>
     inPeriod(x.date, period) &&
     inDateRange(x.date, filterStartDate, filterEndDate) &&
-    matchesSearch(filterCustomerName, x.customerName) &&
+    (!filterCustomerId || customerKey(x) === filterCustomerId) &&
     matchesSearch(query, x.customerName, x.notes);
   const filteredSalesWithCollections = salesWithCollections.filter(matches);
   const visiblePayments = collections.filter(matches);
@@ -253,19 +264,23 @@ const CollectionsPage = () => {
           <FilterBar
             query={query}
             setQuery={setQuery}
-            active={[filterCustomerName, filterStartDate, filterEndDate].filter(Boolean).length}
+            active={[filterCustomerId, filterStartDate, filterEndDate].filter(Boolean).length}
             clear={() => {
-              setFilterCustomerName('');
+              setFilterCustomerId('');
               setFilterStartDate('');
               setFilterEndDate('');
             }}
           >
-            <input
-              placeholder="Müşteri"
-              aria-label="Müşteri"
-              value={filterCustomerName}
-              onChange={(e) => setFilterCustomerName(e.target.value)}
-            />
+            <select aria-label="Müşteri" value={filterCustomerId} onChange={(e) => setFilterCustomerId(e.target.value)}>
+              <option value="">Tüm müşteriler</option>
+              {[...customerOptions]
+                .sort((a, b) => a[1].localeCompare(b[1], 'tr'))
+                .map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+            </select>
             <input
               type="date"
               aria-label="Başlangıç tarihi"

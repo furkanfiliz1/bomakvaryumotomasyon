@@ -1,0 +1,1016 @@
+import { useMemo, useRef, useState, useEffect, lazy, Suspense } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Snackbar,
+  LinearProgress,
+} from '@mui/material';
+import { useAppSelector } from '@hooks';
+import Undo from '@mui/icons-material/Undo';
+import Redo from '@mui/icons-material/Redo';
+import DeleteOutline from '@mui/icons-material/DeleteOutline';
+import ContentCopy from '@mui/icons-material/ContentCopy';
+import RotateRight from '@mui/icons-material/RotateRight';
+import GridView from '@mui/icons-material/GridView';
+import ViewInAr from '@mui/icons-material/ViewInAr';
+import { fishService } from '../../services/fishService';
+import { breedingService } from '../../services/breedingService';
+import { watchInventory, InventoryView } from '../../services/tankService';
+import { getDraft, getLayout, publishPlan, saveDraft, newId } from '../../services/layoutService';
+import { emptyPlan, nextCode, validatePlan, importGeometry, areas, extent, edge } from '../../utils/layout';
+import { partitions, resolveSection, portion, stockLabel, sectionName } from '../../utils/partitions';
+import type { Draft, Plan, Point } from '../../types/layout';
+import type { BreedingPair, FryBatch } from '../../types/breeding';
+import type { Fish } from '../../types/fish';
+import type { TankStock } from '../../types/tank';
+import PlanCanvas, { View } from './layout/PlanCanvas';
+import { LayoutForm, Edit } from './layout/LayoutForm';
+import { StockDialog, FishTask } from './layout/StockDialog';
+import './layout/layout.css';
+const Scene = lazy(() => import('./layout/Scene'));
+type Selection = { floor?: string; room?: string; rack?: string; tank?: string; slot?: string; view: View };
+function focus(p: Plan, id?: string, view?: View, slot?: string): Selection {
+  const t = p.tanks.find((t) => t.id === id),
+    r = p.racks.find((r) => r.id === (t?.rackId || id)),
+    m = p.rooms.find((m) => m.id === (r?.roomId || id));
+  const floor = m?.floorId || p.floors.find((f) => f.id === id)?.id || p.floors[0]?.id;
+  const room = m?.id || p.rooms.find((q) => q.floorId === floor)?.id;
+  return { floor, room, rack: r?.id, tank: t?.id, slot, view: view || (t || r ? 'front' : m ? 'plan' : 'floor') };
+}
+const text = (e: unknown) => (e instanceof Error ? e.message : 'İşlem tamamlanamadı.');
+export default function LayoutPage() {
+  const author = useAppSelector((s) => s.auth.user?.userName) || 'local';
+  const key = 'bom-layout-draft-' + encodeURIComponent(author);
+  const navigate = useNavigate(),
+    location = useLocation();
+  const initial = useRef(location.state?.tank as string | undefined);
+  const [plan, setPlan] = useState<Plan>(emptyPlan),
+    [base, setBase] = useState(0),
+    [version, setVersion] = useState(0),
+    [ready, setReady] = useState(false),
+    [dirty, setDirty] = useState(false),
+    [saved, setSaved] = useState(false);
+  const [data, setData] = useState<InventoryView>({ tanks: [], stocks: [] }),
+    [fish, setFish] = useState<Fish[]>([]),
+    [pairs, setPairs] = useState<BreedingPair[]>([]),
+    [batches, setBatches] = useState<FryBatch[]>([]);
+  const [sel, setSel] = useState<Selection>({ view: 'floor' }),
+    [form, setForm] = useState<Edit>(),
+    [action, setAction] = useState<FishTask>(),
+    [carry, setCarry] = useState<TankStock>(),
+    [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [toast, setToast] = useState(''),
+    [drawing, setDrawing] = useState<'room' | 'floor'>(),
+    [point, setPoint] = useState(0);
+  const original = useRef<Plan>(),
+    undo = useRef<Plan[]>([]),
+    redo = useRef<Plan[]>([]),
+    publishId = useRef(''),
+    file = useRef<HTMLInputElement>(null);
+  const [liveError, setLiveError] = useState('');
+  const [inventoryReady, setInventoryReady] = useState(false);
+  const [recovery, setRecovery] = useState<Plan>();
+  const { view } = sel;
+  const floor = plan.floors.find((f) => f.id === sel.floor);
+  const room = plan.rooms.find((q) => q.id === sel.room && q.floorId === floor?.id);
+  const rack = plan.racks.find((q) => q.id === sel.rack && q.roomId === room?.id);
+  const tank = plan.tanks.find((q) => q.id === sel.tank && q.rackId === rack?.id);
+  const active = useMemo(() => data.tanks.filter((t) => t.isActive), [data.tanks]);
+  const free = active.filter((t) => t.inventoryId && !plan.tanks.some((a) => a.id === t.id));
+  const ref = active.find((t) => t.id === tank?.id && !!t.inventoryId);
+  const parts = partitions(ref),
+    section = resolveSection(ref, sel.slot) || parts[0];
+  const groupRows = data.stocks.filter(
+    (s) => s.tankId === ref?.id && section.slots.includes(s.sectionId || 'main') && (s.unknown || s.quantity > 0),
+  );
+  const oldActive = data.tanks.filter((t) => !t.inventoryId && t.isActive);
+  const existing = new Set(active.map((t) => t.id));
+  const added = plan.tanks.filter((t) => !existing.has(t.id));
+  const current = data.published;
+  const conflict = !!current && current.revision > base;
+  const assigned = plan.tanks.filter((t) => existing.has(t.id));
+  const setList = plan.racks.filter((r) => r.roomId === room?.id);
+  const tankList = plan.tanks.filter((t) => t.rackId === rack?.id);
+  const editing = !!form || !!action || !!confirming;
+  const area = drawing === 'floor' ? floor : room;
+  const report = (e: unknown) => setError(text(e));
+  useEffect(() => {
+    let disposed = false;
+    const stop = watchInventory(
+      (value) => {
+        setData(value);
+        setInventoryReady(true);
+      },
+      (e) => setLiveError(e.message),
+    );
+    Promise.all([getLayout(), getDraft(author)])
+      .then(([published, draft]) => {
+        if (disposed) return;
+        let local: Draft | undefined;
+        try {
+          const value = localStorage.getItem(key);
+          if (value) {
+            local = JSON.parse(value);
+            if (local) validatePlan(local.plan);
+          }
+        } catch {
+          local = undefined;
+        }
+        const revision = published?.revision || 0;
+        const usable =
+          local?.base === revision && local.version === (draft?.version || 0)
+            ? local
+            : draft?.base === revision
+              ? draft
+              : undefined;
+        const model = usable?.plan || published?.plan || emptyPlan();
+        if (local && (local.base !== revision || local.version !== (draft?.version || 0))) setRecovery(local.plan);
+        else if (draft && draft.base !== revision) setRecovery(draft.plan);
+        setPlan(model);
+        setBase(revision);
+        setVersion(draft?.version || 0);
+        setDirty(!!usable);
+        setSaved(!!usable && usable === draft);
+        setSel(focus(model, initial.current));
+        setReady(true);
+      })
+      .catch(report);
+    fishService.getAllFishes().then(setFish).catch(report);
+    breedingService.getPairs().then(setPairs).catch(report);
+    breedingService.getBatches().then(setBatches).catch(report);
+    return () => {
+      disposed = true;
+      stop();
+    };
+  }, [author, key]);
+  useEffect(() => {
+    if (!ready || !dirty || drawing) return;
+    try {
+      localStorage.setItem(key, JSON.stringify({ plan, version, base }));
+    } catch {
+      setError('Cihazda taslak saklanamadı. Taslağı kaydedin veya dışa aktarın.');
+    }
+  }, [ready, dirty, key, drawing, plan, base, version]);
+  function commit(p: Plan, id?: string, desired?: View, remember = true) {
+    validatePlan(p);
+    if (remember) {
+      undo.current = [...undo.current.slice(-29), original.current || plan];
+      redo.current = [];
+    }
+    setPlan(p);
+    setDirty(true);
+    setSaved(false);
+    publishId.current = '';
+    setError('');
+    if (id) setSel(focus(p, id, desired));
+  }
+  function change(fn: (copy: Plan) => void, id?: string, v?: View) {
+    try {
+      const p = structuredClone(plan);
+      fn(p);
+      commit(p, id, v);
+    } catch (e) {
+      report(e);
+    }
+  }
+  function restore(forward = false) {
+    const from = forward ? redo : undo,
+      to = forward ? undo : redo;
+    const p = from.current.pop();
+    if (!p) return;
+    to.current.push(plan);
+    commit(p, undefined, undefined, false);
+    setSel(
+      focus(
+        p,
+        [sel.tank, sel.rack, sel.room, sel.floor].find((id) =>
+          [...p.tanks, ...p.racks, ...p.rooms, ...p.floors].some((t) => t.id === id),
+        ),
+      ),
+    );
+  }
+  function pick(id: string, enter = false, slot?: string) {
+    const next = focus(plan, id, enter ? undefined : view, slot);
+    setSel(next);
+    if (enter && next.tank && !liveError && !conflict) {
+      const t = active.find((t) => t.id === id);
+      if (t?.inventoryId)
+        setAction({
+          kind: carry ? 'move' : 'add',
+          target: t,
+          source: carry,
+          slot: slot || partitions(t)[0].id,
+          width: plan.tanks.find((a) => a.id === id)!.w,
+        });
+    }
+  }
+  function edit(kind: Edit['kind'], isEdit = false, doorId?: string) {
+    if (drawing) return setToast('Önce çizimi bitir veya iptal et.');
+    setForm({ kind, edit: isEdit, doorId });
+  }
+  function fishTask(kind: FishTask['kind'], source?: TankStock, slot = section.id) {
+    if (liveError || conflict) return setToast('Önce güncel planı ve stokları yükleyin.');
+    if (!ref || !tank) return setToast('Önce planı uygula ve bir akvaryum seç.');
+    setAction({ kind, source, target: ref, slot, width: tank.w });
+  }
+  function begin(which: 'floor' | 'room') {
+    original.current = plan;
+    setDrawing(which);
+    setPoint(0);
+    setSel(focus(plan, which === 'room' ? room?.id : floor?.id, which === 'room' ? 'plan' : 'floor'));
+  }
+  function finish(cancel = false) {
+    try {
+      if (cancel) setPlan(original.current!);
+      else commit(plan);
+      original.current = undefined;
+      setDrawing(undefined);
+      setError('');
+    } catch (e) {
+      report(e);
+    }
+  }
+  function adjust(fn: (pts: Point[]) => void, shift = 0) {
+    const p = structuredClone(plan);
+    const a = (drawing === 'floor' ? p.floors : p.rooms).find((x) => x.id === area?.id);
+    if (!a) return;
+    fn(a.outline);
+    if ('doors' in a && shift) {
+      const room = p.rooms.find((r) => r.id === a.id)!;
+      if (
+        room.doors.some(
+          (d) => d.edge === point || (shift < 0 && d.edge === (point + a.outline.length) % (a.outline.length + 1)),
+        )
+      )
+        return setToast('Bu duvarda kapı var. Önce kapıyı taşıyın.');
+      room.doors.forEach((d) => {
+        if (d.edge > point) d.edge += shift;
+      });
+    }
+    setPlan(p);
+    setPoint(Math.max(0, Math.min(a.outline.length - 1, point + shift)));
+  }
+  function insert(at?: Point) {
+    if (!area) return;
+    const l = edge(area.outline, point);
+    adjust((pts) => pts.splice(point + 1, 0, at || l.at(l.length / 2)), 1);
+  }
+  const object = tank || rack || room;
+  function modify(dx = 0, dz = 0, angle = 0) {
+    if (!object || drawing) return;
+    change((p) => {
+      const o = [...p.rooms, ...p.racks, ...p.tanks].find((t) => t.id === object.id)!;
+      o.x += dx;
+      o.angle = (o.angle + angle + 360) % 360;
+      if ('level' in o && dz && rack)
+        o.level = Math.min(rack.shelfHeights.length - 1, Math.max(0, o.level - Math.sign(dz)));
+      else o.z += dz;
+    });
+  }
+  function remove() {
+    if (
+      !object ||
+      !window.confirm(
+        (tank?.code || rack?.name || room?.name) + ' plandan kaldırılsın mı? Kaydedilmiş tanklar ve balıklar silinmez.',
+      )
+    )
+      return;
+    if (tank)
+      change(
+        (p) => {
+          p.tanks = p.tanks.filter((t) => t.id !== tank.id);
+        },
+        rack!.id,
+        'front',
+      );
+    else if (rack)
+      change(
+        (p) => {
+          p.racks = p.racks.filter((r) => r.id !== rack.id);
+          p.tanks = p.tanks.filter((t) => t.rackId !== rack.id);
+        },
+        room!.id,
+        'plan',
+      );
+    else if (room && setList.length) setToast('Önce odadaki setleri taşıyın veya kaldırın.');
+    else if (room)
+      change(
+        (p) => {
+          p.rooms = p.rooms.filter((r) => r.id !== room.id);
+        },
+        floor!.id,
+        'floor',
+      );
+  }
+  function copy() {
+    if (!object) return;
+    const id = newId();
+    change(
+      (p) => {
+        const copyTank = (t: Plan['tanks'][0], rackId: string, prefix: string, fresh: string, x = t.x) =>
+          p.tanks.push({ ...t, id: fresh, rackId, code: nextCode(p, prefix), x });
+        const copyRack = (r: Plan['racks'][0], roomId: string, fresh: string, offset: number) => {
+          p.racks.push({ ...r, id: fresh, roomId, name: r.name + ' kopya', z: r.z + offset });
+          plan.tanks.filter((t) => t.rackId === r.id).forEach((t) => copyTank(t, fresh, r.prefix, newId()));
+        };
+        if (tank) copyTank(tank, rack!.id, rack!.prefix, id, tank.x + tank.w + 2);
+        else if (rack) copyRack(rack, room!.id, id, rack.d + 10);
+        else if (room) {
+          p.rooms.push({
+            ...structuredClone(room),
+            id,
+            name: room.name + ' kopya',
+            doors: room.doors.map((d) => ({ ...d, id: newId() })),
+            x: room.x + extent(room.outline).w + 10,
+          });
+          setList.forEach((r) => copyRack(r, id, newId(), 0));
+        }
+      },
+      id,
+      view,
+    );
+  }
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (
+        !ready ||
+        editing ||
+        busy ||
+        drawing ||
+        e.defaultPrevented ||
+        e.isComposing ||
+        (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable=true]') ||
+        document.querySelector('[role=dialog]')
+      )
+        return;
+      const k = e.key.toLowerCase(),
+        n = e.shiftKey ? 10 : 1,
+        mod = e.metaKey || e.ctrlKey;
+      if (mod && k === 'z') restore(e.shiftKey);
+      else if (mod && k === 'y') restore(true);
+      else if (mod && k === 'd') copy();
+      else if (mod || e.altKey) return;
+      else if (k === 'delete' || k === 'backspace') {
+        if (!e.repeat) remove();
+      } else if (k === 'r') modify(0, 0, e.shiftKey ? -90 : 90);
+      else if (k.startsWith('arrow'))
+        modify(k === 'arrowright' ? n : k === 'arrowleft' ? -n : 0, k === 'arrowup' ? -n : k === 'arrowdown' ? n : 0);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  });
+  async function save(publish = false) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (publish) {
+        const live = await publishPlan(plan, base, author, (publishId.current ||= newId()), version);
+        setBase(live.revision);
+        setVersion(0);
+        setDirty(false);
+        setSaved(false);
+        setConfirming(false);
+        undo.current = [];
+        redo.current = [];
+        publishId.current = '';
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          /* server copy remains authoritative */
+        }
+        setToast('Plan uygulandı. Akvaryumlar stok işlemlerine hazır.');
+      } else {
+        const v = await saveDraft(author, { plan, base, version });
+        setVersion(v);
+        setSaved(true);
+        setToast('Taslak hesabına kaydedildi.');
+      }
+    } catch (e) {
+      setConfirming(false);
+      report(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function download(geometry = plan) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(geometry)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Bom-yerlesim.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const navigation = (
+    <>
+      {' '}
+      {(['floor', 'plan', 'front', 'three'] as const).map((v, i) => (
+        <button
+          key={v}
+          disabled={!!drawing || (!room && v !== 'floor') || (!setList.length && v === 'front')}
+          aria-pressed={v === view}
+          onClick={() => {
+            if (v === 'front') setSel(focus(plan, tank?.id || rack?.id || setList[0]?.id, v, section.id));
+            else if (v === 'three') setSel({ ...sel, view: v });
+            else setSel(focus(plan, v === 'plan' ? rack?.id || room?.id : room?.id, v));
+          }}
+        >
+          {v === 'three' && <ViewInAr fontSize="small" />}
+          {['Kat planı', '2D oda', 'Önden', '3D'][i]}
+        </button>
+      ))}
+    </>
+  );
+  const refs = { room, floor, rack, tank };
+  const inSection = (s: { tankId?: string | null; sectionId?: string }) =>
+    s.tankId === tank?.id && section.slots.includes(s.sectionId || 'main');
+  return (
+    <div className="aq" aria-busy={busy}>
+      <div className="aq-head">
+        <div>
+          <h1>Yerleşim</h1>
+          <small>
+            {base ? 'Plan v' + base : 'İlk kurulum'} ·{' '}
+            {dirty
+              ? saved
+                ? 'Taslak kaydedildi'
+                : 'Yayımlanmamış değişiklikler'
+              : base
+                ? 'Güncel plan'
+                : 'Henüz plan uygulanmadı'}
+          </small>
+        </div>
+        <div className="aq-tools">
+          <button disabled={!ready || busy || !!drawing} onClick={() => download()}>
+            Dışa aktar
+          </button>
+          <button disabled={!ready || !!drawing || busy} onClick={() => file.current?.click()}>
+            Kroki aç
+          </button>
+          <input
+            hidden
+            ref={file}
+            type="file"
+            accept=".json"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (
+                !f ||
+                !confirm(
+                  'Geometri yeni tank kimlikleriyle alınır. Mevcut taslak değişir, balık aktarılmaz. Devam edilsin mi?',
+                )
+              )
+                return;
+              try {
+                const p = importGeometry(await f.text(), newId, plan.counters);
+                commit(p);
+                setSel(focus(p));
+              } catch (e) {
+                report(e);
+              }
+            }}
+          />
+          <Button variant="outlined" disabled={!dirty || !!drawing || busy || conflict} onClick={() => save()}>
+            Taslağı kaydet
+          </Button>
+          <Button
+            variant="contained"
+            disabled={!dirty || !inventoryReady || !plan.tanks.length || !!drawing || busy || conflict || !!liveError}
+            onClick={() => setConfirming(true)}
+          >
+            Planı uygula
+          </Button>
+        </div>
+      </div>
+      {(!ready || busy) && <LinearProgress />}
+      {error && (
+        <Alert severity="error" onClose={() => setError('')}>
+          {error}
+        </Alert>
+      )}
+      {liveError && <Alert severity="error">Canlı stok bağlantısı kurulamadı. {liveError}</Alert>}
+      {recovery && (
+        <Alert
+          severity="warning"
+          action={<Button onClick={() => download(recovery)}>Önceki taslağı indir</Button>}
+          onClose={() => setRecovery(undefined)}
+        >
+          Güncel sürüm açıldı. Önceki taslağı ayrıca saklayabilirsin.
+        </Alert>
+      )}
+      {conflict && (
+        <Alert
+          severity="warning"
+          action={
+            <Button
+              onClick={() => {
+                if (!dirty || confirm('Yerel değişiklikleri bırakıp güncel plan açılsın mı?')) {
+                  setBase(current.revision);
+                  setSel(focus(current.plan));
+                  setPlan(current.plan);
+                  setDirty(false);
+                  setDrawing(undefined);
+                  original.current = undefined;
+                  setCarry(undefined);
+                  setSaved(false);
+                  publishId.current = '';
+                  localStorage.removeItem(key);
+                  undo.current = [];
+                  redo.current = [];
+                }
+              }}
+            >
+              Günceli aç
+            </Button>
+          }
+        >
+          Başka bir ekran planı değiştirdi. Önce kendi çizimini dışa aktarabilirsin.
+        </Alert>
+      )}
+      {ready && (
+        <fieldset className="aq-pane" disabled={busy}>
+          <aside className="aq-list">
+            <div className="aq-row">
+              <b>Katlar</b>
+              <button onClick={() => edit('floor')} disabled={!!drawing}>
+                + Kat
+              </button>
+            </div>
+            {floor && (
+              <select
+                aria-label="Kat"
+                disabled={!!drawing}
+                value={floor.id}
+                onChange={(e) => setSel(focus(plan, e.target.value))}
+              >
+                {plan.floors.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <div className="aq-row">
+              <b>Odalar</b>
+              <button disabled={!floor || !!drawing} onClick={() => edit('room')}>
+                + Alan
+              </button>
+            </div>
+            <div className="aq-scroll">
+              {plan.rooms
+                .filter((q) => q.floorId === floor?.id)
+                .map((q) => (
+                  <button
+                    key={q.id}
+                    disabled={!!drawing}
+                    aria-pressed={room?.id === q.id}
+                    onClick={() => setSel(focus(plan, q.id, 'plan'))}
+                  >
+                    {q.name}
+                    <small>{areas[q.kind]}</small>
+                  </button>
+                ))}
+            </div>
+            <div className="aq-row">
+              <b>Setler</b>
+              <button onClick={() => edit('rack')} disabled={!room || !!drawing}>
+                + Set ekle
+              </button>
+            </div>
+            <div className="aq-scroll">
+              {setList.map((q) => (
+                <button
+                  key={q.id}
+                  disabled={!!drawing}
+                  aria-pressed={rack?.id === q.id}
+                  onClick={() => setSel(focus(plan, q.id, 'front'))}
+                >
+                  {q.name}
+                  <small>
+                    {q.shelfHeights.length} raf · {plan.tanks.filter((t) => t.rackId === q.id).length} tank
+                  </small>
+                </button>
+              ))}
+            </div>
+            {free.length > 0 && (
+              <div className="aq-note">
+                Yerleştirilmemiş · {free.length}
+                <p>{free.map((t) => t.code).join(', ')}</p>
+                <button onClick={() => edit('place')} disabled={!rack || !!drawing}>
+                  Seçili sete bağla
+                </button>
+              </div>
+            )}
+          </aside>
+          <section className="aq-center">
+            <div className="aq-row">
+              <strong>
+                {floor?.name || 'Yeni yerleşim'}
+                {room && view !== 'floor' ? ' / ' + room.name : ''}
+                {rack && view === 'front' ? ' / ' + rack.name : ''}
+              </strong>
+              <div className="aq-switch">{navigation}</div>
+            </div>
+            <div className="aq-tools">
+              {drawing ? (
+                <>
+                  <button onClick={() => finish(true)}>İptal</button>
+                  <button onClick={() => finish()} className="aq-primary">
+                    Çizimi bitir
+                  </button>
+                  <small>Seçili kenara tıklayarak köşe ekle veya noktayı sürükle.</small>
+                </>
+              ) : (
+                <>
+                  <button onClick={() => restore()} title="Geri al" disabled={!undo.current.length}>
+                    <Undo fontSize="small" />
+                  </button>
+                  <button onClick={() => restore(true)} title="Yinele" disabled={!redo.current.length}>
+                    <Redo fontSize="small" />
+                  </button>
+                  <button onClick={() => edit('rack')} disabled={!room}>
+                    + Set
+                  </button>
+                  <button onClick={() => edit('tank')} disabled={!rack}>
+                    + Akvaryum
+                  </button>
+                  <button disabled={!object} onClick={() => modify(0, 0, 90)} title="Döndür · R">
+                    <RotateRight fontSize="small" />
+                  </button>
+                  <button disabled={!object} onClick={copy} title="Kopyala">
+                    <ContentCopy fontSize="small" />
+                  </button>
+                  <button disabled={!object} onClick={remove} title="Plandan kaldır">
+                    <DeleteOutline fontSize="small" />
+                  </button>
+                  <button className="aq-primary" onClick={() => fishTask('add')} disabled={!ref}>
+                    + Balık ekle
+                  </button>
+                </>
+              )}
+            </div>
+            {!floor || (!room && !drawing) ? (
+              <div className="aq-empty">
+                <GridView />
+                <h2>{floor ? 'İlk odanı çiz' : 'Dükkân planını oluştur'}</h2>
+                <p>
+                  {floor
+                    ? 'Bir oda veya alan ekle. Köşeleri sonra taşıyabilirsin.'
+                    : 'Ölçüler yaklaşık olabilir. Taslak aşamasında stoklar değişmez.'}
+                </p>
+                <Button variant="contained" onClick={() => edit(floor ? 'room' : 'floor')}>
+                  {floor ? 'Oda ekle' : 'Kat oluştur'}
+                </Button>
+                {floor && <Button onClick={() => begin('floor')}>Kat sınırı çiz</Button>}
+              </div>
+            ) : view === 'three' ? (
+              <Suspense fallback={<LinearProgress />}>
+                <Scene
+                  plan={plan}
+                  room={room!}
+                  live={active}
+                  stocks={data.stocks}
+                  select={(id, slot) => pick(id, false, slot)}
+                  pause={editing}
+                />
+              </Suspense>
+            ) : (
+              <PlanCanvas
+                key={[
+                  view,
+                  floor?.id,
+                  view !== 'floor' ? room?.id : '',
+                  view === 'front' ? rack?.id : '',
+                  drawing,
+                ].join('/')}
+                {...refs}
+                plan={plan}
+                view={view}
+                live={active}
+                stocks={data.stocks}
+                drawing={drawing}
+                onSelect={pick}
+                change={(p) => {
+                  try {
+                    commit(p);
+                  } catch (e) {
+                    report(e);
+                  }
+                }}
+                rotate={() => modify(0, 0, 90)}
+                draft={setPlan}
+                insert={insert}
+              />
+            )}
+            <div className="aq-row">
+              <small>
+                {plan.floors.length} kat · {plan.rooms.length} alan · {plan.racks.length} set · {plan.tanks.length}{' '}
+                akvaryum
+              </small>
+              <small>Oklar 1 cm · Shift 10 cm · R · Delete</small>
+            </div>
+          </section>
+          <aside className="aq-info">
+            {drawing && area ? (
+              <>
+                <b>{area.name} · Köşeler</b>
+                <p>Yeni köşe seçili noktadan sonra eklenir.</p>
+                {area.outline.map((pt, i) => (
+                  <div className="aq-pt" key={i}>
+                    <button aria-pressed={i === point} onClick={() => setPoint(i)}>
+                      {i + 1}
+                    </button>
+                    {(['x', 'z'] as const).map((axis) => (
+                      <input
+                        type="number"
+                        key={axis}
+                        aria-label={'Köşe ' + (i + 1) + ' ' + axis}
+                        value={pt[axis]}
+                        onChange={(e) => adjust((a) => (a[i][axis] = +e.target.value))}
+                      />
+                    ))}
+                  </div>
+                ))}
+                <button onClick={() => insert()}>+ Köşe ekle</button>
+                <button disabled={area.outline.length <= 3} onClick={() => adjust((a) => a.splice(point, 1), -1)}>
+                  Köşeyi kaldır
+                </button>
+              </>
+            ) : (
+              <>
+                {floor && view === 'floor' && (
+                  <>
+                    <h3>{floor.name}</h3>
+                    <button onClick={() => edit('floor', true)}>Kat bilgisi</button>
+                    <button onClick={() => begin('floor')}>Kat sınırı çiz</button>
+                  </>
+                )}
+                {room && !rack && (
+                  <>
+                    <h3>{room.name}</h3>
+                    <small>
+                      {areas[room.kind]} · {Math.round(extent(room.outline).w)} × {Math.round(extent(room.outline).d)}{' '}
+                      cm
+                    </small>
+                    <button onClick={() => edit('room', true)}>Alanı düzenle</button>
+                    <button onClick={() => begin('room')}>Köşeleri düzenle</button>
+                    <div className="aq-row">
+                      <b>Kapılar · {room.doors.length}</b>
+                      <button
+                        onClick={() => {
+                          setSel(focus(plan, room.id, 'plan'));
+                          edit('door');
+                        }}
+                      >
+                        + Kapı ekle
+                      </button>
+                    </div>
+                    {room.doors.map((d) => (
+                      <div className="aq-row" key={d.id}>
+                        <button onClick={() => edit('door', true, d.id)}>
+                          {d.edge + 1}. duvar · {d.width} cm
+                        </button>
+                        <button
+                          aria-label="Kapıyı kaldır"
+                          onClick={() =>
+                            change((p) => {
+                              const r = p.rooms.find((r) => r.id === room.id)!;
+                              r.doors = r.doors.filter((a) => a.id !== d.id);
+                            })
+                          }
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    {view === 'floor' && (
+                      <button className="aq-primary" onClick={() => setSel(focus(plan, room.id, 'plan'))}>
+                        Odayı aç
+                      </button>
+                    )}
+                  </>
+                )}
+                {rack && !tank && (
+                  <>
+                    <h3>{rack.name}</h3>
+                    <small>
+                      {rack.w} × {rack.d} cm · {rack.shelfHeights.length} raf
+                    </small>
+                    <button onClick={() => edit('rack', true)}>Seti ve rafları düzenle</button>
+                    <button onClick={() => setSel(focus(plan, rack.id, 'front'))}>Önden göster</button>
+                    <h4>Akvaryumlar</h4>
+                    <div className="aq-mini">
+                      {tankList.map((t) => (
+                        <button key={t.id} onClick={() => setSel(focus(plan, t.id, 'front'))}>
+                          {t.code}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {tank && rack && (
+                  <>
+                    <div className="aq-row">
+                      <h3>{tank.code}</h3>
+                      <button onClick={() => setSel(focus(plan, rack.id, 'front'))}>Sete dön</button>
+                    </div>
+                    <small>
+                      {tank.w} × {tank.d} × {tank.h} cm · {+((tank.w * tank.d * tank.h) / 1000).toFixed(1)} L brüt
+                    </small>
+                    <button onClick={() => edit('tank', true)}>Akvaryumu düzenle</button>
+                    {!ref ? (
+                      <div className="aq-note">Taslak akvaryum. Bölme ve stok işlemleri için önce planı uygula.</div>
+                    ) : (
+                      <>
+                        <div className="aq-mini">
+                          {parts.map((p, i) => (
+                            <button
+                              key={p.id}
+                              aria-pressed={section.id === p.id}
+                              onClick={() => {
+                                setSel({ ...sel, slot: p.id });
+                              }}
+                            >
+                              {parts.length === 1 ? 'Tek alan' : String.fromCharCode(65 + i)} ·{' '}
+                              {+((tank.w * p.share) / 10000).toFixed(1)} cm
+                            </button>
+                          ))}
+                        </div>
+                        <button onClick={() => fishTask('split')} disabled={parts.length >= 12}>
+                          Akvaryumu böl
+                        </button>
+                        {parts.indexOf(section) > 0 && (
+                          <button onClick={() => fishTask('join', undefined, parts[parts.indexOf(section) - 1].id)}>
+                            Soldaki ayırıcıyı kaldır
+                          </button>
+                        )}
+                        {parts.indexOf(section) < parts.length - 1 && (
+                          <button onClick={() => fishTask('join')}>Sağdaki ayırıcıyı kaldır</button>
+                        )}
+                        <div className="aq-row">
+                          <b>Stok {sectionName(ref, section.id)}</b>
+                          <button onClick={() => fishTask('add')}>+ Balık</button>
+                        </div>
+                        {carry && (
+                          <button className="aq-primary" onClick={() => fishTask('move', carry)}>
+                            Buraya taşı
+                          </button>
+                        )}
+                        {!groupRows.length && <small>Bu alanda stok yok.</small>}
+                        {groupRows.length > 1 && (
+                          <small>
+                            Net{' '}
+                            {groupRows.filter((s) => !s.estimated && !s.unknown).reduce((n, s) => n + s.quantity, 0)} ·
+                            Tahmini {groupRows.filter((s) => s.estimated).reduce((n, s) => n + s.quantity, 0)} ·
+                            Sayılmadı {groupRows.filter((s) => s.unknown).length} grup
+                          </small>
+                        )}
+                        {groupRows.map((s) => (
+                          <div className="aq-group" key={s.id}>
+                            <strong>
+                              {s.fishTypeName} · {portion(s)}
+                            </strong>
+                            <small>{stockLabel(s)}</small>
+                            <div className="aq-tools">
+                              <button onClick={() => fishTask('count', s)}>Sayım</button>
+                              {!s.unknown && (
+                                <>
+                                  <button onClick={() => setCarry(s)}>Taşı</button>
+                                  <button
+                                    onClick={() =>
+                                      navigate('/sales', {
+                                        state: { bomCreate: true, layoutTank: ref.id, layoutStock: s.id },
+                                      })
+                                    }
+                                  >
+                                    Sat
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                        <button disabled={!data.stocks.some((s) => s.quantity > 0)} onClick={() => fishTask('grade')}>
+                          Toplu boylama
+                        </button>
+                        <button onClick={() => navigate('/breeding-pairs')}>
+                          Çiftler ·{' '}
+                          {pairs
+                            .filter((s) => s.isActive && inSection(s))
+                            .map((s) => s.pairCode)
+                            .join(', ') || '0'}
+                        </button>
+                        <button onClick={() => navigate('/fry-batches')}>
+                          Açık yavru partileri · {batches.filter((s) => s.stage !== 'closed' && inSection(s)).length}
+                        </button>
+                      </>
+                    )}
+                  </>
+                )}
+                {!room && (
+                  <div className="aq-note">
+                    Kat ve oda ekledikten sonra setleri düzenleyebilirsin. Eski tank kayıtların korunur.
+                  </div>
+                )}
+              </>
+            )}
+          </aside>
+        </fieldset>
+      )}
+      {carry && (
+        <div className="aq-carry">
+          <strong>
+            {carry.fishTypeName} · {portion(carry)}
+          </strong>{' '}
+          {carry.tankName} {carry.sectionName} → Hedef tankı veya bölmeyi seç{' '}
+          <button onClick={() => fishTask('move', carry)} disabled={!ref}>
+            Hedef seç
+          </button>
+          <button onClick={() => setCarry(undefined)}>Vazgeç</button>
+        </div>
+      )}
+      {form && (
+        <LayoutForm
+          form={form}
+          plan={plan}
+          focus={refs}
+          free={free}
+          close={() => setForm(undefined)}
+          apply={(p, id) => {
+            commit(p, id);
+            setForm(undefined);
+          }}
+        />
+      )}
+      {action && (
+        <StockDialog
+          task={action}
+          author={author}
+          stocks={data.stocks}
+          tanks={active}
+          fishes={fish}
+          close={() => setAction(undefined)}
+          done={(msg, id, slot) => {
+            if (action.kind === 'move') setCarry(undefined);
+            if (plan.tanks.some((t) => t.id === id)) setSel(focus(plan, id, view, slot));
+            setAction(undefined);
+            setToast(msg);
+          }}
+        />
+      )}
+      <Dialog
+        className="bom-editor"
+        open={confirming}
+        onClose={() => !busy && setConfirming(false)}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>Planı uygula · Sürüm {base + 1}</DialogTitle>
+        <DialogContent>
+          <p>
+            {plan.floors.length} kat, {plan.rooms.length} alan, {plan.racks.length} set
+          </p>
+          <p>
+            <b>{added.length} yeni tank</b> · {assigned.length} mevcut konum · {free.length} yerleştirilmemiş
+          </p>
+          <p>{added.map((t) => t.code).join(', ')}</p>
+          {!base && (
+            <Alert severity="warning">
+              İlk geçişte {oldActive.length} aktif eski tank ve bunların stokları yeni işlemlerde görünmeyecek. Eski
+              tanklar arşivde kalır. Satışlar ve ödemeler korunur. Yeni tanklara stok aktarılmaz.
+              <p>
+                Bağlı aktif çift {pairs.filter((s) => s.isActive && s.tankId).length} · Tankta açık parti{' '}
+                {batches.filter((s) => s.stage !== 'closed' && s.tankId).length}
+              </p>
+            </Alert>
+          )}
+          {base > 0 && (
+            <Alert severity="info">
+              Ölçü ve konum değişiklikleri canlı stokları veya bölmeleri değiştirmez. Kaldırılan akvaryumlar
+              Yerleştirilmemiş bölümüne geçer.
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setConfirming(false)}>
+            Vazgeç
+          </Button>
+          <Button disabled={busy} variant="contained" onClick={() => save(true)}>
+            {base ? 'Değişiklikleri uygula' : 'Yeni envanteri başlat'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Snackbar open={!!toast} autoHideDuration={3500} onClose={() => setToast('')} message={toast} />
+    </div>
+  );
+}

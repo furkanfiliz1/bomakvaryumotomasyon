@@ -1,0 +1,414 @@
+.aq {
+  color: #173957;
+  padding: 22px;
+  min-width: 0;
+  font-size: 14px;
+  --aq-blue: #087ea8;
+}
+.aq h1,
+.aq h2,
+.aq h3,
+.aq h4,
+.aq p {
+  margin: 0;
+}
+.aq h1 {
+  font-size: 26px;
+  letter-spacing: -0.8px;
+}
+.aq h3 {
+  font-size: 19px;
+}
+.aq h4 {
+  margin-top: 10px;
+}
+.aq small,
+.aq-fields small {
+  color: #5b7287;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.aq-head,
+.aq-row,
+.aq-tools,
+.aq-switch,
+.aq-mini,
+.aq-zoom,
+.aq-carry {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.aq-head,
+.aq-row {
+  justify-content: space-between;
+}
+.aq-head {
+  margin: 0 0 18px;
+}
+.aq-head .MuiButton-root {
+  box-shadow: none;
+  padding: 6px 12px;
+  text-transform: none;
+}
+.aq button:not(.MuiButtonBase-root),
+.aq input:not([type='file']),
+.aq select,
+.aq-fields :is(input:not([type='checkbox']), select, output) {
+  min-width: 0;
+  border: 1px solid #cfdee8;
+  color: #294b66;
+  background: #fff;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 10px;
+  max-width: 100%;
+  outline-offset: 2px;
+}
+.aq button:not(.MuiButtonBase-root) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  font-weight: 650;
+  min-height: 34px;
+  line-height: 1.35;
+}
+.aq button:not(.MuiButtonBase-root):hover:not(:disabled),
+.aq button[aria-pressed='true']:not(.MuiButtonBase-root) {
+  background: #e3f5fc;
+  border-color: #82cfe5;
+  color: #086790;
+}
+.aq button.aq-primary:not(.MuiButtonBase-root) {
+  background: #087fa9;
+  color: #fff;
+  border-color: #087fa9;
+}
+.aq button:not(.MuiButtonBase-root):disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.aq .aq-pane {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(164px, 18%) minmax(0, 1fr) minmax(222px, 23%);
+  gap: 12px;
+  align-items: start;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+}
+.aq-list,
+.aq-center,
+.aq-info {
+  padding: 15px;
+  background: #fff;
+  border: 1px solid #dce8f1;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 10px;
+  box-shadow: 0 4px 10px #19405e04;
+}
+.aq-list,
+.aq-info {
+  max-height: calc(100vh - 190px);
+  min-height: 300px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.aq-center {
+  min-height: 500px;
+}
+.aq-scroll {
+  display: grid;
+  gap: 5px;
+}
+.aq .aq-list .aq-scroll button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+  width: 100%;
+  border-color: #eaf0f6;
+}
+.aq-list .aq-row:not(:first-child),
+.aq-info .aq-row:not(:first-child) {
+  border-top: 1px solid #ebf1f5;
+  padding-top: 10px;
+}
+.aq-row button:not(.MuiButtonBase-root),
+.aq-tools button:not(.MuiButtonBase-root),
+.aq-mini button:not(.MuiButtonBase-root),
+.aq-zoom button:not(.MuiButtonBase-root) {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.aq-board,
+.aq-empty,
+.aq-scene {
+  position: relative;
+  background: #f3f9fc;
+  border-radius: 12px;
+  overflow: hidden;
+  min-height: 385px;
+  height: clamp(390px, calc(100vh - 355px), 780px);
+  border: 1px solid #d9e8f1;
+  isolation: isolate;
+}
+.aq-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+  padding: 28px;
+  background:
+    radial-gradient(#cfdfeb 0.8px, transparent 1px) 0 0/18px 18px,
+    #f6fafc;
+}
+.aq-empty > svg {
+  font-size: 55px;
+  color: #1598ba;
+}
+.aq-empty p {
+  color: #577085;
+  max-width: 330px;
+}
+.aq-board > svg,
+.aq-scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+  user-select: none;
+}
+.aq-board > svg {
+  padding: 12px 10px 46px;
+}
+.aq-board > svg:focus-visible {
+  box-shadow: inset 0 0 0 2px #1790ba;
+}
+.aq-zoom {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  right: 10px;
+  pointer-events: none;
+}
+.aq-zoom > * {
+  pointer-events: auto;
+}
+.aq .aq-switch {
+  background: #eef4f9;
+  padding: 3px;
+  border-radius: 10px;
+  gap: 1px;
+}
+.aq .aq-switch button:not(.MuiButtonBase-root) {
+  border: 0;
+  background: none;
+}
+.aq .aq-switch button[aria-pressed='true']:not(.MuiButtonBase-root) {
+  background: #fff;
+  box-shadow: 0 2px 5px #112d4517;
+}
+.aq-fields,
+.aq-output,
+.aq-sources {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 6px 0;
+  color: #244660;
+  font-size: 14px;
+}
+.aq-fields label {
+  display: block;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.aq-fields :is(input:not([type='checkbox']), select, output) {
+  display: block;
+  width: 100%;
+  padding: 11px;
+  margin-top: 5px;
+  font-weight: 500;
+  font-size: 15px;
+}
+.aq-fields input[type='checkbox'] {
+  accent-color: #147ca1;
+  width: 17px;
+  height: 17px;
+  vertical-align: middle;
+}
+.aq-fields .span {
+  grid-column: 1/-1;
+}
+.aq-fields strong,
+.aq-note {
+  padding: 12px;
+  background: #e8f6fc;
+  border-radius: 10px;
+  color: #116582;
+  font-size: 13px;
+}
+.aq-note {
+  line-height: 1.6;
+}
+.aq-output {
+  grid-template-columns: 1fr 0.6fr 1.4fr 0.8fr;
+  align-items: center;
+}
+.aq-bands {
+  display: flex;
+  gap: 4px;
+  overflow: auto;
+}
+.aq-bands span {
+  padding: 20px 4px;
+  min-width: 75px;
+  font-weight: 700;
+  text-align: center;
+  border-radius: 8px;
+}
+.aq-sources {
+  max-height: 205px;
+  overflow: auto;
+}
+.aq-sources label {
+  font-size: 12px;
+}
+.aq-pt {
+  display: grid;
+  grid-template-columns: 34px 1fr 1fr;
+  gap: 6px;
+}
+.aq-group {
+  border: 1px solid #d5e6f0;
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.aq-carry {
+  position: sticky;
+  bottom: 15px;
+  z-index: 3;
+  color: white;
+  background: #123a56;
+  border-radius: 12px;
+  padding: 12px 16px;
+  box-shadow: 0 6px 18px #15374a25;
+}
+.aq-scene {
+  background: #10293a;
+}
+@media (max-width: 1330px) {
+  .aq {
+    padding: 14px;
+  }
+  .aq .aq-pane {
+    gap: 8px;
+    grid-template-columns: 164px minmax(0, 1fr) 218px;
+  }
+  .aq-info,
+  .aq-list,
+  .aq-center {
+    padding: 11px;
+  }
+}
+@media (max-width: 960px) {
+  .aq .aq-pane {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aq-list,
+  .aq-info {
+    max-height: none;
+    min-height: 0;
+  }
+  .aq-list {
+    display: flex;
+    flex-direction: row;
+    overflow: auto;
+    align-items: center;
+  }
+  .aq-list > * {
+    flex: none;
+  }
+  .aq-list .aq-row:not(:first-child) {
+    border: 0;
+    padding: 0;
+  }
+  .aq-list .aq-scroll {
+    display: flex;
+  }
+  .aq-list .aq-scroll button {
+    white-space: nowrap;
+  }
+  .aq-list .aq-scroll small {
+    display: none;
+  }
+  .aq-list .aq-note {
+    max-width: 200px;
+  }
+  .aq-center {
+    min-height: 0;
+  }
+  .aq-board,
+  .aq-empty,
+  .aq-scene {
+    height: 48vh;
+    min-height: 305px;
+  }
+  .aq .aq-switch {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 600px) {
+  .aq {
+    padding: 10px;
+  }
+  .aq h1 {
+    font-size: 22px;
+  }
+  .aq-fields,
+  .aq-sources {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aq-output {
+    grid-template-columns: 1fr 1fr;
+  }
+  .aq .aq-switch button:not(.MuiButtonBase-root) {
+    padding: 5px;
+  }
+  .aq .aq-tools {
+    gap: 4px;
+  }
+  .aq-board > svg {
+    padding-bottom: 58px;
+  }
+  .aq-zoom {
+    gap: 3px;
+  }
+  .aq .aq-zoom button:not(.MuiButtonBase-root) {
+    padding: 4px 6px;
+  }
+  .aq-head .MuiButton-root {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  .aq-list b {
+    display: none;
+  }
+}

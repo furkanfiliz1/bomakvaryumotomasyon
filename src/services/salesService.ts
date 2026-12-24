@@ -6,8 +6,8 @@ import { Sale, SaleFormData } from '../types/sale';
 const COLLECTION_NAME = 'sales';
 
 export const salesService = {
-  async addSale(sale: SaleFormData): Promise<string> {
-    const ref = doc(collection(db, COLLECTION_NAME));
+  async addSale(sale: SaleFormData, operationId?:string): Promise<string> {
+    const ref = operationId?doc(db,COLLECTION_NAME,operationId):doc(collection(db, COLLECTION_NAME));
     await saveInventoryDocument('sales', ref.id, { ...sale, date: Timestamp.fromDate(sale.date) }, true);
     return ref.id;
   },

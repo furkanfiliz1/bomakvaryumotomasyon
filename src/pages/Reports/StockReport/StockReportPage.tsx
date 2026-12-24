@@ -19,7 +19,7 @@ import {
 } from '@mui/material';
 import { useState, useEffect } from 'react';
 import { useNotice } from '@components';
-import { tankService } from '../../../services/tankService';
+import { watchInventory } from '../../../services/tankService';
 import { TankStock } from '../../../types/tank';
 import { formatTurkishCurrency } from '../../../utils/currency';
 import { calculateStockReport } from '../utils/reportCalculations';
@@ -35,26 +35,22 @@ const StockReportPage = () => {
   const [query, setQuery] = useState('');
   const { period } = usePeriod();
 
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const tankStocksData = await tankService.getAllTankStocks();
-      setTankStocks(tankStocksData);
-    } catch (error) {
-      console.error('Rapor verileri yüklenirken hata:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Rapor verileri yüklenirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadData();
+    setLoading(true);
+    return watchInventory(
+      ({ stocks }) => {
+        setTankStocks(
+          stocks
+            .filter((t) => !t.unknown)
+            .map((s) => ({ ...s, tankName: [s.tankName, s.sectionName, s.grade].filter(Boolean).join(' / ') })),
+        );
+        setLoading(false);
+      },
+      () => {
+        setLoading(false);
+        notice({ variant: 'error', title: 'Hata', message: 'Stok raporu alınamadı.', buttonTitle: 'Tamam' });
+      },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

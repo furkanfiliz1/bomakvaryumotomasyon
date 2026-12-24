@@ -21,8 +21,8 @@ export const purchaseService = {
     }
   },
 
-  addPurchase: async (data: Omit<Purchase, 'id' | 'createdAt'>): Promise<string> => {
-    const ref = doc(collection(db, 'purchases'));
+  addPurchase: async (data: Omit<Purchase, 'id' | 'createdAt'>,operationId?:string): Promise<string> => {
+    const ref = operationId?doc(db,'purchases',operationId):doc(collection(db, 'purchases'));
     await saveInventoryDocument('purchases', ref.id, data, true);
     return ref.id;
   },

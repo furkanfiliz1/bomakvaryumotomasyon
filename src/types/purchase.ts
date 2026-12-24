@@ -8,6 +8,10 @@ export interface PurchaseItem {
   unitCost?: number; // Stok maliyeti (birim başına, 0 = kendi üretim)
   lineTotal: number;
   note?: string;
+  tankName?: string;
+  stockId?: string;
+  sectionId?: string;
+  grade?: string;
   tankId?: string; // NEW: tank where fish will be placed
 }
 

@@ -36,7 +36,10 @@ const ExpensesReportPage = () => {
   const [sourceData, setReportData] = useState<ExpenseReportData[]>([]);
 
   const [query, setQuery] = useState('');
-  const reportData = sourceData.filter((x) => matchesSearch(query, x.category));
+  const [selected, setSelected] = useState('');
+  const reportData = sourceData.filter(
+    (x) => (!selected || x.category === selected) && matchesSearch(query, x.category),
+  );
   const { period } = usePeriod();
   const [startDate, setStartDate] = useState<Date | null>(() => periodBounds(period)[0]);
   const [endDate, setEndDate] = useState<Date | null>(() => periodBounds(period)[1]);
@@ -121,11 +124,23 @@ const ExpensesReportPage = () => {
             query={query}
             setQuery={setQuery}
             clear={() => {
+              setSelected('');
               setStartDate(null);
               setEndDate(null);
             }}
-            active={Number(!!startDate) + Number(!!endDate)}
+            active={Number(!!selected) + Number(!!startDate) + Number(!!endDate)}
           >
+            <select aria-label="Kategori" value={selected} onChange={(e) => setSelected(e.target.value)}>
+              <option value="">Kategori</option>
+              {selected && !sourceData.some((x) => x.category === selected) && (
+                <option value={selected}>Bu dönemde kayıt yok</option>
+              )}
+              {sourceData.map((x) => (
+                <option key={x.category} value={x.category}>
+                  {x.category}
+                </option>
+              ))}
+            </select>
             <DateRangeFilter
               startDate={startDate}
               endDate={endDate}

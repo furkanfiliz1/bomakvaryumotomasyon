@@ -1,3 +1,8 @@
+import { useRef } from 'react';
+import { useLocation } from 'react-router-dom';
+import { newId } from '../../services/layoutService';
+import { watchInventory } from '../../services/tankService';
+import { saleAmounts, stockLabel } from '../../utils/partitions';
 import { getTopProducts } from '../Dashboard/dashboard-analytics.utils';
 import { useNavigate } from 'react-router-dom';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
@@ -33,7 +38,6 @@ import { useNotice, Form } from '@components';
 import { salesService } from '../../services/salesService';
 import { customerService } from '../../services/customerService';
 import { fishService } from '../../services/fishService';
-import { tankService } from '../../services/tankService';
 import { collectionService } from '../../services/collectionService';
 import { Sale } from '../../types/sale';
 import { Collection } from '../../types/collection';
@@ -45,6 +49,9 @@ import { useMemo } from 'react';
 
 const SalesPage = () => {
   const theme = useTheme();
+  const submission = useRef('');
+  const navState = useLocation().state;
+  const [focusedStock, setFocusedStock] = useState('');
   const notice = useNotice();
 
   const [sales, setSales] = useState<Sale[]>([]);
@@ -53,10 +60,10 @@ const SalesPage = () => {
   const [fishes, setFishes] = useState<Fish[]>([]);
   const [tanks, setTanks] = useState<Tank[]>([]);
   const [allTankStocks, setAllTankStocks] = useState<TankStock[]>([]);
-  const [tankStocks, setTankStocks] = useState<TankStock[]>([]);
+
   const [collections, setCollections] = useState<Collection[]>([]);
   const [loading, setLoading] = useState(false);
-  const [loadingStocks, setLoadingStocks] = useState(false);
+  const loadingStocks = loading;
   const [openDialog, setOpenDialog] = useState(false);
   const [editingSaleId, setEditingSaleId] = useState<string | null>(null);
 
@@ -65,6 +72,9 @@ const SalesPage = () => {
     {
       categoryId: string;
       fishId: string;
+      sectionId?: string;
+      grade?: string;
+      tankName?: string;
       stockId: string; // Stok ID'si - hangi stok kaydından satıldığını belirler (size bilgisi için)
       size: 'small' | 'medium' | 'large'; // Stoktan gelen boy bilgisi
       quantity: number;
@@ -110,61 +120,35 @@ const SalesPage = () => {
   // Watch discount for auto-calculation
   const watchDiscount = addForm.watch('discount');
 
-  // Handle tank change for current item
-  const handleTankChange = async (tankId: string) => {
-    console.log('🔄 Tank changed:', tankId);
-    console.log('📦 Available fishes:', fishes.length);
-    console.log('🏢 Available tanks:', tanks.length);
-    console.log('📦 All tank stocks:', allTankStocks.length);
-
-    setCurrentItem({ ...currentItem, tankId, categoryId: '', fishId: '', unitPrice: 0 });
-
-    if (tankId) {
-      setLoadingStocks(true);
-      try {
-        // Filter stocks for selected tank from already loaded data
-        const stocks = allTankStocks.filter((stock) => stock.tankId === tankId);
-        console.log('✅ Filtered stocks for tank:', stocks.length, stocks);
-        setTankStocks(stocks);
-
-        // Initialize input values for each stock (stockId bazlı)
-        const initialInputs: Record<string, { quantity: number; gift: number; unitPrice: number }> = {};
-        stocks.forEach((stock) => {
-          const fish = fishes.find((f) => f.id === stock.fishTypeId);
-          console.log(`🐠 Fish for ${stock.fishTypeName}:`, fish);
-          // Her stok kaydı için ayrı input (farklı boylar farklı stok kayıtları)
-          // Öncelikle stoktan gelen tahmini fiyatı kullan, yoksa balığın fiyatını kullan
-          initialInputs[stock.id!] = {
-            quantity: 1,
-            gift: 0,
-            unitPrice: stock.estimatedPrice || fish?.unitPrice || 0,
-          };
-        });
-        console.log('💾 Initial inputs:', initialInputs);
-        setFishInputs(initialInputs);
-      } catch (error) {
-        console.error('❌ Tank stocks filtering error:', error);
-        notice({
-          variant: 'error',
-          title: 'Hata',
-          message: 'Tank stokları yüklenirken hata oluştu',
-          buttonTitle: 'Tamam',
-        });
-      } finally {
-        setLoadingStocks(false);
-      }
-    } else {
-      setTankStocks([]);
-      setFishInputs({});
-    }
-  };
-
+  const tankStocks = allTankStocks.filter(
+    (s) => s.tankId === currentItem.tankId && !s.unknown && s.quantity > 0 && (!focusedStock || s.id === focusedStock),
+  );
+  function handleTankChange(tankId: string) {
+    setFocusedStock('');
+    setCurrentItem((v) => ({ ...v, tankId, categoryId: '', fishId: '', unitPrice: 0 }));
+    setFishInputs({});
+  }
+  useEffect(
+    () =>
+      watchInventory(
+        ({ tanks, stocks }) => {
+          setTanks(tanks);
+          setAllTankStocks(stocks);
+        },
+        (e) => console.warn(e.message),
+      ),
+    [],
+  );
   // Add fish from stock table
   const handleAddFishFromTable = (stockId: string) => {
     const stockItem = tankStocks.find((stock) => stock.id === stockId);
     if (!stockItem) return;
 
-    const inputs = fishInputs[stockId];
+    const inputs = fishInputs[stockId] || {
+      quantity: 1,
+      gift: 0,
+      unitPrice: stockItem.estimatedPrice || fishes.find((f) => f.id === stockItem.fishTypeId)?.unitPrice || 0,
+    };
     if (!inputs || inputs.quantity <= 0) {
       notice({
         variant: 'error',
@@ -175,10 +159,10 @@ const SalesPage = () => {
       return;
     }
 
-    const availableStock = Number(stockItem.quantity);
+    const availableStock =
+      Number(stockItem.quantity) -
+      saleItems.filter((i) => i.stockId === stockId).reduce((n, i) => n + i.quantity + i.gift, 0);
     const totalQuantityNeeded = Number(inputs.quantity) + Number(inputs.gift); // Toplam stok ihtiyacı (adet + hediye)
-    const paidQuantity = Number(inputs.quantity) - Number(inputs.gift); // Hediye çıkarıldıktan sonra kalan (ödenen miktar)
-
     if (totalQuantityNeeded > availableStock) {
       notice({
         variant: 'error',
@@ -192,19 +176,17 @@ const SalesPage = () => {
     const fish = fishes.find((f) => f.id === stockItem.fishTypeId);
     if (!fish) return;
 
-    const total = paidQuantity * Number(inputs.unitPrice); // (Adet - Hediye) * Birim Fiyat
-    const unitCost = Number(stockItem.unitCost) || 0; // Stoktan maliyet bilgisini al
-    const soldQuantity = paidQuantity; // Satılan miktar (hediye hariç)
-    const costAmount = soldQuantity * unitCost; // Toplam maliyet
-    const profit = unitCost === 0 ? total : total - costAmount; // Kar (kendi üretimse toplam tutar kar)
-    const profitMargin = total > 0 ? (profit / total) * 100 : 0; // Kar marjı %
-
+    const unitCost = Number(stockItem.unitCost) || 0;
+    const { total, profit, profitMargin } = saleAmounts(inputs.quantity, inputs.gift, inputs.unitPrice, unitCost);
     setSaleItems([
       ...saleItems,
       {
         categoryId: fish.categoryId || '',
         fishId: stockItem.fishTypeId,
-        stockId: stockItem.id!, // Hangi stok kaydından satıldığı
+        stockId: stockItem.id!,
+        sectionId: stockItem.sectionId || 'main',
+        grade: stockItem.grade || '',
+        tankName: [stockItem.tankName, stockItem.sectionName].filter(Boolean).join(' / '), // Hangi stok kaydından satıldığı
         size: stockItem.size || 'medium', // Stoktan gelen boy bilgisi
         quantity: Number(inputs.quantity),
         gift: Number(inputs.gift),
@@ -353,34 +335,27 @@ const SalesPage = () => {
     setLoading(true);
     console.log('Loading all data...');
     try {
-      const [customersData, categoriesData, fishesData, tanksData, salesData, collectionsData, allStocksData] =
-        await Promise.all([
-          customerService.getAllCustomers(),
-          fishService.getAllCategories(),
-          fishService.getAllFishes(),
-          tankService.getAllTanks(),
-          salesService.getAllSales(),
-          collectionService.getAllCollections(),
-          tankService.getAllTankStocks(),
-        ]);
+      const [customersData, categoriesData, fishesData, salesData, collectionsData] = await Promise.all([
+        customerService.getAllCustomers(),
+        fishService.getAllCategories(),
+        fishService.getAllFishes(),
+        salesService.getAllSales(),
+        collectionService.getAllCollections(),
+      ]);
 
       console.log('Data loaded:', {
         customers: customersData.length,
         categories: categoriesData.length,
         fishes: fishesData.length,
-        tanks: tanksData.length,
         sales: salesData.length,
         collections: collectionsData.length,
-        allStocks: allStocksData.length,
       });
 
       setCustomers(customersData);
       setCategories(categoriesData);
       setFishes(fishesData);
-      setTanks(tanksData);
       setSales(salesData);
       setCollections(collectionsData);
-      setAllTankStocks(allStocksData);
     } catch (error) {
       console.error('Error loading data:', error);
       notice({
@@ -446,7 +421,8 @@ const SalesPage = () => {
       notes: '',
     });
     setSaleItems([]);
-    setTankStocks([]);
+    submission.current = newId();
+    setFocusedStock('');
     setFishInputs({});
     setCurrentItem({
       categoryId: '',
@@ -475,6 +451,7 @@ const SalesPage = () => {
     }
 
     // Set editing ID first
+    setFocusedStock('');
     setEditingSaleId(sale.id);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -487,7 +464,14 @@ const SalesPage = () => {
         return {
           categoryId: fish?.categoryId || '',
           fishId: item.fishId,
-          stockId: '', // Eski kayıtlar için boş
+          stockId: item.stockId || '',
+          tankId: item.tankId,
+          tankName: item.tankName,
+          sectionId: item.sectionId,
+          grade: item.grade,
+          unitCost: item.unitCost || 0,
+          profit: item.profit || 0,
+          profitMargin: item.profitMargin || 0,
           size: item.size || 'medium',
           quantity: item.quantity,
           gift: item.gift || 0,
@@ -549,8 +533,10 @@ const SalesPage = () => {
           total: Number(item.total),
           profit: Number(item.profit),
           profitMargin: Number(item.profitMargin),
-          tankId: item.tankId,
-          tankName: tank?.name,
+          ...(item.tankId ? { tankId: item.tankId, tankName: item.tankName || tank?.name || '' } : {}),
+          ...(item.stockId ? { stockId: item.stockId } : {}),
+          ...(item.sectionId ? { sectionId: item.sectionId } : {}),
+          ...(item.grade ? { grade: item.grade } : {}),
         };
       });
 
@@ -574,7 +560,7 @@ const SalesPage = () => {
           buttonTitle: 'Tamam',
         });
       } else {
-        await salesService.addSale(saleData);
+        await salesService.addSale(saleData, (submission.current ||= newId()));
 
         notice({
           variant: 'success',
@@ -603,7 +589,13 @@ const SalesPage = () => {
   const products = getTopProducts(filteredSales, fishes, Infinity);
   const paid = (sale: Sale) => received.get(sale.id || '') || 0;
   const due = (sale: Sale) => Math.max(0, sale.total - paid(sale));
-  useQuickEntry(handleAddSale);
+  useQuickEntry(() => {
+    handleAddSale();
+    if (navState?.layoutTank) {
+      handleTankChange(navState.layoutTank);
+      setFocusedStock(navState.layoutStock || '');
+    }
+  });
   const received = new Map<string, number>();
   for (const entry of collections)
     received.set(entry.saleId, (received.get(entry.saleId) || 0) + Number(entry.collectedAmount));
@@ -771,7 +763,7 @@ const SalesPage = () => {
                     <b>
                       {i.fishName} · {i.categoryName}
                     </b>{' '}
-                    · {tanks.find((t) => t.id === i.tankId)?.name || i.tankName || '—'} ·{' '}
+                    · {i.tankName || tanks.find((t) => t.id === i.tankId)?.name || '—'} ·{' '}
                     {i.size === 'small' ? 'Küçük' : i.size === 'large' ? 'Büyük' : 'Orta'} · {i.quantity} adet ×{' '}
                     {currency(i.unitPrice)} · {i.gift || 0} hediye · {i.mortality || 0} kayıp · Birim maliyet{' '}
                     {i.unitCost === 0 ? 'Kendi üretim' : i.unitCost == null ? '—' : currency(i.unitCost)} · Tutar{' '}
@@ -815,11 +807,13 @@ const SalesPage = () => {
                     }}
                   >
                     <option value="">Tank Seçiniz</option>
-                    {tanks.map((tank) => (
-                      <option key={tank.id} value={tank.id}>
-                        {tank.name} ({tank.code})
-                      </option>
-                    ))}
+                    {tanks
+                      .filter((t) => t.isActive)
+                      .map((tank) => (
+                        <option key={tank.id} value={tank.id}>
+                          {tank.name} ({tank.code})
+                        </option>
+                      ))}
                   </select>
                 </Box>
               </Paper>
@@ -829,7 +823,7 @@ const SalesPage = () => {
                 <Paper sx={{ p: 3, textAlign: 'center', backgroundColor: theme.palette.grey[50] }}>
                   <CircularProgress size={30} />
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-                    Stoklar yükleniyoy...
+                    Stoklar yükleniyor...
                   </Typography>
                 </Paper>
               )}
@@ -841,7 +835,10 @@ const SalesPage = () => {
                       {tanks.find((t) => t.id === currentItem.tankId)?.name} - Stok Listesi
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      Toplam Balık: {tankStocks.reduce((sum, s) => sum + s.quantity, 0)} adet • {tankStocks.length} tür
+                      Net {tankStocks.filter((s) => !s.estimated).reduce((n, s) => n + s.quantity, 0)} · Tahmini{' '}
+                      {tankStocks.filter((s) => s.estimated).reduce((n, s) => n + s.quantity, 0)} · {tankStocks.length}{' '}
+                      grup
+                      {focusedStock && <Button onClick={() => setFocusedStock('')}>Tüm gruplar</Button>}
                     </Typography>
                   </Box>
 
@@ -852,7 +849,7 @@ const SalesPage = () => {
                       const inputs = fishInputs[stock.id!] || {
                         quantity: 1,
                         gift: 0,
-                        unitPrice: fish?.unitPrice || 0,
+                        unitPrice: stock.estimatedPrice || fish?.unitPrice || 0,
                       };
 
                       return (
@@ -872,12 +869,7 @@ const SalesPage = () => {
                                 <Typography variant="body1" sx={{ fontWeight: 600 }}>
                                   {stock.fishTypeName}
                                 </Typography>
-                                <Chip
-                                  label={stock.size === 'small' ? 'Small' : stock.size === 'large' ? 'Large' : 'Medium'}
-                                  size="small"
-                                  color="primary"
-                                  variant="outlined"
-                                />
+                                <Chip label={stockLabel(stock)} size="small" color="primary" variant="outlined" />
                               </Box>
                               <Typography variant="caption" color="text.secondary">
                                 Stok: {stock.estimated ? '≈ ' : ''}
@@ -1029,7 +1021,7 @@ const SalesPage = () => {
                                   Tank
                                 </Typography>
                                 <Typography variant="body2">
-                                  {tanks.find((t) => t.id === item.tankId)?.name || '-'}
+                                  {item.tankName || tanks.find((t) => t.id === item.tankId)?.name || '-'}
                                 </Typography>
                               </Box>
                             )}

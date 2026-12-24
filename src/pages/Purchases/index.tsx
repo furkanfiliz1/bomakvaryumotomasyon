@@ -1,3 +1,6 @@
+import { useRef } from 'react';
+import { newId } from '../../services/layoutService';
+import { locations, destination, locationName } from '../../utils/partitions';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
 import { displayDate, calendarDay, inDateRange } from 'src/utils/reportPeriod';
 import { Workspace, FilterBar, matchesSearch, usePeriod, group, Summary } from 'src/components/Workspace';
@@ -84,6 +87,10 @@ const PurchasesPage = () => {
       lineTotal: number;
       note?: string;
       tankId?: string;
+      sectionId?: string;
+      stockId?: string;
+      tankName?: string;
+      grade?: string;
     }[]
   >([]);
 
@@ -133,10 +140,8 @@ const PurchasesPage = () => {
     label: supplier.name,
   }));
 
-  const tankOptions = tanks.map((tank) => ({
-    value: tank.id || '',
-    label: `${tank.name} (${tank.code})`,
-  }));
+  const submission = useRef('');
+  const tankOptions = locations(tanks).map((t) => ({ value: t.id, label: t.name }));
 
   // Watch item form fields
   const watchItemCategory = itemForm.watch('categoryId');
@@ -481,7 +486,7 @@ const PurchasesPage = () => {
         unitCost: unitPrice,
         lineTotal,
         note: data.note,
-        tankId: data.tankId,
+        ...destination(data.tankId || ''),
       },
     ]);
 
@@ -537,6 +542,18 @@ const PurchasesPage = () => {
         lineTotal: Number(item.lineTotal),
         note: item.note || '',
         tankId: item.tankId || '',
+        ...(item.stockId ? { stockId: item.stockId } : {}),
+        ...(item.sectionId ? { sectionId: item.sectionId } : {}),
+        ...(item.grade ? { grade: item.grade } : {}),
+        tankName:
+          item.tankName ||
+          (item.tankId
+            ? locationName(
+                tanks.find((t) => t.id === item.tankId),
+                item.sectionId,
+              )
+            : ''),
+        fishName: fishes.find((f) => f.id === item.fishTypeId)?.name || '',
       }));
 
       const purchaseData: Omit<Purchase, 'id' | 'createdAt'> = {
@@ -575,7 +592,8 @@ const PurchasesPage = () => {
           buttonTitle: 'Tamam',
         });
       } else {
-        await purchaseService.addPurchase(purchaseData);
+        await purchaseService.addPurchase(purchaseData, (submission.current ||= newId()));
+        submission.current = '';
 
         notice({
           variant: 'success',
@@ -961,8 +979,8 @@ const PurchasesPage = () => {
                 />
                 {x.items?.map((i, j) => (
                   <p key={j}>
-                    <b>{fishName(i.fishTypeId)}</b> · {tanks.find((t) => t.id === i.tankId)?.name || '—'} ·{' '}
-                    {i.size === 'small' ? 'Küçük' : i.size === 'large' ? 'Büyük' : 'Orta'} · {i.qty} adet ×{' '}
+                    <b>{fishName(i.fishTypeId)}</b> · {i.tankName || tanks.find((t) => t.id === i.tankId)?.name || '—'}{' '}
+                    · {i.size === 'small' ? 'Küçük' : i.size === 'large' ? 'Büyük' : 'Orta'} · {i.qty} adet ×{' '}
                     {currency(i.unitPrice)} · Maliyet {currency(i.unitCost ?? i.unitPrice)} · {currency(i.lineTotal)}{' '}
                     {i.note}
                   </p>
