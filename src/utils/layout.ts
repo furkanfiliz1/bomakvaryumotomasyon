@@ -189,6 +189,90 @@ export function nextCode(plan: Plan, prefix: string) {
   plan.counters[p] = n;
   return p + n;
 }
+export function rackRemainingWidth(plan: Plan, rack: Rack, level: number, exclude?: string) {
+  return Math.max(
+    0,
+    rack.w -
+      plan.tanks
+        .filter((t) => t.rackId === rack.id && t.level === level && t.id !== exclude)
+        .reduce((sum, t) => sum + t.w, 0),
+  );
+}
+export function checkRackCapacity(plan: Plan, rack: Rack) {
+  const tanks = plan.tanks.filter((t) => t.rackId === rack.id);
+  for (const t of tanks) {
+    if (t.w > rack.w + 1e-6 || t.d > rack.d + 1e-6)
+      throw Error(`${t.code}: tank eni en fazla ${rack.w}, derinliği en fazla ${rack.d} cm olabilir.`);
+  }
+  for (let level = 0; level < rack.shelfHeights.length; level++) {
+    const width = tanks.filter((t) => t.level === level).reduce((sum, t) => sum + t.w, 0);
+    if (width > rack.w + 1e-6)
+      throw Error(`${rack.name} · ${level + 1}. raf: toplam tank eni ${width} cm, en fazla ${rack.w} cm olabilir.`);
+  }
+}
+// Old drafts can still be loaded and corrected; new capacity changes cannot exceed the shelf.
+export function checkChangedRackCapacities(before: Plan, after: Plan) {
+  const signature = (p: Plan, r: Rack) =>
+    JSON.stringify([
+      r.w,
+      r.d,
+      p.tanks
+        .filter((t) => t.rackId === r.id)
+        .map((t) => [t.id, t.level, t.w, t.d])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    ]);
+  for (const r of after.racks) {
+    const previous = before.racks.find((x) => x.id === r.id);
+    if (!previous || signature(before, previous) !== signature(after, r)) checkRackCapacity(after, r);
+  }
+}
+export type RackClipboard = { rack: Rack; tanks: Placement[] };
+export function captureRack(plan: Plan, rack: Rack): RackClipboard {
+  return structuredClone({ rack, tanks: plan.tanks.filter((t) => t.rackId === rack.id) });
+}
+export function pasteRack(plan: Plan, clipboard: RackClipboard, room: Room, id: () => string, anchor?: Rack) {
+  const { rack: source, tanks } = clipboard;
+  const bounds = extent(room.outline);
+  const target: Rack = {
+    ...structuredClone(source),
+    id: id(),
+    roomId: room.id,
+    name: source.name.slice(0, 70) + ' kopya',
+  };
+  const existing = plan.racks.filter((r) => r.roomId === room.id);
+  const half = (r: Rack) => {
+    const a = (r.angle * Math.PI) / 180,
+      c = Math.abs(Math.cos(a)),
+      s = Math.abs(Math.sin(a));
+    return { x: (r.w * c + r.d * s) / 2, z: (r.w * s + r.d * c) / 2 };
+  };
+  const h = half(target);
+  const near = (r: Rack) => {
+    const b = half(r);
+    return [
+      { x: r.x, z: r.z + b.z + h.z + 10 },
+      { x: r.x + b.x + h.x + 10, z: r.z },
+      { x: r.x, z: r.z - b.z - h.z - 10 },
+      { x: r.x - b.x - h.x - 10, z: r.z },
+    ];
+  };
+  const center = { x: bounds.x + bounds.w / 2, z: bounds.z + bounds.d / 2 };
+  const candidates = [...(anchor ? near(anchor) : []), center, ...existing.flatMap(near)];
+  const fits = (p: Point) =>
+    p.x - h.x >= bounds.x &&
+    p.x + h.x <= bounds.x + bounds.w &&
+    p.z - h.z >= bounds.z &&
+    p.z + h.z <= bounds.z + bounds.d &&
+    existing.every((r) => {
+      const b = half(r);
+      return Math.abs(p.x - r.x) >= h.x + b.x || Math.abs(p.z - r.z) >= h.z + b.z;
+    });
+  Object.assign(target, candidates.find(fits) || center);
+  plan.racks.push(target);
+  tanks.forEach((t) => plan.tanks.push({ ...t, id: id(), rackId: target.id, code: nextCode(plan, target.prefix) }));
+  checkRackCapacity(plan, target);
+  return target.id;
+}
 export function rackGrid(
   p: Plan,
   r: Rack,

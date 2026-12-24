@@ -14,6 +14,7 @@ import { useAppSelector } from '@hooks';
 import Undo from '@mui/icons-material/Undo';
 import Redo from '@mui/icons-material/Redo';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
+import ContentPaste from '@mui/icons-material/ContentPaste';
 import ContentCopy from '@mui/icons-material/ContentCopy';
 import RotateRight from '@mui/icons-material/RotateRight';
 import GridView from '@mui/icons-material/GridView';
@@ -33,6 +34,10 @@ import {
   editOutlineCorner,
   removeGeometry,
   GeometryKind,
+  RackClipboard,
+  captureRack,
+  pasteRack,
+  checkChangedRackCapacities,
 } from '../../utils/layout';
 import { partitions, resolveSection, portion, stockLabel, sectionName } from '../../utils/partitions';
 import type { Draft, Plan, Point } from '../../types/layout';
@@ -76,6 +81,7 @@ export default function LayoutPage() {
     [carry, setCarry] = useState<TankStock>(),
     [confirming, setConfirming] = useState(false),
     [removal, setRemoval] = useState<{ kind: GeometryKind; id: string; name: string }>();
+  const [clipboard, setClipboard] = useState<RackClipboard>();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [toast, setToast] = useState(''),
@@ -110,6 +116,7 @@ export default function LayoutPage() {
   const assigned = plan.tanks.filter((t) => existing.has(t.id));
   const setList = plan.racks.filter((r) => r.roomId === room?.id);
   const tankList = plan.tanks.filter((t) => t.rackId === rack?.id);
+  const inlineEdit = !!form?.edit && (form.kind === 'rack' || form.kind === 'tank');
   const editing = !!form || !!action || !!confirming || !!removal;
   const area = drawing === 'floor' ? floor : room;
   const report = (e: unknown) => setError(text(e));
@@ -172,6 +179,7 @@ export default function LayoutPage() {
   }, [ready, dirty, key, drawing, plan, base, version]);
   function commit(p: Plan, id?: string, desired?: View, remember = true) {
     validatePlan(p);
+    if (remember) checkChangedRackCapacities(plan, p);
     if (remember) {
       undo.current = [...undo.current.slice(-29), original.current || plan];
       redo.current = [];
@@ -209,6 +217,7 @@ export default function LayoutPage() {
     );
   }
   function pick(id: string, enter = false, slot?: string) {
+    if (inlineEdit) return;
     const next = focus(plan, id, enter ? undefined : view, slot);
     setSel(next);
     if (enter && next.tank && !liveError && !conflict) {
@@ -224,6 +233,7 @@ export default function LayoutPage() {
     }
   }
   function edit(kind: Edit['kind'], isEdit = false, doorId?: string) {
+    if (inlineEdit) return;
     if (drawing) return setToast('Önce çizimi bitir veya iptal et.');
     setForm({ kind, edit: isEdit, doorId });
   }
@@ -311,6 +321,22 @@ export default function LayoutPage() {
       report(e);
     }
   }
+  function copySet() {
+    if (!rack || drawing) return;
+    setClipboard(captureRack(plan, rack));
+    setToast(rack.name + ' kopyalandı. Hedef odayı seçip Ctrl+V / ⌘V yap.');
+  }
+  function pasteSet() {
+    if (!clipboard || !room || drawing) return;
+    try {
+      const p = structuredClone(plan);
+      const id = pasteRack(p, clipboard, room, newId, rack);
+      commit(p, id, 'plan');
+      setToast('Set yapıştırıldı. Yeni akvaryum kodları oluşturuldu.');
+    } catch (e) {
+      report(e);
+    }
+  }
   function copy() {
     if (!object) return;
     const id = newId();
@@ -372,7 +398,11 @@ export default function LayoutPage() {
       }
       if (mod && k === 'z') restore(e.shiftKey);
       else if (mod && k === 'y') restore(true);
-      else if (mod && k === 'd') copy();
+      else if (mod && k === 'c' && rack && !window.getSelection()?.toString()) {
+        if (!e.repeat) copySet();
+      } else if (mod && k === 'v' && clipboard && room) {
+        if (!e.repeat) pasteSet();
+      } else if (mod && k === 'd') copy();
       else if (mod || e.altKey) return;
       else if (k === 'delete' || k === 'backspace') {
         if (!e.repeat) remove();
@@ -448,6 +478,20 @@ export default function LayoutPage() {
     </>
   );
   const refs = { room, floor, rack, tank };
+  const layoutForm = form && (
+    <LayoutForm
+      form={form}
+      plan={plan}
+      focus={refs}
+      free={free}
+      inline={inlineEdit}
+      close={() => setForm(undefined)}
+      apply={(p, id) => {
+        commit(p, id, inlineEdit ? view : undefined);
+        setForm(undefined);
+      }}
+    />
+  );
   const inSection = (s: { tankId?: string | null; sectionId?: string }) =>
     s.tankId === tank?.id && section.slots.includes(s.sectionId || 'main');
   return (
@@ -467,10 +511,10 @@ export default function LayoutPage() {
           </small>
         </div>
         <div className="aq-tools">
-          <button disabled={!ready || busy || !!drawing} onClick={() => download()}>
+          <button disabled={!ready || busy || !!drawing || inlineEdit} onClick={() => download()}>
             Dışa aktar
           </button>
-          <button disabled={!ready || !!drawing || busy} onClick={() => file.current?.click()}>
+          <button disabled={!ready || !!drawing || busy || inlineEdit} onClick={() => file.current?.click()}>
             Kroki aç
           </button>
           <input
@@ -497,12 +541,25 @@ export default function LayoutPage() {
               }
             }}
           />
-          <Button variant="outlined" disabled={!dirty || !!drawing || busy || conflict} onClick={() => save()}>
+          <Button
+            variant="outlined"
+            disabled={!dirty || !!drawing || busy || conflict || inlineEdit}
+            onClick={() => save()}
+          >
             Taslağı kaydet
           </Button>
           <Button
             variant="contained"
-            disabled={!dirty || !inventoryReady || !plan.tanks.length || !!drawing || busy || conflict || !!liveError}
+            disabled={
+              !dirty ||
+              !inventoryReady ||
+              !plan.tanks.length ||
+              !!drawing ||
+              busy ||
+              conflict ||
+              !!liveError ||
+              inlineEdit
+            }
             onClick={() => setConfirming(true)}
           >
             Planı uygula
@@ -556,7 +613,7 @@ export default function LayoutPage() {
       )}
       {ready && (
         <fieldset className="aq-pane" disabled={busy}>
-          <aside className="aq-list">
+          <fieldset className="aq-list" disabled={inlineEdit}>
             <div className="aq-row">
               <b>Katlar</b>
               <button onClick={() => edit('floor')} disabled={!!drawing}>
@@ -628,7 +685,7 @@ export default function LayoutPage() {
                 </button>
               </div>
             )}
-          </aside>
+          </fieldset>
           <section className="aq-center">
             <div className="aq-row">
               <strong>
@@ -636,9 +693,11 @@ export default function LayoutPage() {
                 {room && view !== 'floor' ? ' / ' + room.name : ''}
                 {rack && view === 'front' ? ' / ' + rack.name : ''}
               </strong>
-              <div className="aq-switch">{navigation}</div>
+              <fieldset className="aq-switch" disabled={inlineEdit}>
+                {navigation}
+              </fieldset>
             </div>
-            <div className="aq-tools">
+            <fieldset className="aq-tools aq-edit-tools" disabled={inlineEdit}>
               {drawing ? (
                 <>
                   <button onClick={() => finish(true)}>İptal</button>
@@ -673,8 +732,14 @@ export default function LayoutPage() {
                   <button disabled={!object} onClick={() => modify(0, 0, 90)} title="Döndür · R">
                     <RotateRight fontSize="small" />
                   </button>
-                  <button disabled={!object} onClick={copy} title="Kopyala">
-                    <ContentCopy fontSize="small" />
+                  <button disabled={!object} onClick={copy} title="Çoğalt · Ctrl+D">
+                    Çoğalt
+                  </button>
+                  <button disabled={!rack} onClick={copySet} title="Seti kopyala · Ctrl+C / ⌘C">
+                    <ContentCopy fontSize="small" /> Kopyala
+                  </button>
+                  <button disabled={!clipboard || !room} onClick={pasteSet} title="Seti yapıştır · Ctrl+V / ⌘V">
+                    <ContentPaste fontSize="small" /> Yapıştır
                   </button>
                   <button disabled={!object && !floor} onClick={() => remove()} title="Plandan kaldır">
                     <DeleteOutline fontSize="small" />
@@ -685,7 +750,7 @@ export default function LayoutPage() {
                   </button>
                 </>
               )}
-            </div>
+            </fieldset>
             {!floor || (!room && !drawing && view !== 'floor') ? (
               <div className="aq-empty">
                 <GridView />
@@ -723,6 +788,7 @@ export default function LayoutPage() {
                 {...refs}
                 plan={plan}
                 view={view}
+                readOnly={inlineEdit}
                 live={active}
                 stocks={data.stocks}
                 drawing={drawing}
@@ -746,11 +812,13 @@ export default function LayoutPage() {
                 {plan.floors.length} kat · {plan.rooms.length} alan · {plan.racks.length} set · {plan.tanks.length}{' '}
                 akvaryum
               </small>
-              <small>Oklar 1 cm · Shift 10 cm · R · Delete</small>
+              <small>Oklar 1 cm · Shift 10 cm · R · Delete · Ctrl+C/V</small>
             </div>
           </section>
           <aside className="aq-info">
-            {drawing && area ? (
+            {inlineEdit ? (
+              layoutForm
+            ) : drawing && area ? (
               <>
                 <b>{area.name} · Köşeler</b>
                 <p>Yeni köşe seçili noktadan sonra eklenir.</p>
@@ -979,25 +1047,13 @@ export default function LayoutPage() {
             {carry.fishTypeName} · {portion(carry)}
           </strong>{' '}
           {carry.tankName} {carry.sectionName} → Hedef tankı veya bölmeyi seç{' '}
-          <button onClick={() => fishTask('move', carry)} disabled={!ref}>
+          <button onClick={() => fishTask('move', carry)} disabled={!ref || inlineEdit}>
             Hedef seç
           </button>
           <button onClick={() => setCarry(undefined)}>Vazgeç</button>
         </div>
       )}
-      {form && (
-        <LayoutForm
-          form={form}
-          plan={plan}
-          focus={refs}
-          free={free}
-          close={() => setForm(undefined)}
-          apply={(p, id) => {
-            commit(p, id);
-            setForm(undefined);
-          }}
-        />
-      )}
+      {form && !inlineEdit && layoutForm}
       {action && (
         <StockDialog
           task={action}

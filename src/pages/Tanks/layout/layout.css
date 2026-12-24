@@ -417,3 +417,45 @@
   color: #b42318;
   border-color: #efc4be;
 }
+
+.aq fieldset.aq-list,
+.aq fieldset.aq-edit-tools,
+.aq fieldset.aq-switch {
+  margin: 0;
+  min-inline-size: 0;
+}
+.aq fieldset.aq-edit-tools,
+.aq fieldset.aq-switch {
+  border: 0;
+  padding: 0;
+}
+.aq fieldset.aq-switch {
+  padding: 3px;
+}
+.aq-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.aq-inline-form .aq-fields {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.aq-inline-form .aq-fields :is(input:not([type='checkbox']), select) {
+  padding: 7px 9px;
+  font-size: 13px;
+}
+.aq-inline-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+  background: white;
+  padding: 8px 0;
+  border-top: 1px solid #dce8f1;
+}
+.aq-inline-actions .MuiButton-root {
+  text-transform: none;
+}

@@ -132,3 +132,7 @@ Hata kaydı için adım numarasını, tarayıcıyı, ekran boyutunu, girdi değe
 - [ ] Çizimi iptal et; ilk kontur dönmeli. Bitir ve Geri al ile önceki kontura dön.
 - [ ] Setli odayı kaldırma uyarısı oda/set/tank sayılarını göstermeli. Vazgeç ile hiçbir şey değişmemeli; onayla ve Geri al. Canlı stoklar silinmemeli.
 - [ ] Katı kaldır; başka kat varsa seçilebilir kalmalı. Son tankı kaldırdıysan taslağı kaydet, planı uygulamak için en az bir tank ekle.
+
+- [ ] Seti Ctrl/Cmd+C ile kopyala, başka oda/katta Ctrl/Cmd+V ile iki kere yapıştır; ölçüler, raflar, sump ve malzeme korunmalı, kodlar devam etmeli, balıklar kopyalanmamalı.
+- [ ] 140 cm sete 141 cm tank gir; reddedilmeli. 60 cm tank bulunan rafa en fazla 80 cm eklenebilmeli.
+- [ ] Seti ve akvaryumu düzenle; sağ panelde alanlar açılmalı, çizim görünür kalmalı. İptal değişiklik yapmamalı, Kaydet taslağı güncellemeli.

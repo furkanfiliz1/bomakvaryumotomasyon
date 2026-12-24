@@ -93,3 +93,9 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - Oda/kat kaldırma işlemi görünür bir etiket ve açık onay penceresi ile çalışır. Alt set ve tankların yalnızca geometrisi kaldırılır; stok belgeleri ve sıra sayaçları korunur. Geri al desteklenir.
 - Köşe düzenleme üst araç çubuğunda da erişilebilir. Seçilen köşe ve takip eden kenar vurgulanır; sürükleme, sayısal giriş, oklar (1/10 cm), ekleme ve silme desteklenir. Kapı bağlı duvarın topolojisi değiştirilmeden önce kapı taşınmalıdır.
 - Boş katın çizim alanı açılır; kat sınırları ve yeni oda ekleme erişilebilir. Komşu oda görünümü korunur.
+
+## Yerleşim editörü: set kopyalama ve ölçüler
+
+- Ctrl/Cmd+C ve Ctrl/Cmd+V, ayrıca görünür Kopyala/Yapıştır düğmeleri seçili setin geometrisini yeni oda/katta yeni tank kimlikleri ve devam eden önek numaralarıyla oluşturur. Canlı stoklar kopyalanmaz; Ctrl+D mevcut çoğaltma kısayolu olarak kalır.
+- Set ve akvaryum düzenleme formları çizim görünürken sağ panelde açılır. Ekleme formları modal kalır. Kaydet ya da iptal etmeden başka nesneye geçilmez.
+- Set eni, derinliği ve raf başına toplam tank eni denetlenir; tank girişinde kalan en gösterilir. Eski fazla ölçülü taslaklar açılabilir ve düzeltilebilir, geçersiz plan uygulanamaz.

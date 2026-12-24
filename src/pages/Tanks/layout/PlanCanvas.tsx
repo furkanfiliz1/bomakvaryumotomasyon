@@ -9,6 +9,7 @@ export type Focus = { floor?: Floor; room?: Room; rack?: Rack; tank?: Placement 
 type Props = Focus & {
   plan: Plan;
   view: View;
+  readOnly?: boolean;
   live: Tank[];
   stocks: TankStock[];
   drawing?: 'floor' | 'room';
@@ -75,6 +76,7 @@ type Drag = {
 export default function PlanCanvas({
   plan,
   view,
+  readOnly = false,
   floor,
   room,
   rack,
@@ -142,7 +144,7 @@ export default function PlanCanvas({
   function down(e: PointerEvent<SVGSVGElement>) {
     if (e.button > 1) return;
     const node = (e.target as Element).closest<SVGElement>('[data-object],[data-corner],[data-turn]');
-    if (node?.dataset.turn) {
+    if (node?.dataset.turn && !readOnly) {
       rotate();
       return;
     }
@@ -164,7 +166,7 @@ export default function PlanCanvas({
       inverse: svg.current!.getScreenCTM()!.inverse(),
       source: plan,
       changed: false,
-      pan: pan || e.button === 1 || (!id && index === undefined),
+      pan: readOnly || pan || e.button === 1 || (!id && index === undefined),
     };
     svg.current!.setPointerCapture(e.pointerId);
     svg.current!.focus({ preventScroll: true });
@@ -340,7 +342,7 @@ export default function PlanCanvas({
                 </text>
               </g>
             ))}
-            {rack && !drawing && (
+            {rack && !drawing && !readOnly && (
               <g
                 data-turn="yes"
                 cursor="pointer"

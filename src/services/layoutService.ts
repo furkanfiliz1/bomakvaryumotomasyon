@@ -3,7 +3,7 @@ import { db } from '../config/firebase';
 import type { Draft, Plan, Published } from '../types/layout';
 import type { Tank } from '../types/tank';
 import { divide, DividerAction, partitions, resolveSection } from '../utils/partitions';
-import { validatePlan } from '../utils/layout';
+import { validatePlan, checkRackCapacity } from '../utils/layout';
 
 export const newId = () => doc(collection(db, 'tanks')).id;
 export const currentRef = () => doc(db, 'aquariumLayouts', 'current');
@@ -40,6 +40,7 @@ export function saveDraft(author: string, draft: Draft) {
 }
 export async function publishPlan(plan: Plan, base: number, author: string, operationId: string, draftVersion: number) {
   validatePlan(plan);
+  plan.racks.forEach((r) => checkRackCapacity(plan, r));
   if (!plan.floors.length || !plan.tanks.length) throw Error('Uygulamak için en az bir akvaryum gerekli.');
   const ref = currentRef(),
     receipt = doc(db, 'aquariumLayoutVersions', operationId);

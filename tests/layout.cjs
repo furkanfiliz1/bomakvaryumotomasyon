@@ -235,3 +235,45 @@ test('room and floor removal cascade geometry only, keeping unrelated rooms and 
   assert.equal(empty.rooms.length, 0);
   utils.validatePlan(empty);
 });
+
+test('set clipboard preserves mixed geometry and creates independent ids across rooms and repeated pastes', () => {
+  const {utils, plan, room, rack, service} = fixture();
+  plan.tanks[0].w = 140;
+  plan.tanks[0].h = 45;
+  rack.material = 'wood';
+  rack.sump = true;
+  const other = {...room, id: 'other', doors: []};
+  plan.rooms.push(other);
+  const clip = utils.captureRack(plan, rack);
+  plan.tanks[0].w = 130;
+  const id1 = utils.pasteRack(plan, clip, other, service.newId);
+  const id2 = utils.pasteRack(plan, clip, other, service.newId, plan.racks.find(r => r.id === id1));
+  const a = plan.tanks.filter(t => t.rackId === id1), b = plan.tanks.filter(t => t.rackId === id2);
+  assert.equal(a.map(t => t.code).join(','), 'E4,E5,E6');
+  assert.equal(b.map(t => t.code).join(','), 'E7,E8,E9');
+  assert.equal(a[0].w, 140);
+  assert.equal(a[0].h, 45);
+  assert.notEqual(a[0].id, plan.tanks[0].id);
+  assert.equal(plan.racks.find(r => r.id === id1).roomId, 'other');
+  assert.equal(plan.racks.find(r => r.id === id1).material, 'wood');
+  assert.equal(plan.racks.find(r => r.id === id1).sump, true);
+  utils.validatePlan(plan);
+});
+test('140 cm racks reject oversized or overfilled shelves but accept exact remaining space', () => {
+  const {utils, plan, rack, service} = fixture();
+  rack.w = 140;
+  plan.tanks.forEach(t => {t.w = 60;});
+  assert.equal(utils.rackRemainingWidth(plan, rack, 0), 80);
+  assert.equal(utils.rackRemainingWidth(plan, rack, 0, plan.tanks[0].id), 140);
+  const before = structuredClone(plan);
+  const t = {...plan.tanks[0], id: service.newId(), code: utils.nextCode(plan, rack.prefix), x: 60, w: 80};
+  plan.tanks.push(t);
+  utils.checkChangedRackCapacities(before, plan);
+  t.w = 81;
+  assert.throws(() => utils.checkRackCapacity(plan, rack), /toplam tank eni/);
+  t.w = 141;
+  assert.throws(() => utils.checkRackCapacity(plan, rack), /en fazla 140/);
+  t.w = 80;
+  t.d = 61;
+  assert.throws(() => utils.checkRackCapacity(plan, rack), /derinliği en fazla 60/);
+});
