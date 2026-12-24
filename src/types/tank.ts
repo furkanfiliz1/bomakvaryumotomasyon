@@ -15,6 +15,7 @@ export interface TankFormData {
 }
 
 export interface TankStock {
+  estimated?: boolean;
   id?: string;
   tankId: string;
   tankName?: string;

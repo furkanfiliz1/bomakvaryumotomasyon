@@ -21,7 +21,7 @@ export const calculateFishSalesReport = (
   sales: Sale[],
   _fishes: Fish[],
   startDate?: Date,
-  endDate?: Date
+  endDate?: Date,
 ): SalesReportData[] => {
   const fishMap: { [key: string]: SalesReportData } = {};
 
@@ -37,7 +37,7 @@ export const calculateFishSalesReport = (
   filteredSales.forEach((sale) => {
     sale.items.forEach((item) => {
       const key = `${item.fishId}-${item.size || 'no-size'}`;
-      
+
       if (!fishMap[key]) {
         const saleType = (item.unitCost || 0) === 0 ? 'own-production' : 'resale';
         fishMap[key] = {
@@ -74,7 +74,7 @@ export const calculateCustomerSalesReport = (
   sales: Sale[],
   customers: Customer[],
   startDate?: Date,
-  endDate?: Date
+  endDate?: Date,
 ): CustomerSalesReportData[] => {
   const customerMap: { [key: string]: CustomerSalesReportData } = {};
 
@@ -133,9 +133,9 @@ export const calculateCustomerSalesReport = (
 
 export const calculateProfitLossReport = (
   sales: Sale[],
-  purchases: Purchase[],
+  _purchases: Purchase[],
   expenses: Expense[],
-  year: number
+  year: number,
 ): ProfitLossReportData[] => {
   const monthlyData: { [key: string]: ProfitLossReportData } = {};
 
@@ -162,26 +162,15 @@ export const calculateProfitLossReport = (
       if (monthlyData[monthKey]) {
         monthlyData[monthKey].totalRevenue += sale.total;
         const cost = sale.items.reduce(
-          (sum, item) => sum + item.soldQuantity * (item.unitCost || 0),
-          0
+          (sum, item) =>
+            sum + (Number(item.quantity ?? item.soldQuantity) + Number(item.gift || 0)) * (item.unitCost || 0),
+          0,
         );
         monthlyData[monthKey].totalCost += cost;
       }
     }
   });
 
-  // Alışları maliyete ekle
-  purchases.forEach((purchase) => {
-    const date = purchase.date?.toDate?.();
-    if (date && date.getFullYear() === year) {
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].totalCost += purchase.totalCostWithShipping;
-      }
-    }
-  });
-
-  // Giderleri hesapla
   expenses.forEach((expense) => {
     const date = expense.date?.toDate?.();
     if (date && date.getFullYear() === year) {
@@ -210,6 +199,7 @@ export const calculateStockReport = (tankStocks: TankStock[]): StockReportData[]
     const deathLoss = (stock.deathCount || 0) * (stock.unitCost || 0);
 
     return {
+      estimated: stock.estimated,
       tankId: stock.tankId,
       tankName: stock.tankName || '',
       fishId: stock.fishTypeId,
@@ -232,7 +222,7 @@ export const calculateSupplierReport = (
   purchases: Purchase[],
   suppliers: Supplier[],
   startDate?: Date,
-  endDate?: Date
+  endDate?: Date,
 ): SupplierReportData[] => {
   const supplierMap: { [key: string]: SupplierReportData } = {};
   const supplierInfoMap = new Map(suppliers.map((s) => [s.id!, s]));
@@ -282,11 +272,7 @@ export const calculateSupplierReport = (
   return Object.values(supplierMap).sort((a, b) => b.totalAmount - a.totalAmount);
 };
 
-export const calculateExpenseReport = (
-  expenses: Expense[],
-  startDate?: Date,
-  endDate?: Date
-): ExpenseReportData[] => {
+export const calculateExpenseReport = (expenses: Expense[], startDate?: Date, endDate?: Date): ExpenseReportData[] => {
   const categoryMap: { [key: string]: ExpenseReportData } = {};
   let total = 0;
 
@@ -331,7 +317,7 @@ export const calculateRegionSalesReport = (
   sales: Sale[],
   customers: Customer[],
   startDate?: Date,
-  endDate?: Date
+  endDate?: Date,
 ): RegionSalesData[] => {
   const regionMap: { [key: string]: RegionSalesData } = {};
   const customerInfoMap = new Map(customers.map((c) => [c.id!, c]));

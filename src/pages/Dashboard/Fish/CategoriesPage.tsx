@@ -1,3 +1,5 @@
+import { Workspace, usePeriod, group } from 'src/components/Workspace';
+import { inPeriod, calendarMonth } from 'src/utils/reportPeriod';
 import {
   Box,
   Button,
@@ -232,201 +234,221 @@ const CategoriesPage = () => {
       setLoading(false);
     }
   };
-
+  const { period } = usePeriod();
+  const visibleCategories = categories.filter((x) => inPeriod(x.createdAt, period));
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
-      {loading && (
-        <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
-          <CircularProgress />
-        </Box>
-      )}
+      <Workspace
+        count={visibleCategories.length}
+        loading={loading}
+        label="Kayıt tarihi"
+        series={[
+          group('Kayıt yılı', visibleCategories, (x) => calendarMonth(x.createdAt).slice(0, 4)),
+          group('Açıklama durumu', visibleCategories, (x) => (x.description ? 'Açıklamalı' : 'Açıklamasız')),
+        ]}
+      >
+        {loading && (
+          <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
+            <CircularProgress />
+          </Box>
+        )}
 
-      {/* Categories Section */}
-      <Box>
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: { xs: 'column', sm: 'row' },
-            justifyContent: 'space-between',
-            alignItems: { xs: 'stretch', sm: 'center' },
-            gap: 2,
-            mb: 2,
-          }}>
-          <Typography variant={isMobile ? 'h5' : 'h4'} sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
-            Balık Kategorileri
-          </Typography>
-          <Button
-            variant="contained"
-            onClick={() => setOpenCategoryDialog(true)}
-            fullWidth={isMobile}
-            sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}>
-            Yeni Kategori Ekle
-          </Button>
-        </Box>
+        {/* Categories Section */}
+        <Box>
+          <Box
+            sx={{
+              display: 'flex',
+              flexDirection: { xs: 'column', sm: 'row' },
+              justifyContent: 'space-between',
+              alignItems: { xs: 'stretch', sm: 'center' },
+              gap: 2,
+              mb: 2,
+            }}
+          >
+            <Typography variant={isMobile ? 'h5' : 'h4'} sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
+              Balık Kategorileri
+            </Typography>
+            <Button
+              variant="contained"
+              onClick={() => setOpenCategoryDialog(true)}
+              fullWidth={isMobile}
+              sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}
+            >
+              Yeni Kategori Ekle
+            </Button>
+          </Box>
 
-        {isMobile ? (
-          <Stack spacing={2}>
-            {categories.length === 0 ? (
-              <Paper sx={{ p: 3 }}>
-                <Typography color="text.secondary" align="center">
-                  Henüz kategori eklenmemiştir
-                </Typography>
-              </Paper>
-            ) : (
-              categories.map((category) => (
-                <Card key={category.id} variant="outlined">
-                  <CardContent>
-                    <Grid container spacing={2}>
-                      <Grid item xs={12}>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <Typography variant="subtitle2" color="text.secondary">
-                            Kategori Adı
-                          </Typography>
-                          <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                            {category.name}
-                          </Typography>
-                        </Box>
+          {isMobile ? (
+            <Stack spacing={2}>
+              {visibleCategories.length === 0 ? (
+                <Paper sx={{ p: 3 }}>
+                  <Typography color="text.secondary" align="center">
+                    Henüz kategori eklenmemiştir
+                  </Typography>
+                </Paper>
+              ) : (
+                visibleCategories.map((category) => (
+                  <Card key={category.id} variant="outlined">
+                    <CardContent>
+                      <Grid container spacing={2}>
+                        <Grid item xs={12}>
+                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Typography variant="subtitle2" color="text.secondary">
+                              Kategori Adı
+                            </Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                              {category.name}
+                            </Typography>
+                          </Box>
+                        </Grid>
+                        <Grid item xs={12}>
+                          <Divider />
+                        </Grid>
+                        <Grid item xs={12}>
+                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
+                            <Typography variant="subtitle2" color="text.secondary">
+                              Açıklama
+                            </Typography>
+                            <Typography variant="body2" sx={{ textAlign: 'right', maxWidth: '60%' }}>
+                              {category.description || '-'}
+                            </Typography>
+                          </Box>
+                        </Grid>
+                        <Grid item xs={12}>
+                          <Stack direction="row" spacing={1}>
+                            <Button
+                              fullWidth
+                              variant="outlined"
+                              color="primary"
+                              startIcon={<EditIcon />}
+                              onClick={() => handleEditCategory(category)}
+                            >
+                              Düzenle
+                            </Button>
+                            <Button
+                              fullWidth
+                              variant="outlined"
+                              color="error"
+                              startIcon={<DeleteIcon />}
+                              onClick={() => category.id && handleDeleteCategory(category.id)}
+                            >
+                              Sil
+                            </Button>
+                          </Stack>
+                        </Grid>
                       </Grid>
-                      <Grid item xs={12}>
-                        <Divider />
-                      </Grid>
-                      <Grid item xs={12}>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
-                          <Typography variant="subtitle2" color="text.secondary">
-                            Açıklama
-                          </Typography>
-                          <Typography variant="body2" sx={{ textAlign: 'right', maxWidth: '60%' }}>
-                            {category.description || '-'}
-                          </Typography>
-                        </Box>
-                      </Grid>
-                      <Grid item xs={12}>
-                        <Stack direction="row" spacing={1}>
-                          <Button
-                            fullWidth
-                            variant="outlined"
-                            color="primary"
-                            startIcon={<EditIcon />}
-                            onClick={() => handleEditCategory(category)}>
-                            Düzenle
-                          </Button>
-                          <Button
-                            fullWidth
-                            variant="outlined"
-                            color="error"
-                            startIcon={<DeleteIcon />}
-                            onClick={() => category.id && handleDeleteCategory(category.id)}>
-                            Sil
-                          </Button>
-                        </Stack>
-                      </Grid>
-                    </Grid>
-                  </CardContent>
-                </Card>
-              ))
-            )}
-          </Stack>
-        ) : (
-          <TableContainer component={Paper}>
-            <Table>
-              <TableHead sx={{ backgroundColor: theme.palette.grey[100] }}>
-                <TableRow>
-                  <TableCell sx={{ fontWeight: 600 }}>Kategori Adı</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Açıklama</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    İşlemler
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {categories.length === 0 ? (
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </Stack>
+          ) : (
+            <TableContainer component={Paper}>
+              <Table>
+                <TableHead sx={{ backgroundColor: theme.palette.grey[100] }}>
                   <TableRow>
-                    <TableCell colSpan={3} sx={{ textAlign: 'center', py: 3 }}>
-                      <Typography color={theme.palette.grey[600]}>Henüz kategori eklenmemiştir</Typography>
+                    <TableCell sx={{ fontWeight: 600 }}>Kategori Adı</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>Açıklama</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      İşlemler
                     </TableCell>
                   </TableRow>
-                ) : (
-                  categories.map((category) => (
-                    <TableRow key={category.id}>
-                      <TableCell>{category.name}</TableCell>
-                      <TableCell>{category.description || '-'}</TableCell>
-                      <TableCell align="right">
-                        <IconButton
-                          size="small"
-                          color="primary"
-                          onClick={() => handleEditCategory(category)}
-                          sx={{ mr: 1 }}>
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton
-                          size="small"
-                          color="error"
-                          onClick={() => category.id && handleDeleteCategory(category.id)}>
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
+                </TableHead>
+                <TableBody>
+                  {visibleCategories.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={3} sx={{ textAlign: 'center', py: 3 }}>
+                        <Typography color={theme.palette.grey[600]}>Henüz kategori eklenmemiştir</Typography>
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
-      </Box>
+                  ) : (
+                    visibleCategories.map((category) => (
+                      <TableRow key={category.id}>
+                        <TableCell>{category.name}</TableCell>
+                        <TableCell>{category.description || '-'}</TableCell>
+                        <TableCell align="right">
+                          <IconButton
+                            size="small"
+                            color="primary"
+                            onClick={() => handleEditCategory(category)}
+                            sx={{ mr: 1 }}
+                          >
+                            <EditIcon fontSize="small" />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            onClick={() => category.id && handleDeleteCategory(category.id)}
+                          >
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </Box>
 
-      {/* Add/Edit Category Dialog */}
-      <Dialog
-        open={openCategoryDialog}
-        onClose={() => {
-          setOpenCategoryDialog(false);
-          setEditingCategoryId(null);
-          addCategoryForm.reset();
-          editCategoryForm.reset();
-        }}
-        maxWidth="sm"
-        fullWidth
-        fullScreen={isMobile}>
-        <DialogTitle sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
-          {editingCategoryId ? 'Kategori Güncelle' : 'Yeni Balık Kategorisi'}
-        </DialogTitle>
-        <DialogContent sx={{ pt: 3 }}>
-          <Form
-            form={editingCategoryId ? editCategoryForm : addCategoryForm}
-            schema={fishCategorySchema}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (editingCategoryId) {
-                editCategoryForm.handleSubmit(handleUpdateCategory)();
-              } else {
-                addCategoryForm.handleSubmit(handleAddCategory)();
-              }
-            }}
-          />
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button
-            onClick={() => {
-              setOpenCategoryDialog(false);
-              setEditingCategoryId(null);
-              addCategoryForm.reset();
-              editCategoryForm.reset();
-            }}>
-            İptal
-          </Button>
-          <Button
-            onClick={() => {
-              if (editingCategoryId) {
-                editCategoryForm.handleSubmit(handleUpdateCategory)();
-              } else {
-                addCategoryForm.handleSubmit(handleAddCategory)();
-              }
-            }}
-            variant="contained"
-            sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}>
-            {editingCategoryId ? 'Güncelle' : 'Ekle'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        {/* Add/Edit Category Dialog */}
+        <Dialog
+          className="bom-editor"
+          open={openCategoryDialog}
+          onClose={() => {
+            setOpenCategoryDialog(false);
+            setEditingCategoryId(null);
+            addCategoryForm.reset();
+            editCategoryForm.reset();
+          }}
+          maxWidth="sm"
+          fullWidth
+        >
+          <DialogTitle sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
+            {editingCategoryId ? 'Kategori Güncelle' : 'Yeni Balık Kategorisi'}
+          </DialogTitle>
+          <DialogContent sx={{ pt: 3 }}>
+            <Form
+              form={editingCategoryId ? editCategoryForm : addCategoryForm}
+              schema={fishCategorySchema}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (editingCategoryId) {
+                  editCategoryForm.handleSubmit(handleUpdateCategory)();
+                } else {
+                  addCategoryForm.handleSubmit(handleAddCategory)();
+                }
+              }}
+            />
+          </DialogContent>
+          <DialogActions sx={{ p: 2 }}>
+            <Button
+              onClick={() => {
+                setOpenCategoryDialog(false);
+                setEditingCategoryId(null);
+                addCategoryForm.reset();
+                editCategoryForm.reset();
+              }}
+            >
+              İptal
+            </Button>
+            <Button
+              onClick={() => {
+                if (editingCategoryId) {
+                  editCategoryForm.handleSubmit(handleUpdateCategory)();
+                } else {
+                  addCategoryForm.handleSubmit(handleAddCategory)();
+                }
+              }}
+              variant="contained"
+              sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}
+            >
+              {editingCategoryId ? 'Güncelle' : 'Ekle'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      </Workspace>
     </Box>
   );
 };

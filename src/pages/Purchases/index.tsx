@@ -1,3 +1,8 @@
+import EditIcon from '@mui/icons-material/Edit';
+import { Workspace, usePeriod, group, Summary } from 'src/components/Workspace';
+import { inPeriod, dayNumber } from 'src/utils/reportPeriod';
+import { formatTurkishCurrency as currency } from 'src/utils/currency';
+import { useQuickEntry } from '../../hooks/useQuickEntry';
 import {
   Box,
   Paper,
@@ -27,8 +32,6 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import CategoryIcon from '@mui/icons-material/Category';
-import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
-import PaidIcon from '@mui/icons-material/Paid';
 import PaymentIcon from '@mui/icons-material/Payment';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { useState, useEffect } from 'react';
@@ -219,7 +222,8 @@ const PurchasesPage = () => {
   }, [filterSupplierId, filterCategoryId, filterFishTypeId, filterStartDate, filterEndDate]);
 
   // Filtered purchases based on form filters
-  const filteredPurchases = useMemo(() => {
+  const { period } = usePeriod();
+  const matchedRows = useMemo(() => {
     let filtered = [...purchasesWithPayments];
 
     // Filter by supplier
@@ -247,7 +251,7 @@ const PurchasesPage = () => {
       filtered = filtered.filter((purchase) => {
         const purchaseDate =
           purchase.date instanceof Timestamp ? purchase.date.toDate() : new Date(purchase.date as unknown as string);
-        return purchaseDate >= new Date(filterStartDate);
+        return dayNumber(purchaseDate) >= dayNumber(filterStartDate);
       });
     }
 
@@ -256,7 +260,7 @@ const PurchasesPage = () => {
       filtered = filtered.filter((purchase) => {
         const purchaseDate =
           purchase.date instanceof Timestamp ? purchase.date.toDate() : new Date(purchase.date as unknown as string);
-        return purchaseDate <= new Date(filterEndDate);
+        return dayNumber(purchaseDate) <= dayNumber(filterEndDate);
       });
     }
 
@@ -270,6 +274,7 @@ const PurchasesPage = () => {
     filterEndDate,
     fishes,
   ]);
+  const filteredPurchases = useMemo(() => matchedRows.filter((r) => inPeriod(r.date, period)), [matchedRows, period]);
 
   // Calculate statistics
   const statistics = useMemo(() => {
@@ -530,8 +535,8 @@ const PurchasesPage = () => {
         unitPrice: Number(item.unitPrice),
         unitCost: Number(item.unitPrice),
         lineTotal: Number(item.lineTotal),
-        note: item.note,
-        tankId: item.tankId,
+        note: item.note || '',
+        tankId: item.tankId || '',
       }));
 
       const purchaseData: Omit<Purchase, 'id' | 'createdAt'> = {
@@ -544,6 +549,12 @@ const PurchasesPage = () => {
         createdBy: '',
       };
 
+      if (editingPurchaseId) {
+        purchaseData.supplierId = data.supplierId || '';
+        purchaseData.notes = data.notes || '';
+        purchaseData.travelCost = Number(data.travelCost || 0);
+        purchaseData.createdBy = purchases.find((x) => x.id === editingPurchaseId)?.createdBy || '';
+      }
       // Only add optional fields if they have values
       if (data.supplierId) {
         purchaseData.supplierId = data.supplierId;
@@ -566,33 +577,6 @@ const PurchasesPage = () => {
       } else {
         await purchaseService.addPurchase(purchaseData);
 
-        // Update tank stocks for items with tankId
-        for (const item of purchaseItems) {
-          if (item.tankId) {
-            const tank = tanks.find((t) => t.id === item.tankId);
-            const fish = fishes.find((f) => f.id === item.fishTypeId);
-            const category = categories.find((c) => c.id === fish?.categoryId);
-
-            if (tank && fish) {
-              try {
-                await tankService.updateTankStock(
-                  tank.id!,
-                  tank.name,
-                  fish.id!,
-                  fish.name,
-                  category?.name || '',
-                  Number(item.qty),
-                  Number(item.unitPrice), // Stok maliyeti
-                  item.size || 'medium', // Balık boyu
-                );
-              } catch (stockError) {
-                console.error('Error updating tank stock:', stockError);
-                // Continue with other items even if one fails
-              }
-            }
-          }
-        }
-
         notice({
           variant: 'success',
           title: 'Başarılı',
@@ -608,7 +592,7 @@ const PurchasesPage = () => {
       notice({
         variant: 'error',
         title: 'Hata',
-        message: 'Alış kaydedilirken hata oluştu',
+        message: error instanceof Error ? error.message : 'Alış kaydedilirken hata oluştu',
         buttonTitle: 'Tamam',
       });
     } finally {
@@ -735,6 +719,26 @@ const PurchasesPage = () => {
     loadTanks();
   };
 
+  const editPurchase = (purchase: Purchase) => {
+    if (!purchase.id) return;
+    setEditingPurchaseId(purchase.id);
+    form.reset({
+      date: purchase.date.toDate().toISOString().slice(0, 10),
+      supplierId: purchase.supplierId || '',
+      travelCost: purchase.travelCost || 0,
+      notes: purchase.notes || '',
+    });
+    setPurchaseItems(
+      purchase.items.map((item) => ({
+        ...item,
+        categoryId: fishes.find((f) => f.id === item.fishTypeId)?.categoryId || '',
+        size: item.size || 'medium',
+        unitCost: item.unitCost ?? item.unitPrice,
+      })),
+    );
+    setOpenDialog(true);
+  };
+
   // Handle close dialog
   const handleCloseDialog = () => {
     setOpenDialog(false);
@@ -743,718 +747,696 @@ const PurchasesPage = () => {
     form.reset();
   };
 
+  useQuickEntry(handleOpenDialog);
+  const visiblePayments = payments.filter(
+    (p) => inPeriod(p.date, period) && (!filterSupplierId || p.supplierId === filterSupplierId),
+  );
   return (
     <Box sx={{ p: 2 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', mb: 3 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-          <Badge badgeContent={activeFilterCount} color="primary">
-            <Button
-              variant="outlined"
-              color="primary"
-              startIcon={<FilterListIcon />}
-              onClick={() => setFilterDrawerOpen(true)}
-              size="small">
-              Filtreler
-            </Button>
-          </Badge>
-          {activeFilterCount > 0 && (
-            <Button
-              variant="text"
-              color="error"
-              onClick={() =>
-                filterForm.reset({ supplierId: '', categoryId: '', fishTypeId: '', startDate: '', endDate: '' })
-              }
-              size="small">
-              Temizle
-            </Button>
-          )}
-          <Button variant="contained" color="primary" startIcon={<AddIcon />} onClick={handleOpenDialog} size="small">
-            Yeni Alış Ekle
-          </Button>
-        </Box>
-      </Box>
-
-      {/* Statistics Cards */}
-      <Grid container spacing={2} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={6} md={4}>
-          <Card
-            sx={{
-              background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-              color: 'white',
-            }}>
-            <CardContent>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Box>
-                  <Typography variant="body2" sx={{ opacity: 0.9, mb: 1 }}>
-                    Balık Türü
-                  </Typography>
-                  <Typography variant="h4" sx={{ fontWeight: 700 }}>
-                    {statistics.totalFishTypes}
-                  </Typography>
-                </Box>
-                <CategoryIcon sx={{ fontSize: 48, opacity: 0.3 }} />
-              </Box>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item xs={12} sm={6} md={4}>
-          <Card
-            sx={{
-              background: `linear-gradient(135deg, ${theme.palette.info.main} 0%, ${theme.palette.info.dark} 100%)`,
-              color: 'white',
-            }}>
-            <CardContent>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Box>
-                  <Typography variant="body2" sx={{ opacity: 0.9, mb: 1 }}>
-                    Toplam Adet
-                  </Typography>
-                  <Typography variant="h4" sx={{ fontWeight: 700 }}>
-                    {statistics.totalQuantity}
-                  </Typography>
-                </Box>
-                <ShoppingCartIcon sx={{ fontSize: 48, opacity: 0.3 }} />
-              </Box>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item xs={12} sm={6} md={4}>
-          <Card
-            sx={{
-              background: `linear-gradient(135deg, ${theme.palette.warning.main} 0%, ${theme.palette.warning.dark} 100%)`,
-              color: 'white',
-            }}>
-            <CardContent>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Box>
-                  <Typography variant="body2" sx={{ opacity: 0.9, mb: 1 }}>
-                    Toplam Tutar
-                  </Typography>
-                  <Typography variant="h4" sx={{ fontWeight: 700 }}>
-                    ₺{statistics.totalAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
-                  </Typography>
-                </Box>
-                <PaidIcon sx={{ fontSize: 48, opacity: 0.3 }} />
-              </Box>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item xs={12} sm={6} md={4}>
-          <Card sx={{ background: theme.palette.success.light }}>
-            <CardContent>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Box>
-                  <Typography variant="body2" sx={{ mb: 1 }}>
-                    Toplam Ödenen
-                  </Typography>
-                  <Typography variant="h4" sx={{ fontWeight: 700 }}>
-                    ₺{statistics.totalPaid.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
-                  </Typography>
-                </Box>
-                <CheckCircleIcon sx={{ fontSize: 48, opacity: 0.3 }} />
-              </Box>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item xs={12} sm={6} md={4}>
-          <Card sx={{ background: theme.palette.error.light, color: 'white' }}>
-            <CardContent>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Box>
-                  <Typography variant="body2" sx={{ opacity: 0.9, mb: 1 }}>
-                    Toplam Ödenecek
-                  </Typography>
-                  <Typography variant="h4" sx={{ fontWeight: 700 }}>
-                    ₺{statistics.totalPayable.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
-                  </Typography>
-                </Box>
-                <PaymentIcon sx={{ fontSize: 48, opacity: 0.3 }} />
-              </Box>
-            </CardContent>
-          </Card>
-        </Grid>
-      </Grid>
-
-      {/* Fish Type Details */}
-      {statistics.fishTypeArray.length > 0 && (
-        <Paper sx={{ p: 2, mb: 3 }}>
-          <Box
-            sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, cursor: 'pointer' }}
-            onClick={() => setFishDetailsOpen(!fishDetailsOpen)}>
-            <Typography variant="h6" sx={{ fontWeight: 600 }}>
-              Balık Kategorilerine Göre Detaylar
-            </Typography>
-            <IconButton size="small">{fishDetailsOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}</IconButton>
-          </Box>
-          <Collapse in={fishDetailsOpen} timeout="auto" unmountOnExit>
-            <Stack spacing={3}>
-              {Object.entries(statistics.categorizedFishTypes).map(([categoryId, fishTypes]) => {
-                const categoryName =
-                  categoryId === 'uncategorized' ? 'Kategori Yok' : fishTypes[0]?.categoryName || 'Bilinmeyen';
-                const categoryTotal = fishTypes.reduce((sum, fish) => sum + fish.totalAmount, 0);
-                const categoryQty = fishTypes.reduce((sum, fish) => sum + fish.totalQty, 0);
-
-                return (
-                  <Box key={categoryId}>
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        mb: 2,
-                        pb: 1,
-                        borderBottom: '2px solid',
-                        borderColor: 'primary.main',
-                      }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <CategoryIcon color="primary" />
-                        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                          {categoryName}
-                        </Typography>
-                      </Box>
-                      <Box sx={{ textAlign: 'right' }}>
-                        <Typography variant="body2" color="text.secondary">
-                          Toplam: {categoryQty} adet
-                        </Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 600, color: theme.palette.success.main }}>
-                          ₺{categoryTotal.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
-                        </Typography>
-                      </Box>
-                    </Box>
-                    <Grid container spacing={2}>
-                      {fishTypes.map((fishType) => (
-                        <Grid item xs={12} sm={6} md={4} lg={3} key={fishType.fishId}>
-                          <Card variant="outlined" sx={{ height: '100%' }}>
-                            <CardContent>
-                              <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
-                                {fishType.fishName}
-                              </Typography>
-                              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                                <Typography variant="body2" color="text.secondary">
-                                  Miktar:
-                                </Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                  {fishType.totalQty} adet
-                                </Typography>
-                              </Box>
-                              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                                <Typography variant="body2" color="text.secondary">
-                                  Tutar:
-                                </Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 600, color: theme.palette.success.main }}>
-                                  ₺{fishType.totalAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
-                                </Typography>
-                              </Box>
-                            </CardContent>
-                          </Card>
-                        </Grid>
-                      ))}
-                    </Grid>
-                  </Box>
-                );
-              })}
-            </Stack>
-          </Collapse>
-        </Paper>
-      )}
-
-      {/* Filter Drawer */}
-      <Drawer anchor="right" open={filterDrawerOpen} onClose={() => setFilterDrawerOpen(false)}>
-        <Box sx={{ width: 400, p: 3 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-            <Typography variant="h6" sx={{ fontWeight: 600 }}>
-              Filtreler
-            </Typography>
-          </Box>
-          <Form form={filterForm} schema={purchaseFilterSchemaWithOptions} onSubmit={(e) => e.preventDefault()} />
-          <Box sx={{ mt: 3, display: 'flex', gap: 2 }}>
-            <Button
-              variant="outlined"
-              onClick={() =>
-                filterForm.reset({ supplierId: '', categoryId: '', fishTypeId: '', startDate: '', endDate: '' })
-              }
-              fullWidth>
-              Temizle
-            </Button>
-            <Button variant="contained" onClick={() => setFilterDrawerOpen(false)} fullWidth>
-              Uygula
-            </Button>
-          </Box>
-        </Box>
-      </Drawer>
-
-      {/* Tabs */}
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
-        <Tabs value={currentTab} onChange={(_, newValue) => setCurrentTab(newValue)}>
-          <Tab label="Alışlar" />
-          <Tab
-            label={
-              <Badge badgeContent={purchasesWithPayments.filter((p) => p.remainingAmount > 0).length} color="error">
-                Ödenecekler
-              </Badge>
-            }
+      <Workspace
+        count={filteredPurchases.length}
+        loading={loading}
+        label="İşlem tarihi"
+        series={[
+          group(
+            'Tedarikçiye göre alış',
+            filteredPurchases,
+            (x) => suppliers.find((s) => s.id === x.supplierId)?.name,
+            (x) => x.totalCostWithShipping,
+          ),
+          group(
+            'Balık türü · adet',
+            statistics.fishTypeArray,
+            (x) => x.fishName,
+            (x) => x.totalQty,
+            false,
+          ),
+          group(
+            'Kategori tutarı · yol hariç',
+            statistics.fishTypeArray,
+            (x) => x.categoryName,
+            (x) => x.totalAmount,
+          ),
+        ]}
+        summary={
+          <Summary
+            items={[
+              ['Balık türü', statistics.totalFishTypes],
+              ['Toplam adet', statistics.totalQuantity.toLocaleString('tr-TR')],
+              ['Toplam tutar', currency(statistics.totalAmount)],
+              ['Toplam ödenen', currency(statistics.totalPaid)],
+              ['Toplam ödenecek', currency(statistics.totalPayable)],
+            ]}
           />
-        </Tabs>
-      </Box>
+        }
+      >
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', mb: 3 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
+            <Badge badgeContent={activeFilterCount} color="primary">
+              <Button
+                variant="outlined"
+                color="primary"
+                startIcon={<FilterListIcon />}
+                onClick={() => setFilterDrawerOpen(true)}
+                size="small"
+              >
+                Filtreler
+              </Button>
+            </Badge>
+            {activeFilterCount > 0 && (
+              <Button
+                variant="text"
+                color="error"
+                onClick={() =>
+                  filterForm.reset({ supplierId: '', categoryId: '', fishTypeId: '', startDate: '', endDate: '' })
+                }
+                size="small"
+              >
+                Temizle
+              </Button>
+            )}
+            <Button variant="contained" color="primary" startIcon={<AddIcon />} onClick={handleOpenDialog} size="small">
+              Yeni Alış Ekle
+            </Button>
+          </Box>
+        </Box>
 
-      {/* Alışlar Tab */}
-      {currentTab === 0 && (
-        <>
-          {loading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-              <CircularProgress />
-            </Box>
-          ) : filteredPurchases.length === 0 ? (
-            <Paper sx={{ p: 3 }}>
-              <Typography color="text.secondary">
-                {purchases.length === 0
-                  ? 'Henüz alış kaydı bulunmuyor. Yeni alış eklemek için yukarıdaki butonu kullanın.'
-                  : 'Filtreye uygun alış bulunamadı'}
+        {/* Fish Type Details */}
+        {statistics.fishTypeArray.length > 0 && (
+          <Paper sx={{ p: 2, mb: 3 }}>
+            <Box
+              sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, cursor: 'pointer' }}
+              onClick={() => setFishDetailsOpen(!fishDetailsOpen)}
+            >
+              <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                Balık Kategorilerine Göre Detaylar
               </Typography>
-            </Paper>
-          ) : (
-            <Stack spacing={2}>
-              {filteredPurchases.map((purchase) => {
-                const isExpanded = expandedPurchaseId === purchase.id;
+              <IconButton size="small">{fishDetailsOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}</IconButton>
+            </Box>
+            <Collapse in={fishDetailsOpen} timeout="auto" unmountOnExit>
+              <Stack spacing={3}>
+                {Object.entries(statistics.categorizedFishTypes).map(([categoryId, fishTypes]) => {
+                  const categoryName =
+                    categoryId === 'uncategorized' ? 'Kategori Yok' : fishTypes[0]?.categoryName || 'Bilinmeyen';
+                  const categoryTotal = fishTypes.reduce((sum, fish) => sum + fish.totalAmount, 0);
+                  const categoryQty = fishTypes.reduce((sum, fish) => sum + fish.totalQty, 0);
 
-                return (
-                  <Paper key={purchase.id} sx={{ p: 2 }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <Box sx={{ flex: 1 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                          <Typography variant="h6">
-                            Tarih: {purchase.date?.toDate?.()?.toLocaleDateString('tr-TR') || '-'}
-                          </Typography>
-                          <IconButton
-                            size="small"
-                            onClick={() => setExpandedPurchaseId(isExpanded ? null : purchase.id!)}>
-                            {isExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                          </IconButton>
-                        </Box>
-
-                        {purchase.supplierId && (
-                          <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 0.5 }}>
-                            Tedarikçi:{' '}
-                            {suppliers.find((s) => s.id === purchase.supplierId)?.name || purchase.supplierId}
-                          </Typography>
-                        )}
-                        <Typography variant="body2" color="text.secondary">
-                          Ürün Sayısı: {purchase.items?.length || 0}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          Ara Toplam: ₺{purchase.grossTotal?.toFixed(2) || '0.00'}
-                        </Typography>
-                        {purchase.travelCost && purchase.travelCost > 0 && (
-                          <Typography variant="body2" color="text.secondary">
-                            Yol Parası: ₺{Number(purchase.travelCost).toFixed(2)}
-                          </Typography>
-                        )}
-                        <Typography variant="body1" sx={{ mt: 1, fontWeight: 600 }}>
-                          Toplam Maliyet: ₺{purchase.totalCostWithShipping?.toFixed(2) || '0.00'}
-                        </Typography>
-
-                        {/* Collapsible Items Section */}
-                        <Collapse in={isExpanded} timeout="auto" unmountOnExit>
-                          <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
-                            <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
-                              Alınan Balıklar:
-                            </Typography>
-                            <Stack spacing={1}>
-                              {purchase.items?.map((item, index) => {
-                                const fish = fishes.find((f) => f.id === item.fishTypeId);
-                                const category = categories.find((c) => c.id === fish?.categoryId);
-                                const tank = tanks.find((t) => t.id === item.tankId);
-
-                                return (
-                                  <Paper key={index} sx={{ p: 1.5, backgroundColor: 'grey.50' }}>
-                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                      {fish?.name || 'Bilinmeyen Balık'}
-                                    </Typography>
-                                    <Typography variant="caption" color="text.secondary" display="block">
-                                      Canlı Doğuran: {category?.name || '-'} | Boy:{' '}
-                                      {item.size
-                                        ? item.size === 'small'
-                                          ? 'Small'
-                                          : item.size === 'medium'
-                                            ? 'Medium'
-                                            : 'Large'
-                                        : 'Medium'}{' '}
-                                      | Miktar: {item.qty} | Birim: ₺{Number(item.unitPrice || 0).toFixed(2)} | Toplam:
-                                      ₺{Number(item.lineTotal || 0).toFixed(2)}
-                                    </Typography>
-                                    {tank && (
-                                      <Typography
-                                        variant="caption"
-                                        color="text.secondary"
-                                        display="block"
-                                        sx={{ mt: 0.5 }}>
-                                        Tank: {tank.name} ({tank.code})
-                                      </Typography>
-                                    )}
-                                    {item.note && (
-                                      <Typography
-                                        variant="caption"
-                                        color="text.secondary"
-                                        display="block"
-                                        sx={{ mt: 0.5 }}>
-                                        Not: {item.note}
-                                      </Typography>
-                                    )}
-                                  </Paper>
-                                );
-                              })}
-                            </Stack>
-                          </Box>
-                        </Collapse>
-
-                        {purchase.notes && (
-                          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-                            Not: {purchase.notes}
-                          </Typography>
-                        )}
-                      </Box>
-                      <Box>
-                        <IconButton size="small" color="error" onClick={() => handleDeletePurchase(purchase.id!)}>
-                          <DeleteIcon />
-                        </IconButton>
-                      </Box>
-                    </Box>
-                  </Paper>
-                );
-              })}
-            </Stack>
-          )}
-        </>
-      )}
-
-      {/* Ödenecekler Tab */}
-      {currentTab === 1 && (
-        <>
-          {purchasesWithPayments.filter((p) => p.remainingAmount > 0).length === 0 ? (
-            <Paper sx={{ p: 3, textAlign: 'center', mb: 3 }}>
-              <Typography color={theme.palette.grey[600]}>Ödenecek alış bulunmamaktadır</Typography>
-            </Paper>
-          ) : (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 3 }}>
-              {purchasesWithPayments
-                .filter((p) => p.remainingAmount > 0)
-                .map((purchase) => {
-                  const supplier = suppliers.find((s) => s.id === purchase.supplierId);
                   return (
-                    <Paper
-                      key={purchase.id}
-                      sx={{
-                        p: 2,
-                        border: `1px solid ${theme.palette.grey[200]}`,
-                      }}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-                        <Box sx={{ flex: 1 }}>
-                          <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
-                            {supplier?.name || 'Bilinmeyen Tedarikçi'}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            Alış Tarihi: {purchase.date?.toDate?.()?.toLocaleDateString('tr-TR') || '-'}
-                          </Typography>
-                        </Box>
-                      </Box>
-
+                    <Box key={categoryId}>
                       <Box
                         sx={{
-                          display: 'grid',
-                          gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
-                          gap: 2,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
                           mb: 2,
-                        }}>
-                        <Box>
-                          <Typography variant="caption" color="text.secondary" display="block">
-                            Toplam Tutar
-                          </Typography>
-                          <Typography variant="body1" sx={{ fontWeight: 600 }}>
-                            ₺{purchase.totalCostWithShipping.toFixed(2)}
+                          pb: 1,
+                          borderBottom: '2px solid',
+                          borderColor: 'primary.main',
+                        }}
+                      >
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <CategoryIcon color="primary" />
+                          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                            {categoryName}
                           </Typography>
                         </Box>
-                        <Box>
-                          <Typography variant="caption" color="text.secondary" display="block">
-                            Ödenen
+                        <Box sx={{ textAlign: 'right' }}>
+                          <Typography variant="body2" color="text.secondary">
+                            Toplam: {categoryQty} adet
                           </Typography>
-                          <Chip label={`₺${purchase.totalPaid.toFixed(2)}`} color="info" size="small" />
-                        </Box>
-                        <Box>
-                          <Typography variant="caption" color="text.secondary" display="block">
-                            Kalan
+                          <Typography variant="body2" sx={{ fontWeight: 600, color: theme.palette.success.main }}>
+                            ₺{categoryTotal.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
                           </Typography>
-                          <Chip label={`₺${purchase.remainingAmount.toFixed(2)}`} color="warning" size="small" />
                         </Box>
                       </Box>
+                      <Grid container spacing={2}>
+                        {fishTypes.map((fishType) => (
+                          <Grid item xs={12} sm={6} md={4} lg={3} key={fishType.fishId}>
+                            <Card variant="outlined" sx={{ height: '100%' }}>
+                              <CardContent>
+                                <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
+                                  {fishType.fishName}
+                                </Typography>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
+                                  <Typography variant="body2" color="text.secondary">
+                                    Miktar:
+                                  </Typography>
+                                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                    {fishType.totalQty} adet
+                                  </Typography>
+                                </Box>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                                  <Typography variant="body2" color="text.secondary">
+                                    Tutar:
+                                  </Typography>
+                                  <Typography
+                                    variant="body2"
+                                    sx={{ fontWeight: 600, color: theme.palette.success.main }}
+                                  >
+                                    ₺{fishType.totalAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                                  </Typography>
+                                </Box>
+                              </CardContent>
+                            </Card>
+                          </Grid>
+                        ))}
+                      </Grid>
+                    </Box>
+                  );
+                })}
+              </Stack>
+            </Collapse>
+          </Paper>
+        )}
 
-                      <Box sx={{ display: 'flex', gap: 1 }}>
-                        <Button
-                          fullWidth
-                          variant="outlined"
-                          color="primary"
-                          startIcon={<PaymentIcon />}
-                          onClick={() => handleOpenPartialPayment(purchase)}
-                          sx={{ py: 1 }}>
-                          Kısmi Ödeme
-                        </Button>
-                        <Button
-                          fullWidth
-                          variant="contained"
-                          color="success"
-                          startIcon={<CheckCircleIcon />}
-                          onClick={() => handleOpenFullPayment(purchase)}
-                          sx={{ py: 1 }}>
-                          Tümünü Öde
-                        </Button>
+        {/* Filter Drawer */}
+        <Drawer anchor="right" open={filterDrawerOpen} onClose={() => setFilterDrawerOpen(false)}>
+          <Box sx={{ width: 400, p: 3 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+              <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                Filtreler
+              </Typography>
+            </Box>
+            <Form form={filterForm} schema={purchaseFilterSchemaWithOptions} onSubmit={(e) => e.preventDefault()} />
+            <Box sx={{ mt: 3, display: 'flex', gap: 2 }}>
+              <Button
+                variant="outlined"
+                onClick={() =>
+                  filterForm.reset({ supplierId: '', categoryId: '', fishTypeId: '', startDate: '', endDate: '' })
+                }
+                fullWidth
+              >
+                Temizle
+              </Button>
+              <Button variant="contained" onClick={() => setFilterDrawerOpen(false)} fullWidth>
+                Uygula
+              </Button>
+            </Box>
+          </Box>
+        </Drawer>
+
+        {/* Tabs */}
+        <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
+          <Tabs value={currentTab} onChange={(_, newValue) => setCurrentTab(newValue)}>
+            <Tab label="Alışlar" />
+            <Tab
+              label={
+                <Badge badgeContent={filteredPurchases.filter((p) => p.remainingAmount > 0).length} color="error">
+                  Ödenecekler
+                </Badge>
+              }
+            />
+          </Tabs>
+        </Box>
+
+        {/* Alışlar Tab */}
+        {currentTab === 0 && (
+          <>
+            {loading ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+                <CircularProgress />
+              </Box>
+            ) : filteredPurchases.length === 0 ? (
+              <Paper sx={{ p: 3 }}>
+                <Typography color="text.secondary">
+                  {purchases.length === 0
+                    ? 'Henüz alış kaydı bulunmuyor. Yeni alış eklemek için yukarıdaki butonu kullanın.'
+                    : 'Filtreye uygun alış bulunamadı'}
+                </Typography>
+              </Paper>
+            ) : (
+              <Stack spacing={2}>
+                {filteredPurchases.map((purchase) => {
+                  const isExpanded = expandedPurchaseId === purchase.id;
+
+                  return (
+                    <Paper key={purchase.id} sx={{ p: 2 }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <Box sx={{ flex: 1 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                            <Typography variant="h6">
+                              Tarih: {purchase.date?.toDate?.()?.toLocaleDateString('tr-TR') || '-'}
+                            </Typography>
+                            <IconButton
+                              size="small"
+                              onClick={() => setExpandedPurchaseId(isExpanded ? null : purchase.id!)}
+                            >
+                              {isExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                            </IconButton>
+                          </Box>
+
+                          {purchase.supplierId && (
+                            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 0.5 }}>
+                              Tedarikçi:{' '}
+                              {suppliers.find((s) => s.id === purchase.supplierId)?.name || purchase.supplierId}
+                            </Typography>
+                          )}
+                          <Typography variant="body2" color="text.secondary">
+                            Ürün Sayısı: {purchase.items?.length || 0}
+                          </Typography>
+                          <Typography variant="body2" color="text.secondary">
+                            Ara Toplam: ₺{purchase.grossTotal?.toFixed(2) || '0.00'}
+                          </Typography>
+                          {purchase.travelCost && purchase.travelCost > 0 && (
+                            <Typography variant="body2" color="text.secondary">
+                              Yol Parası: ₺{Number(purchase.travelCost).toFixed(2)}
+                            </Typography>
+                          )}
+                          <Typography variant="body1" sx={{ mt: 1, fontWeight: 600 }}>
+                            Toplam Maliyet: ₺{purchase.totalCostWithShipping?.toFixed(2) || '0.00'}
+                          </Typography>
+
+                          {/* Collapsible Items Section */}
+                          <Collapse in={isExpanded} timeout="auto" unmountOnExit>
+                            <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+                              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
+                                Alınan Balıklar:
+                              </Typography>
+                              <Stack spacing={1}>
+                                {purchase.items?.map((item, index) => {
+                                  const fish = fishes.find((f) => f.id === item.fishTypeId);
+                                  const category = categories.find((c) => c.id === fish?.categoryId);
+                                  const tank = tanks.find((t) => t.id === item.tankId);
+
+                                  return (
+                                    <Paper key={index} sx={{ p: 1.5, backgroundColor: 'grey.50' }}>
+                                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                        {fish?.name || 'Bilinmeyen Balık'}
+                                      </Typography>
+                                      <Typography variant="caption" color="text.secondary" display="block">
+                                        Canlı Doğuran: {category?.name || '-'} | Boy:{' '}
+                                        {item.size
+                                          ? item.size === 'small'
+                                            ? 'Small'
+                                            : item.size === 'medium'
+                                              ? 'Medium'
+                                              : 'Large'
+                                          : 'Medium'}{' '}
+                                        | Miktar: {item.qty} | Birim: ₺{Number(item.unitPrice || 0).toFixed(2)} |
+                                        Toplam: ₺{Number(item.lineTotal || 0).toFixed(2)}
+                                      </Typography>
+                                      {tank && (
+                                        <Typography
+                                          variant="caption"
+                                          color="text.secondary"
+                                          display="block"
+                                          sx={{ mt: 0.5 }}
+                                        >
+                                          Tank: {tank.name} ({tank.code})
+                                        </Typography>
+                                      )}
+                                      {item.note && (
+                                        <Typography
+                                          variant="caption"
+                                          color="text.secondary"
+                                          display="block"
+                                          sx={{ mt: 0.5 }}
+                                        >
+                                          Not: {item.note}
+                                        </Typography>
+                                      )}
+                                    </Paper>
+                                  );
+                                })}
+                              </Stack>
+                            </Box>
+                          </Collapse>
+
+                          {purchase.notes && (
+                            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+                              Not: {purchase.notes}
+                            </Typography>
+                          )}
+                        </Box>
+                        <Box>
+                          <IconButton
+                            size="small"
+                            aria-label="Alışı düzenle"
+                            disabled={purchase.totalPaid > 0}
+                            onClick={() => editPurchase(purchase)}
+                          >
+                            <EditIcon />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            aria-label="Alışı sil"
+                            disabled={purchase.totalPaid > 0}
+                            color="error"
+                            onClick={() => handleDeletePurchase(purchase.id!)}
+                          >
+                            <DeleteIcon />
+                          </IconButton>
+                        </Box>
                       </Box>
                     </Paper>
                   );
                 })}
-            </Box>
-          )}
+              </Stack>
+            )}
+          </>
+        )}
 
-          {/* Ödeme Geçmişi */}
-          <Typography variant="h6" sx={{ mb: 2, mt: 4, fontWeight: 600 }}>
-            Ödeme Geçmişi
-          </Typography>
-
-          {payments.length === 0 ? (
-            <Paper sx={{ p: 3, textAlign: 'center', mb: 3 }}>
-              <Typography color={theme.palette.grey[600]}>Henüz ödeme kaydı bulunmamaktadır</Typography>
-            </Paper>
-          ) : (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 3 }}>
-              {payments.map((payment) => (
-                <Paper
-                  key={payment.id}
-                  sx={{
-                    p: 2,
-                    backgroundColor: theme.palette.grey[50],
-                    border: `1px solid ${theme.palette.grey[200]}`,
-                  }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-                    <Box sx={{ flex: 1 }}>
-                      <Typography variant="body1" sx={{ fontWeight: 600, mb: 0.5 }}>
-                        {payment.supplierName}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {payment.date
-                          ? typeof payment.date === 'string'
-                            ? new Date(payment.date).toLocaleDateString('tr-TR')
-                            : payment.date instanceof Date
-                              ? payment.date.toLocaleDateString('tr-TR')
-                              : (payment.date as Timestamp).toDate?.()?.toLocaleDateString('tr-TR') || '-'
-                          : '-'}
-                      </Typography>
-                    </Box>
-                    <Chip label={`₺${payment.paidAmount.toFixed(2)}`} color="success" size="small" />
-                  </Box>
-
-                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' }, gap: 2 }}>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" display="block">
-                        Alış Toplamı
-                      </Typography>
-                      <Typography variant="body2">₺{payment.purchaseTotal.toFixed(2)}</Typography>
-                    </Box>
-                    {payment.notes && (
-                      <Box>
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          Not
-                        </Typography>
-                        <Typography variant="body2">{payment.notes}</Typography>
-                      </Box>
-                    )}
-                  </Box>
-                </Paper>
-              ))}
-            </Box>
-          )}
-        </>
-      )}
-
-      {/* Ödeme Dialog */}
-      <Dialog open={openPaymentDialog} onClose={() => setOpenPaymentDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
-          Ödeme Ekle - {selectedPurchase && suppliers.find((s) => s.id === selectedPurchase.supplierId)?.name}
-        </DialogTitle>
-        <DialogContent sx={{ pt: 3 }}>
-          <Box sx={{ mb: 2 }}>
-            <Typography variant="body2" color="text.secondary">
-              Alış Toplamı: ₺{selectedPurchase?.totalCostWithShipping.toFixed(2)}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Ödenen: ₺{selectedPurchase?.totalPaid.toFixed(2)}
-            </Typography>
-            <Typography variant="body1" sx={{ fontWeight: 600, color: theme.palette.warning.main }}>
-              Kalan Tutar: ₺{selectedPurchase?.remainingAmount.toFixed(2)}
-            </Typography>
-          </Box>
-
-          <TextField
-            fullWidth
-            label="Ödeme Tutarı"
-            type="number"
-            value={paymentAmount}
-            onChange={(e) => setPaymentAmount(Number(e.target.value))}
-            sx={{ mb: 2 }}
-            inputProps={{ min: 0, max: selectedPurchase?.remainingAmount, step: 0.01 }}
-          />
-
-          <TextField
-            fullWidth
-            label="Not"
-            multiline
-            rows={3}
-            value={paymentNotes}
-            onChange={(e) => setPaymentNotes(e.target.value)}
-          />
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button
-            onClick={() => {
-              setOpenPaymentDialog(false);
-              setSelectedPurchase(null);
-            }}
-            color="inherit">
-            İptal
-          </Button>
-          <Button
-            variant="contained"
-            onClick={handleAddPayment}
-            sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}>
-            Ödeme Ekle
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Add/Edit Dialog */}
-      <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="md" fullWidth>
-        <DialogTitle>{editingPurchaseId ? 'Alışı Düzenle' : 'Yeni Alış Ekle'}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ mt: 2 }}>
-            {/* Purchase Form with validation */}
-            <Form form={form} schema={purchaseFormSchemaWithOptions} onSubmit={() => {}} />
-
-            {/* Items Section */}
-            <Paper sx={{ p: 2, mt: 2, backgroundColor: 'grey.50' }}>
-              <Typography variant="subtitle1" sx={{ mb: 2, fontWeight: 600 }}>
-                Ürün Ekle
-              </Typography>
-
-              <Form form={itemForm} schema={itemSchemaWithOptions} onSubmit={handleAddItem} />
-              <Button
-                variant="contained"
-                fullWidth
-                sx={{ mt: 2 }}
-                onClick={async () => {
-                  try {
-                    // Validate manually using yup schema
-                    await itemSchemaWithOptions.validate(itemForm.getValues(), { abortEarly: false });
-                    // If validation passes, submit
-                    handleAddItem();
-                  } catch (error) {
-                    // Set validation errors manually
-                    const validationError = error as { inner?: Array<{ path: string; message: string }> };
-                    if (validationError.inner) {
-                      validationError.inner.forEach((err) => {
-                        itemForm.setError(err.path, {
-                          type: 'manual',
-                          message: err.message,
-                        });
-                      });
-                    }
-                  }
-                }}>
-                Ürün Ekle
-              </Button>
-            </Paper>
-
-            {/* Items List */}
-            {purchaseItems.length > 0 && (
-              <Box sx={{ mt: 2 }}>
-                <Typography variant="subtitle1" sx={{ mb: 1, fontWeight: 600 }}>
-                  Eklenen Ürünler
-                </Typography>
-                <Stack spacing={1}>
-                  {purchaseItems.map((item, index) => {
-                    const fish = fishes.find((f) => f.id === item.fishTypeId);
-                    const category = categories.find((c) => c.id === item.categoryId);
-                    const tank = tanks.find((t) => t.id === item.tankId);
+        {/* Ödenecekler Tab */}
+        {currentTab === 1 && (
+          <>
+            {filteredPurchases.filter((p) => p.remainingAmount > 0).length === 0 ? (
+              <Paper sx={{ p: 3, textAlign: 'center', mb: 3 }}>
+                <Typography color={theme.palette.grey[600]}>Ödenecek alış bulunmamaktadır</Typography>
+              </Paper>
+            ) : (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 3 }}>
+                {filteredPurchases
+                  .filter((p) => p.remainingAmount > 0)
+                  .map((purchase) => {
+                    const supplier = suppliers.find((s) => s.id === purchase.supplierId);
                     return (
-                      <Paper key={index} sx={{ p: 1.5, backgroundColor: 'grey.100' }}>
-                        <Box
-                          sx={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                          }}>
-                          <Box>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                              {fish?.name || '-'}
+                      <Paper
+                        key={purchase.id}
+                        sx={{
+                          p: 2,
+                          border: `1px solid ${theme.palette.grey[200]}`,
+                        }}
+                      >
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
+                          <Box sx={{ flex: 1 }}>
+                            <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
+                              {supplier?.name || 'Bilinmeyen Tedarikçi'}
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                              {category?.name || '-'} | Boy:{' '}
-                              {item.size === 'small' ? 'Small' : item.size === 'medium' ? 'Medium' : 'Large'} | Miktar:{' '}
-                              {item.qty} | Birim: ₺{Number(item.unitPrice).toFixed(2)} | Toplam: ₺
-                              {Number(item.lineTotal).toFixed(2)}
+                              Alış Tarihi: {purchase.date?.toDate?.()?.toLocaleDateString('tr-TR') || '-'}
                             </Typography>
-                            <Typography variant="caption" color="text.secondary" display="block">
-                              Stok Maliyeti:{' '}
-                              {item.unitCost === 0 ? 'Kendi Üretim' : `₺${Number(item.unitCost).toFixed(2)}`}
-                            </Typography>
-                            {tank && (
-                              <Typography variant="caption" color="text.secondary" display="block">
-                                Tank: {tank.name} ({tank.code})
-                              </Typography>
-                            )}
-                            {item.note && (
-                              <Typography variant="caption" color="text.secondary" display="block">
-                                Not: {item.note}
-                              </Typography>
-                            )}
                           </Box>
-                          <IconButton size="small" color="error" onClick={() => handleRemoveItem(index)}>
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
+                        </Box>
+
+                        <Box
+                          sx={{
+                            display: 'grid',
+                            gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+                            gap: 2,
+                            mb: 2,
+                          }}
+                        >
+                          <Box>
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              Toplam Tutar
+                            </Typography>
+                            <Typography variant="body1" sx={{ fontWeight: 600 }}>
+                              ₺{purchase.totalCostWithShipping.toFixed(2)}
+                            </Typography>
+                          </Box>
+                          <Box>
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              Ödenen
+                            </Typography>
+                            <Chip label={`₺${purchase.totalPaid.toFixed(2)}`} color="info" size="small" />
+                          </Box>
+                          <Box>
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              Kalan
+                            </Typography>
+                            <Chip label={`₺${purchase.remainingAmount.toFixed(2)}`} color="warning" size="small" />
+                          </Box>
+                        </Box>
+
+                        <Box sx={{ display: 'flex', gap: 1 }}>
+                          <Button
+                            fullWidth
+                            variant="outlined"
+                            color="primary"
+                            startIcon={<PaymentIcon />}
+                            onClick={() => handleOpenPartialPayment(purchase)}
+                            sx={{ py: 1 }}
+                          >
+                            Kısmi Ödeme
+                          </Button>
+                          <Button
+                            fullWidth
+                            variant="contained"
+                            color="success"
+                            startIcon={<CheckCircleIcon />}
+                            onClick={() => handleOpenFullPayment(purchase)}
+                            sx={{ py: 1 }}
+                          >
+                            Tümünü Öde
+                          </Button>
                         </Box>
                       </Paper>
                     );
                   })}
-                </Stack>
               </Box>
             )}
 
-            {/* Financial Summary */}
-            {purchaseItems.length > 0 && (
-              <Paper sx={{ p: 2, mt: 2, backgroundColor: 'primary.50' }}>
-                <Typography variant="body2">Ara Toplam: ₺{grossTotal.toFixed(2)}</Typography>
-                {travelCost > 0 && (
-                  <Typography variant="body2" sx={{ mt: 0.5 }}>
-                    Yol Parası: ₺{travelCost.toFixed(2)}
-                  </Typography>
-                )}
-                <Typography variant="h6" sx={{ mt: 1, fontWeight: 600 }}>
-                  Toplam Maliyet: ₺{totalCostWithShipping.toFixed(2)}
-                </Typography>
+            {/* Ödeme Geçmişi */}
+            <Typography variant="h6" sx={{ mb: 2, mt: 4, fontWeight: 600 }}>
+              Ödeme Geçmişi
+            </Typography>
+
+            {visiblePayments.length === 0 ? (
+              <Paper sx={{ p: 3, textAlign: 'center', mb: 3 }}>
+                <Typography color={theme.palette.grey[600]}>Henüz ödeme kaydı bulunmamaktadır</Typography>
               </Paper>
+            ) : (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 3 }}>
+                {visiblePayments.map((payment) => (
+                  <Paper
+                    key={payment.id}
+                    sx={{
+                      p: 2,
+                      backgroundColor: theme.palette.grey[50],
+                      border: `1px solid ${theme.palette.grey[200]}`,
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
+                      <Box sx={{ flex: 1 }}>
+                        <Typography variant="body1" sx={{ fontWeight: 600, mb: 0.5 }}>
+                          {payment.supplierName}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {payment.date
+                            ? typeof payment.date === 'string'
+                              ? new Date(payment.date).toLocaleDateString('tr-TR')
+                              : payment.date instanceof Date
+                                ? payment.date.toLocaleDateString('tr-TR')
+                                : (payment.date as Timestamp).toDate?.()?.toLocaleDateString('tr-TR') || '-'
+                            : '-'}
+                        </Typography>
+                      </Box>
+                      <Chip label={`₺${payment.paidAmount.toFixed(2)}`} color="success" size="small" />
+                    </Box>
+
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' }, gap: 2 }}>
+                      <Box>
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          Alış Toplamı
+                        </Typography>
+                        <Typography variant="body2">₺{payment.purchaseTotal.toFixed(2)}</Typography>
+                      </Box>
+                      {payment.notes && (
+                        <Box>
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            Not
+                          </Typography>
+                          <Typography variant="body2">{payment.notes}</Typography>
+                        </Box>
+                      )}
+                    </Box>
+                  </Paper>
+                ))}
+              </Box>
             )}
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseDialog}>İptal</Button>
-          <Button
-            onClick={form.handleSubmit(handleAddPurchase)}
-            variant="contained"
-            disabled={loading || purchaseItems.length === 0}>
-            {loading ? <CircularProgress size={24} /> : editingPurchaseId ? 'Güncelle' : 'Kaydet'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </>
+        )}
+
+        {/* Ödeme Dialog */}
+        <Dialog
+          className="bom-editor"
+          open={openPaymentDialog}
+          onClose={() => setOpenPaymentDialog(false)}
+          maxWidth="sm"
+          fullWidth
+        >
+          <DialogTitle sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
+            Ödeme Ekle - {selectedPurchase && suppliers.find((s) => s.id === selectedPurchase.supplierId)?.name}
+          </DialogTitle>
+          <DialogContent sx={{ pt: 3 }}>
+            <Box sx={{ mb: 2 }}>
+              <Typography variant="body2" color="text.secondary">
+                Alış Toplamı: ₺{selectedPurchase?.totalCostWithShipping.toFixed(2)}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Ödenen: ₺{selectedPurchase?.totalPaid.toFixed(2)}
+              </Typography>
+              <Typography variant="body1" sx={{ fontWeight: 600, color: theme.palette.warning.main }}>
+                Kalan Tutar: ₺{selectedPurchase?.remainingAmount.toFixed(2)}
+              </Typography>
+            </Box>
+
+            <TextField
+              fullWidth
+              label="Ödeme Tutarı"
+              type="number"
+              value={paymentAmount}
+              onChange={(e) => setPaymentAmount(Number(e.target.value))}
+              sx={{ mb: 2 }}
+              inputProps={{ min: 0, max: selectedPurchase?.remainingAmount, step: 0.01 }}
+            />
+
+            <TextField
+              fullWidth
+              label="Not"
+              multiline
+              rows={3}
+              value={paymentNotes}
+              onChange={(e) => setPaymentNotes(e.target.value)}
+            />
+          </DialogContent>
+          <DialogActions sx={{ p: 2 }}>
+            <Button
+              onClick={() => {
+                setOpenPaymentDialog(false);
+                setSelectedPurchase(null);
+              }}
+              color="inherit"
+            >
+              İptal
+            </Button>
+            <Button
+              variant="contained"
+              onClick={handleAddPayment}
+              sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}
+            >
+              Ödeme Ekle
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        {/* Add/Edit Dialog */}
+        <Dialog className="bom-editor" open={openDialog} onClose={handleCloseDialog} maxWidth="md" fullWidth>
+          <DialogTitle>{editingPurchaseId ? 'Alışı Düzenle' : 'Yeni Alış Ekle'}</DialogTitle>
+          <DialogContent>
+            <Box sx={{ mt: 2 }}>
+              {/* Purchase Form with validation */}
+              <Form form={form} schema={purchaseFormSchemaWithOptions} onSubmit={() => {}} />
+
+              {/* Items Section */}
+              <Paper sx={{ p: 2, mt: 2, backgroundColor: 'grey.50' }}>
+                <Typography variant="subtitle1" sx={{ mb: 2, fontWeight: 600 }}>
+                  Ürün Ekle
+                </Typography>
+
+                <Form form={itemForm} schema={itemSchemaWithOptions} onSubmit={handleAddItem} />
+                <Button
+                  variant="contained"
+                  fullWidth
+                  sx={{ mt: 2 }}
+                  onClick={async () => {
+                    try {
+                      // Validate manually using yup schema
+                      await itemSchemaWithOptions.validate(itemForm.getValues(), { abortEarly: false });
+                      // If validation passes, submit
+                      handleAddItem();
+                    } catch (error) {
+                      // Set validation errors manually
+                      const validationError = error as { inner?: Array<{ path: string; message: string }> };
+                      if (validationError.inner) {
+                        validationError.inner.forEach((err) => {
+                          itemForm.setError(err.path, {
+                            type: 'manual',
+                            message: err.message,
+                          });
+                        });
+                      }
+                    }
+                  }}
+                >
+                  Ürün Ekle
+                </Button>
+              </Paper>
+
+              {/* Items List */}
+              {purchaseItems.length > 0 && (
+                <Box sx={{ mt: 2 }}>
+                  <Typography variant="subtitle1" sx={{ mb: 1, fontWeight: 600 }}>
+                    Eklenen Ürünler
+                  </Typography>
+                  <Stack spacing={1}>
+                    {purchaseItems.map((item, index) => {
+                      const fish = fishes.find((f) => f.id === item.fishTypeId);
+                      const category = categories.find((c) => c.id === item.categoryId);
+                      const tank = tanks.find((t) => t.id === item.tankId);
+                      return (
+                        <Paper key={index} sx={{ p: 1.5, backgroundColor: 'grey.100' }}>
+                          <Box
+                            sx={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                            }}
+                          >
+                            <Box>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                {fish?.name || '-'}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {category?.name || '-'} | Boy:{' '}
+                                {item.size === 'small' ? 'Small' : item.size === 'medium' ? 'Medium' : 'Large'} |
+                                Miktar: {item.qty} | Birim: ₺{Number(item.unitPrice).toFixed(2)} | Toplam: ₺
+                                {Number(item.lineTotal).toFixed(2)}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                Stok Maliyeti:{' '}
+                                {item.unitCost === 0 ? 'Kendi Üretim' : `₺${Number(item.unitCost).toFixed(2)}`}
+                              </Typography>
+                              {tank && (
+                                <Typography variant="caption" color="text.secondary" display="block">
+                                  Tank: {tank.name} ({tank.code})
+                                </Typography>
+                              )}
+                              {item.note && (
+                                <Typography variant="caption" color="text.secondary" display="block">
+                                  Not: {item.note}
+                                </Typography>
+                              )}
+                            </Box>
+                            <IconButton size="small" color="error" onClick={() => handleRemoveItem(index)}>
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          </Box>
+                        </Paper>
+                      );
+                    })}
+                  </Stack>
+                </Box>
+              )}
+
+              {/* Financial Summary */}
+              {purchaseItems.length > 0 && (
+                <Paper sx={{ p: 2, mt: 2, backgroundColor: 'primary.50' }}>
+                  <Typography variant="body2">Ara Toplam: ₺{grossTotal.toFixed(2)}</Typography>
+                  {travelCost > 0 && (
+                    <Typography variant="body2" sx={{ mt: 0.5 }}>
+                      Yol Parası: ₺{travelCost.toFixed(2)}
+                    </Typography>
+                  )}
+                  <Typography variant="h6" sx={{ mt: 1, fontWeight: 600 }}>
+                    Toplam Maliyet: ₺{totalCostWithShipping.toFixed(2)}
+                  </Typography>
+                </Paper>
+              )}
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleCloseDialog}>İptal</Button>
+            <Button
+              onClick={form.handleSubmit(handleAddPurchase)}
+              variant="contained"
+              disabled={loading || purchaseItems.length === 0}
+            >
+              {loading ? <CircularProgress size={24} /> : editingPurchaseId ? 'Güncelle' : 'Kaydet'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      </Workspace>
     </Box>
   );
 };

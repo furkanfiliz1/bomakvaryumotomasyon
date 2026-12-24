@@ -1,3 +1,5 @@
+import { PeriodProvider } from '../components/Workspace';
+import './bom.css';
 import { useAppSelector, useResponsive } from '@hooks';
 import { Box } from '@mui/material';
 import { useCallback, useEffect, useState } from 'react';
@@ -8,7 +10,6 @@ import Sidebar, { DRAWER_WIDTH } from './partials/Sidebar';
 export default function AuthorizedLayout() {
   const [open, setOpen] = useState(false);
   const isDesktop = useResponsive('up', 'lg');
-  const isMobile = useResponsive('down', 'md');
 
   const { token } = useAppSelector((state) => state.auth);
   const navigate = useNavigate();
@@ -49,13 +50,17 @@ export default function AuthorizedLayout() {
       />
 
       <Box
+        className="bom-main"
         sx={{
-          ml: open ? `${DRAWER_WIDTH}px` : isDesktop ? `${DRAWER_WIDTH}px` : 0,
-          mt: `${isMobile ? 0 : APPBAR_HEIGHT}px`,
+          ml: isDesktop ? `${DRAWER_WIDTH}px` : 0,
+          mt: `${APPBAR_HEIGHT}px`,
           pb: 2,
-          backgroundColor: '#f5f6fa',
-        }}>
-        <Outlet />
+          backgroundColor: '#f3f7fb',
+        }}
+      >
+        <PeriodProvider>
+          <Outlet />
+        </PeriodProvider>
       </Box>
     </>
   );

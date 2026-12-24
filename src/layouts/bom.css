@@ -1,0 +1,321 @@
+.bom-side.MuiDrawer-paper {
+  background: white;
+  color: #29465f;
+  padding: 0 14px 24px;
+  border-right: 1px solid #e2ebf3;
+}
+.bom-brand,
+.bom-link,
+.bom-side section button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bom-brand {
+  font-weight: 750;
+  font-size: 18px;
+  padding: 16px 4px 22px;
+  letter-spacing: -0.5px;
+  white-space: nowrap;
+}
+.bom-brand img {
+  border-radius: 13px;
+}
+.bom-side section button {
+  width: 100%;
+  justify-content: space-between;
+  text-transform: uppercase;
+  letter-spacing: 1.4px;
+  color: #607991;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  background: none;
+  border: none;
+  padding: 18px 10px 8px;
+  cursor: pointer;
+}
+.bom-side button[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.bom-link {
+  font-size: 14px;
+  text-decoration: none;
+  color: inherit;
+  padding: 10px 12px;
+  margin: 2px 0;
+  border-radius: 9px;
+  min-height: 41px;
+}
+.bom-link svg {
+  fill: currentColor;
+}
+.bom-link:hover,
+.bom-link:focus-visible {
+  background: #f0f7fd;
+  color: #005583;
+}
+.bom-link.active {
+  color: #005f93;
+  background: #e7f6ff;
+  box-shadow: inset 3px 0 #ff9127;
+}
+.bom-main {
+  min-height: calc(100vh - 64px);
+  color: #102c48;
+}
+.bom-main .MuiPaper-root:not(.MuiAppBar-root) {
+  border: 1px solid #e0e9f2;
+  border-radius: 15px;
+  box-shadow: 0 3px 9px #08294a06;
+}
+.bom-main .MuiTabs-root {
+  border-bottom: 1px solid #d9e4ee;
+}
+.bom-main .MuiTabs-indicator {
+  background: #ff8024;
+  height: 3px;
+}
+.bom-main .MuiTab-root {
+  min-width: 0;
+  padding: 10px 12px;
+  text-transform: none;
+}
+.bom-main .MuiTableCell-root {
+  border-color: #e5edf4;
+  font-variant-numeric: tabular-nums;
+}
+.bom-main .MuiTableHead-root .MuiTableCell-root,
+.bom-main .MuiDataGrid-columnHeaders {
+  background: #f2f7fc;
+  color: #435f78;
+  font-size: 13px;
+  font-weight: 650;
+}
+.bom-main .MuiTableBody-root .MuiTableRow-root:not(.Mui-selected):hover,
+.bom-main .MuiDataGrid-row:not(.Mui-selected):hover {
+  background: #edf8ff;
+}
+.bom-main .MuiButton-root,
+.bom-editor .MuiButton-root {
+  border-radius: 9px;
+  text-transform: none;
+  box-shadow: none;
+}
+.bom-editor .MuiDialog-paper {
+  border-radius: 18px;
+  box-shadow: 0 22px 70px #001a3633;
+}
+.bom-editor .MuiBackdrop-root {
+  background: #071c3473;
+  backdrop-filter: blur(3px);
+}
+.bom-editor .MuiDialogTitle-root {
+  border-bottom: 1px solid #e1e9f0;
+}
+.bom-editor .MuiDialogContent-root {
+  padding-top: 24px;
+}
+.bom-editor .MuiDialogActions-root {
+  border-top: 1px solid #e1e9f0;
+  padding: 16px 24px calc(16px + env(safe-area-inset-bottom));
+  flex-wrap: wrap;
+}
+.bom-editor .MuiOutlinedInput-root {
+  border-radius: 10px;
+}
+@media (max-width: 600px) {
+  .bom-editor .MuiDialog-container .MuiDialog-paper {
+    margin: 10px;
+    width: calc(100% - 20px);
+    max-height: calc(100dvh - 20px);
+  }
+  .bom-main > div:first-child {
+    padding: 14px;
+  }
+}
+.bom-switch,
+.bom-pair,
+.bom-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.bom-pair {
+  margin-bottom: 7px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.bom-switch {
+  border-bottom: 1px solid #d8e5f1;
+  padding-bottom: 8px;
+}
+.bom-switch .MuiTabs-root {
+  border: 0;
+}
+.bom-period {
+  font-size: 12px;
+  color: #4b6278;
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+}
+.bom-period select {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  background: white;
+  border: 1px solid #d4e3ef;
+  border-radius: 9px;
+  padding: 10px;
+  color: #123450;
+  cursor: pointer;
+}
+.bom-summary,
+.bom-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr));
+  gap: 18px;
+  margin-bottom: 20px;
+}
+.bom-summary {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  background: white;
+  border: 1px solid #dfe9f2;
+  border-radius: 14px;
+  padding: 14px 0;
+  gap: 12px 0;
+}
+.bom-summary div {
+  padding: 0 16px;
+  overflow-wrap: anywhere;
+}
+.bom-summary div + div {
+  border-left: 1px solid #dfe9f2;
+}
+.bom-summary span {
+  color: #526e88;
+  font-size: 13px;
+}
+.bom-summary strong {
+  display: block;
+  font-size: 18px;
+  color: #07385b;
+  font-variant-numeric: tabular-nums;
+}
+.bom-summary div:first-child strong {
+  color: #006da6;
+}
+@media (max-width: 600px) {
+  .bom-period {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .bom-summary strong {
+    font-size: 16px;
+  }
+  .bom-editor .MuiDialogContent-root {
+    padding: 15px;
+  }
+  .bom-editor .MuiDialogTitle-root {
+    padding: 14px;
+  }
+}
+.bom-water {
+  background:
+    url('/assets/logos/melek.svg') right bottom/42% auto no-repeat,
+    linear-gradient(120deg, #082949, #037ead);
+  border-radius: 15px 15px 0 0;
+  color: white;
+  padding: 22px;
+  font-size: 13px;
+}
+.bom-water h3 {
+  margin: 0 0 17px;
+  font-size: 17px;
+}
+.bom-water strong {
+  display: block;
+  font-size: 32px;
+}
+.bom-links {
+  background: white;
+  border-radius: 0 0 15px 15px;
+  padding: 6px 12px;
+  display: grid;
+}
+.bom-links button {
+  justify-content: flex-start;
+  padding: 12px;
+  border-bottom: 1px solid #eff5fa;
+}
+.bom-margin {
+  display: grid;
+  grid-template-columns: 80px 1fr 78px;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+.bom-margin strong {
+  text-align: right;
+}
+.bom-margin div {
+  height: 10px;
+  border-radius: 6px;
+  background: #eef4fa;
+  position: relative;
+}
+.bom-margin b {
+  position: absolute;
+  height: 100%;
+  border-radius: 5px;
+}
+@media (max-width: 700px) {
+  .bom-main .bom-report,
+  .bom-report tbody,
+  .bom-report tr {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .bom-report thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .bom-report tbody tr {
+    border-bottom: 6px solid #f0f5fb;
+    padding: 10px 0;
+  }
+  .bom-main .bom-report tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    white-space: normal;
+    padding: 7px 10px;
+    border: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .bom-report tbody td[data-label]:not([data-label='']):before {
+    content: attr(data-label);
+    text-align: left;
+    color: #526e88;
+    flex: 0 0 38%;
+    font-size: 12px;
+  }
+  .bom-main #list-panel > .MuiBox-root {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .bom-main #list-panel .MuiCardContent-root {
+    padding: 14px;
+  }
+}

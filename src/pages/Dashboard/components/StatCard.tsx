@@ -26,21 +26,21 @@ export const StatCard = ({ title, value, subtitle, icon, color = 'primary', tren
   const getIcon = () => {
     switch (icon) {
       case 'revenue':
-        return <TrendingUpIcon sx={{ fontSize: 40 }} />;
+        return <TrendingUpIcon sx={{ fontSize: 22 }} />;
       case 'expense':
-        return <TrendingDownIcon sx={{ fontSize: 40 }} />;
+        return <TrendingDownIcon sx={{ fontSize: 22 }} />;
       case 'profit':
-        return <AttachMoneyIcon sx={{ fontSize: 40 }} />;
+        return <AttachMoneyIcon sx={{ fontSize: 22 }} />;
       case 'cash':
-        return <AccountBalanceWalletIcon sx={{ fontSize: 40 }} />;
+        return <AccountBalanceWalletIcon sx={{ fontSize: 22 }} />;
       case 'sales':
-        return <ShoppingCartIcon sx={{ fontSize: 40 }} />;
+        return <ShoppingCartIcon sx={{ fontSize: 22 }} />;
       case 'purchases':
-        return <ReceiptIcon sx={{ fontSize: 40 }} />;
+        return <ReceiptIcon sx={{ fontSize: 22 }} />;
       case 'stock':
-        return <InventoryIcon sx={{ fontSize: 40 }} />;
+        return <InventoryIcon sx={{ fontSize: 22 }} />;
       case 'warning':
-        return <WarningIcon sx={{ fontSize: 40 }} />;
+        return <WarningIcon sx={{ fontSize: 22 }} />;
       default:
         return null;
     }
@@ -49,13 +49,13 @@ export const StatCard = ({ title, value, subtitle, icon, color = 'primary', tren
   const getColorValue = () => {
     switch (color) {
       case 'success':
-        return theme.palette.success.main;
+        return '#0078ad';
       case 'error':
-        return theme.palette.error.main;
+        return '#c5561c';
       case 'warning':
         return theme.palette.warning.main;
       case 'info':
-        return theme.palette.info.main;
+        return '#7353b7';
       default:
         return theme.palette.primary.main;
     }
@@ -73,14 +73,24 @@ export const StatCard = ({ title, value, subtitle, icon, color = 'primary', tren
           boxShadow: '0 4px 20px rgba(0,0,0,0.12)',
           transform: 'translateY(-4px)',
         },
-      }}>
+      }}
+    >
       <CardContent>
-        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 2 }}>
-          <Box>
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
+          <Box sx={{ minWidth: 0 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontWeight: 500 }}>
               {title}
             </Typography>
-            <Typography variant="h4" sx={{ fontWeight: 700, color: getColorValue(), mb: 0.5 }}>
+            <Typography
+              variant="h4"
+              sx={{
+                fontWeight: 700,
+                color: '#102c48',
+                fontSize: 'clamp(19px,2vw,28px)',
+                overflowWrap: 'anywhere',
+                mb: 0.5,
+              }}
+            >
               {value}
             </Typography>
             {subtitle && (
@@ -94,12 +104,13 @@ export const StatCard = ({ title, value, subtitle, icon, color = 'primary', tren
               sx={{
                 bgcolor: `${getColorValue()}15`,
                 color: getColorValue(),
-                p: 1.5,
+                p: 1,
                 borderRadius: 2,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-              }}>
+              }}
+            >
               {getIcon()}
             </Box>
           )}
@@ -116,7 +127,8 @@ export const StatCard = ({ title, value, subtitle, icon, color = 'primary', tren
               sx={{
                 color: trend.isPositive ? 'success.main' : 'error.main',
                 fontWeight: 600,
-              }}>
+              }}
+            >
               {Math.abs(trend.value)}%
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>

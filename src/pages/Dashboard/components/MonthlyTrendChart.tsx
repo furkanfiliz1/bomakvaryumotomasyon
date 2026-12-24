@@ -24,7 +24,7 @@ export const MonthlyTrendChart = ({ data }: MonthlyTrendChartProps) => {
           {
             data: salesData,
             label: 'Satışlar',
-            color: '#4caf50',
+            color: '#008bd0',
             curve: 'linear',
           },
           {
@@ -36,18 +36,18 @@ export const MonthlyTrendChart = ({ data }: MonthlyTrendChartProps) => {
           {
             data: expensesData,
             label: 'Giderler',
-            color: '#ff9800',
+            color: '#f47925',
             curve: 'linear',
           },
           {
             data: profitData,
-            label: 'Kar',
+            label: 'Fark',
             color: '#2196f3',
             curve: 'linear',
           },
         ]}
-        height={300}
-        margin={{ left: 70, right: 20, top: 20, bottom: 30 }}
+        height={285}
+        margin={{ left: 70, right: 20, top: 60, bottom: 30 }}
         sx={{
           '& .MuiChartsAxis-tickLabel': {
             fontSize: '0.875rem',

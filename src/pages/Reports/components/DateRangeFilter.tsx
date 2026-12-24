@@ -18,12 +18,12 @@ export const DateRangeFilter = ({ startDate, endDate, onStartDateChange, onEndDa
   };
 
   const handleEndDateChange = (newValue: Dayjs | null) => {
-    onEndDateChange(newValue ? newValue.toDate() : null);
+    onEndDateChange(newValue ? newValue.endOf('day').toDate() : null);
   };
 
   return (
     <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="tr">
-      <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+      <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
         <DatePicker
           label="Başlangıç Tarihi"
           value={startDate ? dayjs(startDate) : null}

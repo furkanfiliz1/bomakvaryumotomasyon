@@ -20,3 +20,19 @@ test('expense end day includes the evening and excludes tomorrow', () => {
   assert.equal(api.dayNumber(new Date(2026,11,24,23,59)),end);
   assert.ok(api.dayNumber(new Date(2026,11,25))>end);
 });
+test('all periods retain undated rows, bounded periods require an actual date',()=>{
+ assert.equal(api.inPeriod(undefined,''),true);
+ assert.equal(api.inPeriod(undefined,'2026'),false);
+ assert.equal(api.inPeriod('2026-12-31','2026-12'),true);
+ assert.equal(api.inPeriod({toDate:()=>new Date(2025,11,31,23,59)},'2026'),false);
+ assert.equal(api.inPeriod('2026-01-01T00:15:00+03:00','2026'),true);
+});
+test('month and year end include the complete last day',()=>{
+ const [from,to]=api.periodBounds('2024-02');
+ assert.equal(from.getDate(),1);
+ assert.equal(to.getDate(),29);
+ assert.equal(to.getHours(),23);
+ assert.equal(to.getMilliseconds(),999);
+ assert.equal(api.periodBounds('2025')[1].getMonth(),11);
+ assert.deepEqual([...api.periodBounds('')],[null,null]);
+});

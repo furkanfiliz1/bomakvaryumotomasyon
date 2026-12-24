@@ -18,7 +18,7 @@ const TANK_STOCKS_COLLECTION = 'tankStocks';
 
 export const tankService = {
   // Tank CRUD Operations
-  
+
   async addTank(tankData: TankFormData): Promise<string> {
     const docRef = await addDoc(collection(db, TANKS_COLLECTION), {
       ...tankData,
@@ -70,11 +70,7 @@ export const tankService = {
   },
 
   async getActiveTanks(): Promise<Tank[]> {
-    const q = query(
-      collection(db, TANKS_COLLECTION),
-      where('isActive', '==', true),
-      orderBy('name')
-    );
+    const q = query(collection(db, TANKS_COLLECTION), where('isActive', '==', true), orderBy('name'));
     const querySnapshot = await getDocs(q);
 
     const tanks: Tank[] = [];
@@ -98,11 +94,7 @@ export const tankService = {
   async getTankStocks(tankId?: string): Promise<TankStock[]> {
     let q;
     if (tankId) {
-      q = query(
-        collection(db, TANK_STOCKS_COLLECTION),
-        where('tankId', '==', tankId),
-        orderBy('fishTypeName')
-      );
+      q = query(collection(db, TANK_STOCKS_COLLECTION), where('tankId', '==', tankId), orderBy('fishTypeName'));
     } else {
       q = query(collection(db, TANK_STOCKS_COLLECTION), orderBy('tankName'));
     }
@@ -124,6 +116,7 @@ export const tankService = {
         unitCost: Number(data.unitCost) || 0,
         totalCost: Number(data.totalCost) || 0,
         estimatedPrice: Number(data.estimatedPrice) || 0,
+        estimated: data.estimated === true,
         lastUpdated: data.lastUpdated,
       });
     });
@@ -140,14 +133,14 @@ export const tankService = {
     quantityChange: number,
     unitCost: number = 0,
     size: 'small' | 'medium' | 'large' = 'medium',
-    estimatedPrice: number = 0
+    estimatedPrice: number = 0,
   ): Promise<void> {
     // Find existing stock record with size
     const q = query(
       collection(db, TANK_STOCKS_COLLECTION),
       where('tankId', '==', tankId),
       where('fishTypeId', '==', fishTypeId),
-      where('size', '==', size)
+      where('size', '==', size),
     );
 
     const querySnapshot = await getDocs(q);
@@ -180,10 +173,9 @@ export const tankService = {
         // Ağırlıklı ortalama maliyet hesaplama (Weighted Average Cost)
         const currentTotalCost = currentQuantity * currentUnitCost;
         const newPurchaseCost = Number(quantityChange) > 0 ? Number(quantityChange) * Number(unitCost) : 0;
-        const newUnitCost = Number(quantityChange) > 0 
-          ? (currentTotalCost + newPurchaseCost) / newQuantity
-          : currentUnitCost;
-        
+        const newUnitCost =
+          Number(quantityChange) > 0 ? (currentTotalCost + newPurchaseCost) / newQuantity : currentUnitCost;
+
         await updateDoc(doc(db, TANK_STOCKS_COLLECTION, stockDoc.id), {
           quantity: Number(newQuantity),
           unitCost: Number(newUnitCost),
@@ -213,14 +205,15 @@ export const tankService = {
     unitCost: number = 0,
     deathCount: number = 0,
     size: 'small' | 'medium' | 'large' = 'medium',
-    estimatedPrice: number = 0
+    estimatedPrice: number = 0,
+    estimated: boolean = false,
   ): Promise<void> {
     // Find existing stock record with size
     const q = query(
       collection(db, TANK_STOCKS_COLLECTION),
       where('tankId', '==', tankId),
       where('fishTypeId', '==', fishTypeId),
-      where('size', '==', size)
+      where('size', '==', size),
     );
 
     const querySnapshot = await getDocs(q);
@@ -240,6 +233,7 @@ export const tankService = {
           unitCost: Number(unitCost),
           totalCost: Number(quantity) * Number(unitCost),
           estimatedPrice: Number(estimatedPrice) || 0,
+          estimated,
           deathCount: Number(deathCount),
           totalDeathLoss: Number(totalDeathLoss),
           lastUpdated: Timestamp.now(),
@@ -256,6 +250,7 @@ export const tankService = {
           unitCost: Number(unitCost),
           totalCost: Number(quantity) * Number(unitCost),
           estimatedPrice: Number(estimatedPrice) || Number(stockDoc.data().estimatedPrice) || 0,
+          estimated,
           deathCount: Number(deathCount),
           totalDeathLoss: Number(totalDeathLoss),
           tankName,
@@ -269,12 +264,16 @@ export const tankService = {
     }
   },
 
-  async checkTankStock(tankId: string, fishTypeId: string, size: 'small' | 'medium' | 'large' = 'medium'): Promise<number> {
+  async checkTankStock(
+    tankId: string,
+    fishTypeId: string,
+    size: 'small' | 'medium' | 'large' = 'medium',
+  ): Promise<number> {
     const q = query(
       collection(db, TANK_STOCKS_COLLECTION),
       where('tankId', '==', tankId),
       where('fishTypeId', '==', fishTypeId),
-      where('size', '==', size)
+      where('size', '==', size),
     );
 
     const querySnapshot = await getDocs(q);
@@ -307,6 +306,7 @@ export const tankService = {
         estimatedPrice: Number(data.estimatedPrice) || 0,
         deathCount: Number(data.deathCount) || 0,
         totalDeathLoss: Number(data.totalDeathLoss) || 0,
+        estimated: data.estimated === true,
         lastUpdated: data.lastUpdated,
       });
     });

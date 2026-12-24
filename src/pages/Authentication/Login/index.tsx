@@ -91,7 +91,8 @@ export default function Login() {
           width: '100%',
           display: 'flex',
           justifyContent: 'center',
-        }}>
+        }}
+      >
         <Box
           sx={{
             display: 'flex',
@@ -99,7 +100,8 @@ export default function Login() {
             alignItems: 'center',
             gap: 1.5,
             py: 1,
-          }}>
+          }}
+        >
           {/* Logo Container */}
           <Box
             sx={{
@@ -116,13 +118,9 @@ export default function Login() {
                 boxShadow: '0 6px 16px rgba(0,0,0,0.12)',
                 transform: 'translateY(-1px)',
               },
-            }}>
-            <img
-              src="/assets/logos/logo-dark.svg"
-              alt="Bom Akvaryum | Logo"
-              height={32}
-              style={{ filter: 'brightness(1.1)' }}
-            />
+            }}
+          >
+            <img src="/assets/logos/bom.webp" alt="Bom Akvaryum | Logo" height={72} style={{ borderRadius: 14 }} />
           </Box>
 
           {/* Portal Title */}
@@ -146,7 +144,8 @@ export default function Login() {
                   background: `linear-gradient(90deg, transparent, #EB5146, transparent)`,
                   borderRadius: '1px',
                 },
-              }}>
+              }}
+            >
               Operasyonel Portal
             </Typography>
           </Box>
@@ -179,7 +178,8 @@ export default function Login() {
               },
             }}
             variant="contained"
-            loading={isLoading}>
+            loading={isLoading}
+          >
             Giriş Yap
           </LoadingButton>
         </Form>

@@ -2,9 +2,8 @@ import {
   Box,
   CircularProgress,
   Grid,
-  FormControl,
-  InputLabel,
-  Select,
+  Menu,
+  Button,
   MenuItem,
   Typography,
   useTheme,
@@ -13,7 +12,9 @@ import {
   Tab,
   Alert,
 } from '@mui/material';
-import { forYear, reportYears } from '../../utils/reportPeriod';
+import { calendarMonth, inPeriod } from '../../utils/reportPeriod';
+import { PeriodPicker, usePeriod, Summary, group, Breakdown } from '../../components/Workspace';
+import { useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { useNotice } from '@components';
 import { salesService } from '../../services/salesService';
@@ -37,7 +38,6 @@ import {
   calculateMonthlyRevenue,
   calculateCategoryExpenses,
   calculateCustomerCollections,
-  calculateProfitMargins,
   calculateDashboardStats,
   getTopProducts,
   getRecentActivities,
@@ -68,16 +68,22 @@ const DashboardPage = () => {
   const [allCollections, setCollections] = useState<Collection[]>([]);
   const [cashTransactions, setCashTransactions] = useState<CashTransaction[]>([]);
   const [tanks, setTanks] = useState<Tank[]>([]);
-  const [tankStocks, setTankStocks] = useState<TankStock[]>([]);
+  const [allStocks, setTankStocks] = useState<TankStock[]>([]);
 
-  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
-
-  const years = reportYears();
+  const navigate = useNavigate();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const { period } = usePeriod();
   const [section, setSection] = useState('overview');
-  const sales = forYear(allSales, selectedYear);
-  const purchases = forYear(allPurchases, selectedYear);
-  const expenses = forYear(allExpenses, selectedYear);
-  const collections = forYear(allCollections, selectedYear);
+  const sales = allSales.filter((x) => inPeriod(x.date, period));
+  const purchases = allPurchases.filter((x) => inPeriod(x.date, period));
+  const expenses = allExpenses.filter((x) => inPeriod(x.date, period));
+  const collections = allCollections.filter((x) => inPeriod(x.date, period));
+  const tankStocks = allStocks.filter((x) => inPeriod(x.lastUpdated, period));
+  const exact = tankStocks.filter((x) => !x.estimated);
+  const estimates = tankStocks.filter((x) => x.estimated);
+  const quantity = (list: TankStock[]) => list.reduce((n, x) => n + Number(x.quantity), 0).toLocaleString('tr-TR');
+  const occupied = new Set(tankStocks.filter((x) => x.quantity > 0).map((x) => x.tankId)).size;
+  const inventory = section === 'stock' || section === 'production';
   const collected = collections.reduce((sum, item) => sum + Number(item.collectedAmount || 0), 0);
   const hasActivity = sales.length + purchases.length + expenses.length + collections.length > 0;
 
@@ -123,12 +129,28 @@ const DashboardPage = () => {
 
   // Hesaplamalar
   const stats = calculateDashboardStats(sales, purchases, expenses, collections, fishes, cashTransactions, tankStocks);
-  const monthlyRevenue = calculateMonthlyRevenue(sales, purchases, expenses, collections, selectedYear);
+  const keys = new Set(
+    [...sales, ...purchases, ...expenses, ...collections].map((x) => calendarMonth(x.date)).filter(Boolean),
+  );
+  const years = [...new Set(Array.from(keys, (k) => Number(k.slice(0, 4))))].sort();
+  const monthlyRevenue = years.flatMap((year) =>
+    calculateMonthlyRevenue(sales, purchases, expenses, collections, year)
+      .map((r, i) => ({ ...r, month: r.month + ' ' + year, key: year + '-' + String(i + 1).padStart(2, '0') }))
+      .filter((r) => keys.has(r.key)),
+  );
+  const profitMargins = monthlyRevenue.map((r) => ({
+    period: r.month,
+    revenue: r.sales,
+    cost: r.purchases + r.expenses,
+    profit: r.profit,
+    margin: r.sales ? (100 * r.profit) / r.sales : 0,
+  }));
+
   const categoryExpenses = calculateCategoryExpenses(expenses);
   const customerCollections = calculateCustomerCollections(sales, collections);
-  const profitMargins = calculateProfitMargins(sales, purchases, expenses, selectedYear);
+
   const topProducts = getTopProducts(sales, fishes, 5);
-  const topFishSales = getTopProducts(sales, fishes, 10); // En çok satılan 10 balık
+
   const allFishSales = getTopProducts(sales, fishes, 9999); // Tüm balıklar
   const recentActivities = getRecentActivities(sales, purchases, expenses, collections, 5);
 
@@ -153,31 +175,43 @@ const DashboardPage = () => {
 
   return (
     <Box sx={{ p: 3 }}>
-      {/* Header */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, color: theme.palette.dark?.[800] || '#000', mb: 0.5 }}>
+      <div className="bom-heading">
+        <div>
+          <Typography variant="h4" fontWeight={700} color={theme.palette.dark[800]}>
             Genel bakış
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            {section === 'stock' ? 'Son kayıtlı tank ve stok durumu' : selectedYear + ' yılına ait işlemler'}
+            {inventory ? 'Son güncellemeye göre stok kayıtları' : 'Bom Akvaryum · İşletme özeti'}
           </Typography>
+        </div>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+          <PeriodPicker label={inventory ? 'Son güncelleme' : 'Dönem'} />
+          <Button variant="contained" onClick={(e) => setAnchor(e.currentTarget)}>
+            + Hızlı işlem
+          </Button>
+          <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+            {Object.entries({
+              '/sales': 'Satış yap',
+              '/collections': 'Tahsilat al',
+              '/expenses': 'Gider ekle',
+              '/purchases': 'Alış gir',
+              '/cash': 'Kasa hareketi',
+              '/tank-stocks': 'Stok ekle',
+              '/customers': 'Müşteri ekle',
+            }).map(([url, label]) => (
+              <MenuItem
+                key={url}
+                onClick={() => {
+                  setAnchor(null);
+                  navigate(url, { state: { bomCreate: url !== '/collections' } });
+                }}
+              >
+                {label}
+              </MenuItem>
+            ))}
+          </Menu>
         </Box>
-
-        {section !== 'stock' && (
-          <FormControl size="small" sx={{ minWidth: 150 }}>
-            <InputLabel>Yıl Seçin</InputLabel>
-            <Select value={selectedYear} label="Yıl Seçin" onChange={(e) => setSelectedYear(Number(e.target.value))}>
-              {years.map((year) => (
-                <MenuItem key={year} value={year}>
-                  {year}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        )}
-      </Box>
-
+      </div>
       <Fade in timeout={500}>
         <Box>
           <Tabs
@@ -188,12 +222,13 @@ const DashboardPage = () => {
             aria-label="Gösterge paneli"
           >
             <Tab value="overview" label="Özet" />
-            <Tab value="details" label="Finans detayları" />
+            <Tab value="details" label="Finans" />
             <Tab value="stock" label="Stok" />
+            <Tab value="production" label="Üretim" />
           </Tabs>
-          {section !== 'stock' && !hasActivity && (
+          {!inventory && !hasActivity && (
             <Alert severity="info" sx={{ mb: 2 }}>
-              {selectedYear} yılında satış, alış, gider veya tahsilat kaydı yok.
+              Seçili dönemde satış, alış, gider veya tahsilat kaydı yok.
             </Alert>
           )}
           {section === 'overview' && (
@@ -234,6 +269,26 @@ const DashboardPage = () => {
                     icon="cash"
                     color="info"
                   />
+                </Grid>
+              </Grid>
+              <Grid container spacing={2} mb={3}>
+                <Grid item xs={12} md={8}>
+                  {monthlyRevenue.length > 0 ? (
+                    <MonthlyTrendChart data={monthlyRevenue} />
+                  ) : (
+                    <Alert severity="info">Grafik için dönem kaydı yok.</Alert>
+                  )}
+                </Grid>
+                <Grid item xs={12} md={4}>
+                  <div className="bom-water">
+                    <h3>Üretim özeti</h3>
+                    <strong>{quantity(exact)}</strong> Net stok · ≈ {quantity(estimates)} tahmini
+                  </div>
+                  <div className="bom-links">
+                    <Button onClick={() => navigate('/tanks')}>Tanklar · {tanks.length}</Button>
+                    <Button onClick={() => navigate('/tank-stocks')}>Stoklu tank · {occupied}</Button>
+                    <Button onClick={() => setSection('production')}>Üretime git →</Button>
+                  </div>
                 </Grid>
               </Grid>
               <RecentActivitiesList data={recentActivities} />
@@ -279,10 +334,17 @@ const DashboardPage = () => {
                   />
                 </Grid>
               </Grid>{' '}
-              {/* En Çok Satılan Balıklar Listesi */}
+              <Summary
+                items={[
+                  ['Net satış', formatTurkishCurrency(stats.totalRevenue)],
+                  ['Gider', formatTurkishCurrency(stats.totalExpensesOnly)],
+                  ['Brüt kâr', formatTurkishCurrency(allFishSales.reduce((n, x) => n + x.totalProfit, 0))],
+                ]}
+              />
+              <ProfitMarginChart data={profitMargins} />
               <Grid container spacing={3} sx={{ mb: 4 }}>
                 <Grid item xs={12}>
-                  <TopFishSalesList data={topFishSales} />
+                  <TopFishSalesList data={allFishSales} />
                 </Grid>
               </Grid>
               {/* Ana Chart'lar */}
@@ -303,30 +365,77 @@ const DashboardPage = () => {
               {/* İkinci Sıra Chart'lar */}
               <Grid container spacing={3} sx={{ mb: 4 }}>
                 <Grid item xs={12} lg={6}>
-                  <ProfitMarginChart data={profitMargins} />
+                  <CustomerCollectionChart data={customerCollections} />
                 </Grid>
                 <Grid item xs={12} lg={6}>
                   <TopProductsChart data={topProducts} />
                 </Grid>
               </Grid>
-              {/* Üçüncü Sıra Chart'lar */}
-              <Grid container spacing={3} sx={{ mb: 4 }}>
-                <Grid item xs={12} lg={6}>
-                  <CustomerCollectionChart data={customerCollections} />
-                </Grid>
-              </Grid>
+            </>
+          )}
+          {inventory && (
+            <Summary
+              items={[
+                ['Net adet', quantity(exact)],
+                ['Tahmini adet', '≈ ' + quantity(estimates)],
+                ['Stoklu tank', occupied],
+                ['Kayıp', stats.totalFishDeaths],
+              ]}
+            />
+          )}
+          {section === 'production' && (
+            <>
+              <Breakdown
+                series={[
+                  group(
+                    'Tanklara göre net adet',
+                    exact,
+                    (x) => x.tankName,
+                    (x) => x.quantity,
+                    false,
+                  ),
+                  group(
+                    'Tanklara göre tahmini adet',
+                    estimates,
+                    (x) => x.tankName,
+                    (x) => x.quantity,
+                    false,
+                  ),
+                ]}
+              />
+              <Button onClick={() => navigate('/tank-stocks')}>Stok yönetimine git →</Button>
             </>
           )}
           {section === 'stock' && (
             <>
-              {' '}
+              <Breakdown
+                series={[
+                  group(
+                    'Net stok · türler',
+                    exact,
+                    (x) => x.fishTypeName,
+                    (x) => x.quantity,
+                    false,
+                  ),
+                  group(
+                    'Tahmini stok · türler',
+                    estimates,
+                    (x) => x.fishTypeName,
+                    (x) => x.quantity,
+                    false,
+                  ),
+                ]}
+              />
+              <Typography mb={2} variant="body2">
+                Aşağıdaki değerler ve dağılımlar net sayımları esas alır. Kayıplar tüm sayımları kapsar.
+              </Typography>
               {/* İkinci Sıra İstatistikler */}
               <Grid container spacing={3} sx={{ mb: 4 }}>
                 <Grid item xs={12} sm={6} md={3}>
                   <StatCard
                     title="Stok Değeri"
-                    value={formatTurkishCurrency(stats.stockValue)}
-                    subtitle={`${stats.stockCount} adet ürün`}
+                    value={formatTurkishCurrency(exact.reduce((n, x) => n + x.quantity * (x.unitCost || 0), 0))}
+                    subtitle={`${quantity(exact)} adet ürün`}
                     icon="stock"
                     color="primary"
                   />
@@ -335,9 +444,9 @@ const DashboardPage = () => {
                   <StatCard
                     title="Tahmini Satış Değeri"
                     value={formatTurkishCurrency(
-                      tankStocks.reduce((sum, s) => sum + s.quantity * (s.estimatedPrice || 0), 0),
+                      exact.reduce((sum, s) => sum + s.quantity * (s.estimatedPrice || 0), 0),
                     )}
-                    subtitle={`${tankStocks.filter((s) => (s.estimatedPrice || 0) > 0).length} fiyatlı stok`}
+                    subtitle={`${exact.filter((s) => (s.estimatedPrice || 0) > 0).length} fiyatlı stok`}
                     icon="revenue"
                     color="info"
                   />
@@ -345,8 +454,8 @@ const DashboardPage = () => {
                 <Grid item xs={12} sm={6} md={3}>
                   <StatCard
                     title="Düşük Stok"
-                    value={stats.lowStockCount}
-                    subtitle="Uyarı gerektiren ürün"
+                    value={exact.filter((x) => x.quantity < 50).length}
+                    subtitle="50 adedin altındaki kayıtlar"
                     icon="warning"
                     color="warning"
                   />
@@ -364,10 +473,10 @@ const DashboardPage = () => {
               {/* Tank Analizi */}
               <Grid container spacing={3}>
                 <Grid item xs={12} lg={6}>
-                  <TankOverview tanks={tanks} tankStocks={tankStocks} />
+                  <TankOverview tanks={tanks} tankStocks={exact} />
                 </Grid>
                 <Grid item xs={12} lg={6}>
-                  <TankStockDistribution tankStocks={tankStocks} />
+                  <TankStockDistribution tankStocks={exact} />
                 </Grid>
               </Grid>
             </>

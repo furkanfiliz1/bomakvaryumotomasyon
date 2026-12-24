@@ -1,3 +1,7 @@
+import PeriodOverview from './PeriodOverview';
+import { PeriodPicker } from 'src/components/Workspace';
+import { useState } from 'react';
+import { Tabs, Tab } from '@mui/material';
 import { Box, Typography, useTheme, Grid, Card, CardContent, CardActionArea, Stack, Chip } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -24,6 +28,7 @@ const ReportsPage = () => {
   const theme = useTheme();
   const navigate = useNavigate();
 
+  const [analysis, setAnalysis] = useState(false);
   const reports: ReportCardData[] = [
     {
       title: 'Satış İstatistikleri',
@@ -97,7 +102,15 @@ const ReportsPage = () => {
         </Typography>
       </Box>
 
-      {/* Rapor Kartları */}
+      <div className="bom-switch">
+        <Tabs value={Number(analysis)} onChange={(_, v) => setAnalysis(v === 1)}>
+          <Tab label="Raporlar" />
+          <Tab icon={<BarChartIcon />} iconPosition="start" label="Analiz" />
+        </Tabs>
+        <PeriodPicker />
+      </div>
+      {analysis && <PeriodOverview />}
+
       <Grid container spacing={3}>
         {reports.map((report, index) => (
           <Grid item xs={12} sm={6} md={4} lg={3} key={index}>
@@ -109,8 +122,12 @@ const ReportsPage = () => {
                   transform: 'translateY(-4px)',
                   boxShadow: theme.shadows[8],
                 },
-              }}>
-              <CardActionArea onClick={() => navigate(report.path)} sx={{ height: '100%', p: 2 }}>
+              }}
+            >
+              <CardActionArea
+                onClick={() => navigate(report.path, { state: { analysis } })}
+                sx={{ height: '100%', p: 2 }}
+              >
                 <CardContent>
                   <Stack spacing={2}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -124,7 +141,8 @@ const ReportsPage = () => {
                           justifyContent: 'center',
                           bgcolor: `${report.color}20`,
                           color: report.color,
-                        }}>
+                        }}
+                      >
                         {report.icon}
                       </Box>
                       {report.badge && (
@@ -139,6 +157,7 @@ const ReportsPage = () => {
                     <Box>
                       <Typography variant="h6" sx={{ fontWeight: 600, mb: 1 }}>
                         {report.title}
+                        {analysis ? ' · Analiz' : ''}
                       </Typography>
                       <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>
                         {report.description}
