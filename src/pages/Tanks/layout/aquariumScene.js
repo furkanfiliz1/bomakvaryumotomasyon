@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { wallSegments, extent } from '../../../utils/layout';
+import { moveWalk, walkable, walkSpawn, rackViewpoint } from '../../../utils/walkNavigation';
 import { partitions, sectionName } from '../../../utils/partitions';
 
 export function mountScene(canvas, props) {
@@ -18,6 +19,88 @@ export function mountScene(canvas, props) {
   sun.position.set(6, 9, 4);
   scene.add(sun);
   const { x, z, w, d } = extent(room.outline);
+  const racks = plan.racks.filter((r) => r.roomId === room.id);
+  const walkSpace = { room, racks };
+  let mode = 'overview',
+    walk,
+    blocked = false,
+    keys = new Set(),
+    lastMap = 0;
+  const notify = (force = false) => {
+    const now = performance.now();
+    if (!force && now - lastMap < 80) return;
+    lastMap = now;
+    const direction = camera.getWorldDirection(new T.Vector3());
+    props().cameraChanged({
+      mode,
+      x: camera.position.x,
+      z: camera.position.z,
+      height: camera.position.y,
+      yaw: Math.atan2(direction.x, direction.z),
+    });
+  };
+  function look() {
+    if (!walk) return;
+    camera.position.set(walk.x, walk.height, walk.z);
+    const cp = Math.cos(walk.pitch);
+    camera.lookAt(
+      walk.x + Math.sin(walk.yaw) * cp,
+      walk.height + Math.sin(walk.pitch),
+      walk.z + Math.cos(walk.yaw) * cp,
+    );
+    camera.updateMatrixWorld();
+    dirty = true;
+    notify();
+  }
+  const eyeHeight = () => Math.max(20, Math.min(145, room.h - 15));
+  function enterWalk(position, yaw) {
+    if (blocked) return false;
+    const p = position || (walk && walkable(walkSpace, walk) ? walk : walkSpawn(walkSpace));
+    if (!p || !walkable(walkSpace, p)) return false;
+    mode = 'walk';
+    controls.enabled = false;
+    keys.clear();
+    walk = {
+      x: p.x,
+      z: p.z,
+      height: position ? eyeHeight() : walk?.height || eyeHeight(),
+      yaw: yaw ?? walk?.yaw ?? Math.atan2(x + w / 2 - p.x, z + d / 2 - p.z),
+      pitch: position ? 0 : walk?.pitch || 0,
+    };
+    look();
+    notify(true);
+    canvas.focus({ preventScroll: true });
+    return true;
+  }
+  function goToRack(id) {
+    const rack = racks.find((r) => r.id === id),
+      target = rack && rackViewpoint(walkSpace, rack);
+    return !!target && enterWalk(target.position, target.yaw);
+  }
+  function moveKey(key, on) {
+    if (on && mode === 'walk' && !blocked) keys.add(key);
+    else keys.delete(key);
+  }
+  function stepWalk(dt) {
+    if (mode !== 'walk' || blocked || !walk || !keys.size) return;
+    const forward = Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown'));
+    const side = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
+    const height = Number(keys.has('e')) - Number(keys.has('q'));
+    if (!forward && !side && !height) return;
+    const speed = ((keys.has('shift') ? 245 : 120) * dt) / Math.max(1, Math.hypot(forward, side));
+    const p = moveWalk(
+      walkSpace,
+      walk,
+      (Math.sin(walk.yaw) * forward - Math.cos(walk.yaw) * side) * speed,
+      (Math.cos(walk.yaw) * forward + Math.sin(walk.yaw) * side) * speed,
+    );
+    const y = Math.max(20, Math.min(Math.max(20, room.h - 15), walk.height + height * 80 * dt));
+    if (p.x !== walk.x || p.z !== walk.z || y !== walk.height) {
+      Object.assign(walk, p, { height: y });
+      look();
+    }
+  }
+
   const ground = new T.Shape(room.outline.map((p) => new T.Vector2(p.x, -p.z)));
   const floor = new T.Mesh(
     new T.ShapeGeometry(ground),
@@ -84,7 +167,7 @@ export function mountScene(canvas, props) {
   function pose(x, y, z, angle) {
     return new T.Matrix4().makeRotationY((-angle * Math.PI) / 180).setPosition(x, y, z);
   }
-  for (const r of plan.racks.filter((a) => a.roomId === room.id)) {
+  for (const r of racks) {
     const base = pose(r.x, 0, r.z, r.angle);
     const top = Math.max(...r.shelfHeights) + 53;
     for (const a of [-1, 1])
@@ -262,6 +345,9 @@ export function mountScene(canvas, props) {
     });
   }
   function reset() {
+    mode = 'overview';
+    keys.clear();
+    controls.enabled = true;
     const distance = Math.max(w / Math.min(camera.aspect, 1.3), d, 250) * 1.33;
     controls.target.set(x + w / 2, 65, z + d / 2);
     camera.position.copy(controls.target).add(new T.Vector3(distance * 0.18, distance * 0.57, distance));
@@ -269,6 +355,7 @@ export function mountScene(canvas, props) {
     camera.updateProjectionMatrix();
     controls.update();
     dirty = true;
+    notify(true);
   }
   function resize() {
     const width = canvas.clientWidth,
@@ -285,14 +372,34 @@ export function mountScene(canvas, props) {
   reset();
   controls.addEventListener('change', () => {
     dirty = true;
+    if (mode === 'overview') notify();
   });
   const ray = new T.Raycaster();
   let down;
   function start(e) {
-    down = e.isPrimary ? [e.clientX, e.clientY] : null;
+    if (!e.isPrimary || blocked) return;
+    down = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, dragged: false };
+    if (mode === 'walk') {
+      canvas.setPointerCapture(e.pointerId);
+      canvas.focus({ preventScroll: true });
+    }
+  }
+  function drag(e) {
+    if (!down || mode !== 'walk' || blocked || !walk || !e.isPrimary) return;
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.dragged = true;
+    if (down.dragged) {
+      walk.yaw -= (e.clientX - down.lastX) * 0.0045;
+      walk.pitch = Math.max(-1.35, Math.min(1.35, walk.pitch - (e.clientY - down.lastY) * 0.0045));
+      look();
+    }
+    down.lastX = e.clientX;
+    down.lastY = e.clientY;
   }
   function hit(e) {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+    const previous = down;
+    down = undefined;
+    if (blocked || !previous || previous.dragged || Math.hypot(e.clientX - previous.x, e.clientY - previous.y) > 5)
+      return;
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(
       new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2),
@@ -306,12 +413,52 @@ export function mountScene(canvas, props) {
     dirty = true;
     props().select(picked.userData.id, picked.userData.slot);
   }
+  const keyset = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift']);
+  function keydown(e) {
+    const k = e.key.toLowerCase();
+    if (mode !== 'walk' || blocked || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (k === 'escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      reset();
+      return;
+    }
+    if (!keyset.has(k)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    moveKey(k, true);
+  }
+  function keyup(e) {
+    moveKey(e.key.toLowerCase(), false);
+  }
+  function clear() {
+    keys.clear();
+    down = undefined;
+  }
+  const wheel = (e) => {
+    if (mode !== 'walk' || blocked || !walk) return;
+    e.preventDefault();
+    walk.height = Math.max(20, Math.min(Math.max(20, room.h - 15), walk.height - e.deltaY * 0.15));
+    look();
+  };
   canvas.addEventListener('pointerdown', start);
+  canvas.addEventListener('pointermove', drag);
   canvas.addEventListener('pointerup', hit);
+  canvas.addEventListener('pointercancel', clear);
+  canvas.addEventListener('keydown', keydown);
+  canvas.addEventListener('blur', clear);
+  canvas.addEventListener('wheel', wheel, { passive: false });
+  window.addEventListener('keyup', keyup);
+  window.addEventListener('blur', clear);
+  document.addEventListener('visibilitychange', clear);
   let frame,
-    last = 0;
+    last = 0,
+    lastTick = 0;
   function loop(now) {
     frame = requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (now - lastTick) / 1000);
+    lastTick = now;
+    if (!document.hidden) stepWalk(dt);
     if (document.hidden || (!dirty && (paused || !fish.length || now - last < (fish.length > 90 ? 65 : 34)))) return;
     if (!paused) time += Math.min(0.09, (now - last) / 1000);
     last = now;
@@ -322,6 +469,15 @@ export function mountScene(canvas, props) {
   frame = requestAnimationFrame(loop);
   return {
     reset,
+    enterWalk: () => enterWalk(),
+    jump: (p) => enterWalk(p, walk?.yaw),
+    goToRack,
+    moveKey,
+    block: (val) => {
+      blocked = val;
+      if (val) clear();
+      controls.enabled = !val && mode === 'overview';
+    },
     refresh,
     pause: (val) => {
       paused = val;
@@ -332,6 +488,14 @@ export function mountScene(canvas, props) {
       controls.dispose();
       canvas.removeEventListener('pointerdown', start);
       canvas.removeEventListener('pointerup', hit);
+      canvas.removeEventListener('pointermove', drag);
+      canvas.removeEventListener('pointercancel', clear);
+      canvas.removeEventListener('keydown', keydown);
+      canvas.removeEventListener('blur', clear);
+      canvas.removeEventListener('wheel', wheel);
+      window.removeEventListener('keyup', keyup);
+      window.removeEventListener('blur', clear);
+      document.removeEventListener('visibilitychange', clear);
       release(scene);
       unit.dispose();
       pickMat.dispose();

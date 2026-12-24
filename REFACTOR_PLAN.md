@@ -112,3 +112,9 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - Yeni tankın varsayılan otomatik konumu uygun boşluğu kullanır; alan parçalıysa sadece hedef raftaki tankları hizalar. Kimlikler, numaralar ve diğer raflar değişmez.
 
 - Yeni set varsayılanları: 150 × 50 cm, metal, 3 raf, ilk raf 0 cm, aralık 70 cm, dönüş 270°, raf başına 1 tank. Konum odaya göre hesaplanır. Set eni/derinliği ve tank adedi değiştiğinde otomatik tank ölçüleri güncellenir; ardından kullanıcı kendi ölçüsünü girebilir.
+
+## 25 Aralık 2026 · 3D gezinme
+
+- Genel bakış (orbit) korunur; gezinme modunda WASD/oklar, sürükleyerek bakış, Q/E kamera yüksekliği, Shift hızlı hareket ve Esc ile genel bakış. Mobil webde basılı tutulan yön/yükseklik butonları var. Gezinmede geometri kısayolları devre dışıdır.
+- Gerçek oda konturunda, döndürülmüş setlerin ayak izinde ve 15 cm kamera yarıçapıyla çarpışma denetimi. Dar/kapalı noktaya geçiş engellenir. Mini harita oda içi geçiş ve set önüne güvenli hızlı konumlanma sağlar. Odalar arası geçiş şu aşamada oda seçicisinden yapılır.
+- Akvaryum seçimi ve canlı stok işlemleri korunur. Balık animasyonu durdurulabilir; WebGL açılmazsa önden görünüm kullanılabilir.

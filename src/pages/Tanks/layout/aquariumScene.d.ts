@@ -1,10 +1,16 @@
-import type { SceneProps } from './Scene';
+import type { Point } from '../../../types/layout';
+import type { SceneRuntimeProps } from './Scene';
 export function mountScene(
   canvas: HTMLCanvasElement,
-  props: () => SceneProps,
+  props: () => SceneRuntimeProps,
 ): {
-  refresh: (live: SceneProps['live'], stocks: SceneProps['stocks']) => void;
+  refresh: (live: SceneRuntimeProps['live'], stocks: SceneRuntimeProps['stocks']) => void;
   reset: () => void;
+  enterWalk: () => boolean;
+  jump: (point: Point) => boolean;
+  goToRack: (rackId: string) => boolean;
+  moveKey: (key: string, pressed: boolean) => void;
+  block: (enabled: boolean) => void;
   pause: (enabled: boolean) => void;
   dispose: () => void;
 };

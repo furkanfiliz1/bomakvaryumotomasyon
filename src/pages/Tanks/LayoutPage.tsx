@@ -403,6 +403,7 @@ export default function LayoutPage() {
     const handler = (e: KeyboardEvent) => {
       if (
         !ready ||
+        view === 'three' ||
         editing ||
         busy ||
         e.defaultPrevented ||

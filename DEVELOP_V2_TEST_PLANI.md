@@ -144,3 +144,7 @@ Hata kaydı için adım numarasını, tarayıcıyı, ekran boyutunu, girdi değe
 - [ ] Çizimde rafın + işareti ve sağ panelde ilgili rafın Akvaryum ekle butonu doğru rafı önceden seçmeli. Raf sayısını artırınca boş raf açılmalı; mevcut tanklar korunmalı.
 
 - [ ] Yeni set formunda 150 × 50, 0/70/140 raf, 270° ve bir tank varsayılanları. Set enini 175 yapınca tank eni 175 olmalı; iki tank seçince 87,5 olmalı. Tekrar 150 en ve iki tankta 75 cm, derinlik 60 yapılınca tank derinliği 60 olmalı.
+
+- [ ] 3D Genel bakış ve Gezinme modları arasında geç; WASD/oklar ve sürükleme ile aralardan yürü. Q/E kamera yüksekliğini, Shift hızı değiştirmeli. Esc genel bakışa dönmeli. Gezinirken yerleşim geometrisi değişmemeli.
+- [ ] Sete git menüsü veya mini haritada set seç; uygun ön boşluğa geçmeli. Duvar/set içine tıklayınca geçmemeli; dar koridorda uyarı göstermeli. Kamera konumu mini haritada takip edilmeli.
+- [ ] 3D tankı tıkla, sağ panelde stok bilgisi açılmalı; balık hareketi durdurulabilmeli. Mobil yön tuşlarını basılı tutarak gez; bırakınca durmalı.

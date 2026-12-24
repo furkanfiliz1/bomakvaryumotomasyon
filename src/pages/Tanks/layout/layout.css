@@ -519,3 +519,129 @@
   min-height: 27px;
   font-size: 12px;
 }
+
+/* Walk mode keeps navigation separate from layout editing. */
+.aq-walk-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.aq-walk-toolbar select {
+  min-width: 125px;
+  max-width: 55%;
+}
+.aq-walk-map {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: clamp(108px, 30%, 195px);
+  background: #ffffffed;
+  border-radius: 10px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 3px 12px #0004;
+}
+.aq-walk-map svg {
+  width: 100%;
+  height: clamp(80px, 20vh, 148px);
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+.aq-walk-map svg g[role='button'] {
+  cursor: pointer;
+}
+.aq .aq-walk-map button {
+  padding: 4px 6px;
+  font-size: 12px;
+  min-height: 28px;
+}
+.aq-walk-controls {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  touch-action: none;
+}
+.aq-walk-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 34px);
+  grid-template-rows: repeat(2, 34px);
+  gap: 3px;
+}
+.aq-walk-dpad button:first-child {
+  grid-column: 2;
+}
+.aq-walk-dpad button:nth-child(2) {
+  grid-row: 2;
+  grid-column: 1;
+}
+.aq-walk-dpad button:nth-child(3) {
+  grid-row: 2;
+  grid-column: 2;
+}
+.aq-walk-dpad button:nth-child(4) {
+  grid-row: 2;
+  grid-column: 3;
+}
+.aq .aq-walk-dpad button {
+  padding: 0;
+  font-size: 18px;
+  user-select: none;
+  touch-action: none;
+}
+.aq-walk-height {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+}
+.aq .aq-walk-height button {
+  min-height: 27px;
+  font-size: 11px;
+  padding: 4px;
+  touch-action: none;
+}
+.aq-walk-height small {
+  color: white !important;
+}
+.aq-scene-actions {
+  left: auto;
+  justify-content: end;
+}
+.aq-walk-notice {
+  color: #9c4a13 !important;
+  background: #fff2d7;
+  padding: 8px;
+  border-radius: 6px;
+}
+@media (max-width: 600px) {
+  .aq-walk-map {
+    width: 115px;
+    top: 6px;
+    right: 6px;
+  }
+  .aq-walk-map svg {
+    height: 90px;
+  }
+  .aq-walk-controls {
+    left: 6px;
+    bottom: 6px;
+    gap: 5px;
+  }
+  .aq-scene-actions {
+    bottom: 6px;
+    right: 6px;
+    max-width: 110px;
+  }
+  .aq-scene-actions button {
+    font-size: 10px !important;
+    padding: 5px !important;
+  }
+}
