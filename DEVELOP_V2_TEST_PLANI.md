@@ -136,3 +136,6 @@ Hata kaydı için adım numarasını, tarayıcıyı, ekran boyutunu, girdi değe
 - [ ] Seti Ctrl/Cmd+C ile kopyala, başka oda/katta Ctrl/Cmd+V ile iki kere yapıştır; ölçüler, raflar, sump ve malzeme korunmalı, kodlar devam etmeli, balıklar kopyalanmamalı.
 - [ ] 140 cm sete 141 cm tank gir; reddedilmeli. 60 cm tank bulunan rafa en fazla 80 cm eklenebilmeli.
 - [ ] Seti ve akvaryumu düzenle; sağ panelde alanlar açılmalı, çizim görünür kalmalı. İptal değişiklik yapmamalı, Kaydet taslağı güncellemeli.
+
+- [ ] Oda, set ve akvaryuma sırayla tıkla; sağ panelde ilgili özellik alanları doğrudan görünmeli, Düzenle butonu veya modal olmamalı. Taslağa uygula, seçimi değiştir, geri dönerek kaydı kontrol et.
+- [ ] 720 px ve daha kısa ekran yüksekliğinde Set ekle; içerik kaydırılırken İptal ve Taslağa kaydet düğmeleri görünür kalmalı.

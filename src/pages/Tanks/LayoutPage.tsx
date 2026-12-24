@@ -49,14 +49,30 @@ import { LayoutForm, Edit } from './layout/LayoutForm';
 import { StockDialog, FishTask } from './layout/StockDialog';
 import './layout/layout.css';
 const Scene = lazy(() => import('./layout/Scene'));
-type Selection = { floor?: string; room?: string; rack?: string; tank?: string; slot?: string; view: View };
+type Selection = {
+  floor?: string;
+  room?: string;
+  rack?: string;
+  tank?: string;
+  slot?: string;
+  view: View;
+  target?: GeometryKind;
+};
 function focus(p: Plan, id?: string, view?: View, slot?: string): Selection {
   const t = p.tanks.find((t) => t.id === id),
     r = p.racks.find((r) => r.id === (t?.rackId || id)),
     m = p.rooms.find((m) => m.id === (r?.roomId || id));
   const floor = m?.floorId || p.floors.find((f) => f.id === id)?.id || p.floors[0]?.id;
   const room = m?.id || p.rooms.find((q) => q.floorId === floor)?.id;
-  return { floor, room, rack: r?.id, tank: t?.id, slot, view: view || (t || r ? 'front' : m ? 'plan' : 'floor') };
+  return {
+    floor,
+    room,
+    rack: r?.id,
+    tank: t?.id,
+    slot,
+    target: t ? 'tank' : r ? 'rack' : m ? 'room' : 'floor',
+    view: view || (t || r ? 'front' : m ? 'plan' : 'floor'),
+  };
 }
 const text = (e: unknown) => (e instanceof Error ? e.message : 'İşlem tamamlanamadı.');
 export default function LayoutPage() {
@@ -82,6 +98,7 @@ export default function LayoutPage() {
     [confirming, setConfirming] = useState(false),
     [removal, setRemoval] = useState<{ kind: GeometryKind; id: string; name: string }>();
   const [clipboard, setClipboard] = useState<RackClipboard>();
+  const [inspectorReset, resetInspector] = useState(0);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [toast, setToast] = useState(''),
@@ -116,7 +133,16 @@ export default function LayoutPage() {
   const assigned = plan.tanks.filter((t) => existing.has(t.id));
   const setList = plan.racks.filter((r) => r.roomId === room?.id);
   const tankList = plan.tanks.filter((t) => t.rackId === rack?.id);
-  const inlineEdit = !!form?.edit && (form.kind === 'rack' || form.kind === 'tank');
+  const inspectorKind = tank
+    ? 'tank'
+    : rack
+      ? 'rack'
+      : room && sel.target !== 'floor'
+        ? 'room'
+        : floor
+          ? 'floor'
+          : undefined;
+  const inspectorItem = inspectorKind ? { floor, room, rack, tank }[inspectorKind] : undefined;
   const editing = !!form || !!action || !!confirming || !!removal;
   const area = drawing === 'floor' ? floor : room;
   const report = (e: unknown) => setError(text(e));
@@ -217,7 +243,6 @@ export default function LayoutPage() {
     );
   }
   function pick(id: string, enter = false, slot?: string) {
-    if (inlineEdit) return;
     const next = focus(plan, id, enter ? undefined : view, slot);
     setSel(next);
     if (enter && next.tank && !liveError && !conflict) {
@@ -233,7 +258,6 @@ export default function LayoutPage() {
     }
   }
   function edit(kind: Edit['kind'], isEdit = false, doorId?: string) {
-    if (inlineEdit) return;
     if (drawing) return setToast('Önce çizimi bitir veya iptal et.');
     setForm({ kind, edit: isEdit, doorId });
   }
@@ -285,7 +309,7 @@ export default function LayoutPage() {
     const l = edge(area.outline, point);
     changeCorner(at || l.at(l.length / 2));
   }
-  const object = tank || rack || room;
+  const object = inspectorKind === 'floor' ? undefined : tank || rack || room;
   function modify(dx = 0, dz = 0, angle = 0) {
     if (!object || drawing) return;
     change((p) => {
@@ -297,7 +321,7 @@ export default function LayoutPage() {
       else o.z += dz;
     });
   }
-  function remove(kind: GeometryKind = tank ? 'tank' : rack ? 'rack' : room ? 'room' : 'floor') {
+  function remove(kind: GeometryKind = inspectorKind || 'floor') {
     const item = { floor, room, rack, tank }[kind];
     if (!item) return;
     setRemoval({ kind, id: item.id, name: 'code' in item ? item.code : item.name });
@@ -467,8 +491,8 @@ export default function LayoutPage() {
           aria-pressed={v === view}
           onClick={() => {
             if (v === 'front') setSel(focus(plan, tank?.id || rack?.id || setList[0]?.id, v, section.id));
-            else if (v === 'three') setSel({ ...sel, view: v });
-            else setSel(focus(plan, v === 'plan' ? rack?.id || room?.id : room?.id, v));
+            else if (v === 'three') setSel(focus(plan, tank?.id || rack?.id || room?.id, v, section.id));
+            else setSel(focus(plan, v === 'plan' ? rack?.id || room?.id : floor?.id, v));
           }}
         >
           {v === 'three' && <ViewInAr fontSize="small" />}
@@ -484,11 +508,25 @@ export default function LayoutPage() {
       plan={plan}
       focus={refs}
       free={free}
-      inline={inlineEdit}
       close={() => setForm(undefined)}
       apply={(p, id) => {
-        commit(p, id, inlineEdit ? view : undefined);
+        commit(p, id);
         setForm(undefined);
+      }}
+    />
+  );
+  const inspector = inspectorKind && inspectorItem && (
+    <LayoutForm
+      key={JSON.stringify([inspectorItem, inspectorKind === 'rack' ? tankList : null, inspectorReset])}
+      form={{ kind: inspectorKind, edit: true }}
+      plan={plan}
+      focus={refs}
+      free={free}
+      inline
+      close={() => resetInspector((n) => n + 1)}
+      apply={(p, id) => {
+        commit(p, id, view);
+        setToast('Özellikler taslağa kaydedildi.');
       }}
     />
   );
@@ -511,10 +549,10 @@ export default function LayoutPage() {
           </small>
         </div>
         <div className="aq-tools">
-          <button disabled={!ready || busy || !!drawing || inlineEdit} onClick={() => download()}>
+          <button disabled={!ready || busy || !!drawing} onClick={() => download()}>
             Dışa aktar
           </button>
-          <button disabled={!ready || !!drawing || busy || inlineEdit} onClick={() => file.current?.click()}>
+          <button disabled={!ready || !!drawing || busy} onClick={() => file.current?.click()}>
             Kroki aç
           </button>
           <input
@@ -541,25 +579,12 @@ export default function LayoutPage() {
               }
             }}
           />
-          <Button
-            variant="outlined"
-            disabled={!dirty || !!drawing || busy || conflict || inlineEdit}
-            onClick={() => save()}
-          >
+          <Button variant="outlined" disabled={!dirty || !!drawing || busy || conflict} onClick={() => save()}>
             Taslağı kaydet
           </Button>
           <Button
             variant="contained"
-            disabled={
-              !dirty ||
-              !inventoryReady ||
-              !plan.tanks.length ||
-              !!drawing ||
-              busy ||
-              conflict ||
-              !!liveError ||
-              inlineEdit
-            }
+            disabled={!dirty || !inventoryReady || !plan.tanks.length || !!drawing || busy || conflict || !!liveError}
             onClick={() => setConfirming(true)}
           >
             Planı uygula
@@ -613,7 +638,7 @@ export default function LayoutPage() {
       )}
       {ready && (
         <fieldset className="aq-pane" disabled={busy}>
-          <fieldset className="aq-list" disabled={inlineEdit}>
+          <fieldset className="aq-list">
             <div className="aq-row">
               <b>Katlar</b>
               <button onClick={() => edit('floor')} disabled={!!drawing}>
@@ -647,7 +672,7 @@ export default function LayoutPage() {
                   <button
                     key={q.id}
                     disabled={!!drawing}
-                    aria-pressed={room?.id === q.id}
+                    aria-pressed={inspectorKind !== 'floor' && room?.id === q.id}
                     onClick={() => setSel(focus(plan, q.id, 'plan'))}
                   >
                     {q.name}
@@ -693,11 +718,9 @@ export default function LayoutPage() {
                 {room && view !== 'floor' ? ' / ' + room.name : ''}
                 {rack && view === 'front' ? ' / ' + rack.name : ''}
               </strong>
-              <fieldset className="aq-switch" disabled={inlineEdit}>
-                {navigation}
-              </fieldset>
+              <fieldset className="aq-switch">{navigation}</fieldset>
             </div>
-            <fieldset className="aq-tools aq-edit-tools" disabled={inlineEdit}>
+            <fieldset className="aq-tools aq-edit-tools">
               {drawing ? (
                 <>
                   <button onClick={() => finish(true)}>İptal</button>
@@ -722,7 +745,7 @@ export default function LayoutPage() {
                   <button onClick={() => begin('room')} disabled={!room}>
                     Köşeleri düzenle
                   </button>
-                  {room && rack && <button onClick={() => setSel(focus(plan, room.id, 'plan'))}>Odayı düzenle</button>}
+                  {room && rack && <button onClick={() => setSel(focus(plan, room.id, 'plan'))}>Odaya dön</button>}
                   <button onClick={() => edit('rack')} disabled={!room}>
                     + Set
                   </button>
@@ -743,7 +766,13 @@ export default function LayoutPage() {
                   </button>
                   <button disabled={!object && !floor} onClick={() => remove()} title="Plandan kaldır">
                     <DeleteOutline fontSize="small" />
-                    {tank ? 'Akvaryumu kaldır' : rack ? 'Seti kaldır' : room ? 'Odayı kaldır' : 'Katı kaldır'}
+                    {inspectorKind === 'tank'
+                      ? 'Akvaryumu kaldır'
+                      : inspectorKind === 'rack'
+                        ? 'Seti kaldır'
+                        : inspectorKind === 'room'
+                          ? 'Odayı kaldır'
+                          : 'Katı kaldır'}
                   </button>
                   <button className="aq-primary" onClick={() => fishTask('add')} disabled={!ref}>
                     + Balık ekle
@@ -788,7 +817,6 @@ export default function LayoutPage() {
                 {...refs}
                 plan={plan}
                 view={view}
-                readOnly={inlineEdit}
                 live={active}
                 stocks={data.stocks}
                 drawing={drawing}
@@ -816,9 +844,7 @@ export default function LayoutPage() {
             </div>
           </section>
           <aside className="aq-info">
-            {inlineEdit ? (
-              layoutForm
-            ) : drawing && area ? (
+            {drawing && area ? (
               <>
                 <b>{area.name} · Köşeler</b>
                 <p>Yeni köşe seçili noktadan sonra eklenir.</p>
@@ -845,24 +871,17 @@ export default function LayoutPage() {
               </>
             ) : (
               <>
-                {floor && view === 'floor' && (
+                {inspector}
+                {inspectorKind === 'floor' && floor && (
                   <>
-                    <h3>{floor.name}</h3>
-                    <button onClick={() => edit('floor', true)}>Kat bilgisi</button>
                     <button onClick={() => begin('floor')}>Kat sınırını düzenle</button>
                     <button className="aq-danger" onClick={() => remove('floor')}>
                       Katı kaldır
                     </button>
                   </>
                 )}
-                {room && !rack && (
+                {inspectorKind === 'room' && room && (
                   <>
-                    <h3>{room.name}</h3>
-                    <small>
-                      {areas[room.kind]} · {Math.round(extent(room.outline).w)} × {Math.round(extent(room.outline).d)}{' '}
-                      cm
-                    </small>
-                    <button onClick={() => edit('room', true)}>Alanı düzenle</button>
                     <button className="aq-danger" onClick={() => remove('room')}>
                       Odayı kaldır
                     </button>
@@ -910,11 +929,6 @@ export default function LayoutPage() {
                 )}
                 {rack && !tank && (
                   <>
-                    <h3>{rack.name}</h3>
-                    <small>
-                      {rack.w} × {rack.d} cm · {rack.shelfHeights.length} raf
-                    </small>
-                    <button onClick={() => edit('rack', true)}>Seti ve rafları düzenle</button>
                     <button className="aq-danger" onClick={() => remove('rack')}>
                       Seti kaldır
                     </button>
@@ -932,13 +946,12 @@ export default function LayoutPage() {
                 {tank && rack && (
                   <>
                     <div className="aq-row">
-                      <h3>{tank.code}</h3>
+                      <b>{tank.code}</b>
                       <button onClick={() => setSel(focus(plan, rack.id, 'front'))}>Sete dön</button>
                     </div>
                     <small>
                       {tank.w} × {tank.d} × {tank.h} cm · {+((tank.w * tank.d * tank.h) / 1000).toFixed(1)} L brüt
                     </small>
-                    <button onClick={() => edit('tank', true)}>Akvaryumu düzenle</button>
                     <button className="aq-danger" onClick={() => remove('tank')}>
                       Akvaryumu kaldır
                     </button>
@@ -1047,13 +1060,13 @@ export default function LayoutPage() {
             {carry.fishTypeName} · {portion(carry)}
           </strong>{' '}
           {carry.tankName} {carry.sectionName} → Hedef tankı veya bölmeyi seç{' '}
-          <button onClick={() => fishTask('move', carry)} disabled={!ref || inlineEdit}>
+          <button onClick={() => fishTask('move', carry)} disabled={!ref}>
             Hedef seç
           </button>
           <button onClick={() => setCarry(undefined)}>Vazgeç</button>
         </div>
       )}
-      {form && !inlineEdit && layoutForm}
+      {form && layoutForm}
       {action && (
         <StockDialog
           task={action}

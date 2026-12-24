@@ -99,3 +99,8 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - Ctrl/Cmd+C ve Ctrl/Cmd+V, ayrıca görünür Kopyala/Yapıştır düğmeleri seçili setin geometrisini yeni oda/katta yeni tank kimlikleri ve devam eden önek numaralarıyla oluşturur. Canlı stoklar kopyalanmaz; Ctrl+D mevcut çoğaltma kısayolu olarak kalır.
 - Set ve akvaryum düzenleme formları çizim görünürken sağ panelde açılır. Ekleme formları modal kalır. Kaydet ya da iptal etmeden başka nesneye geçilmez.
 - Set eni, derinliği ve raf başına toplam tank eni denetlenir; tank girişinde kalan en gösterilir. Eski fazla ölçülü taslaklar açılabilir ve düzeltilebilir, geçersiz plan uygulanamaz.
+
+## Yerleşim editörü: doğrudan özellikler
+
+- Kat, oda, set ve akvaryum seçildiğinde sağ panelde özellikleri doğrudan düzenlenebilir. Düzenle düğmesi veya modal gerekmez. Değişiklikleri Taslağa uygula ile kaydet; yeni nesneye geçilebilir, çizim kilitlenmez.
+- Ekleme modallarında kaydırılabilir içerik ile İptal/Kaydet eylemleri ayrıldı; kısa ekranlarda da eylemler görünür.

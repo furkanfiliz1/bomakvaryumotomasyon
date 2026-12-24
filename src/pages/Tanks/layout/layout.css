@@ -459,3 +459,28 @@
 .aq-inline-actions .MuiButton-root {
   text-transform: none;
 }
+
+/* Preserve the action row on short screens; only the form body scrolls. */
+.aq-layout-dialog-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.aq-layout-dialog-form > .MuiDialogTitle-root,
+.aq-layout-dialog-form > .MuiDialogActions-root {
+  flex: 0 0 auto;
+}
+.aq-layout-dialog-form > .MuiDialogContent-root {
+  min-height: 0;
+  overflow-y: auto;
+}
+.aq-inline-form .aq-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.aq-inline-form .aq-fields label:has(input[name='name']),
+.aq-inline-form .aq-fields label:has(select[name='room']),
+.aq-inline-form .aq-fields label:has(select[name='rack']),
+.aq-inline-form .aq-fields label:has(input[type='checkbox']) {
+  grid-column: 1 / -1;
+}

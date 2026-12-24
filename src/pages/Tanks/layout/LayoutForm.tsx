@@ -69,6 +69,7 @@ export function LayoutForm({
   const remainingWidth = targetRack ? rackRemainingWidth(plan, targetRack, level, t?.id) : 0;
   const [reset, setReset] = useState(!edit);
   const [error, setError] = useState('');
+  const [changed, setChanged] = useState(false);
   const [wall, setWall] = useState(door?.edge || 0);
   const size = area
     ? extent(area.outline)
@@ -440,23 +441,30 @@ export function LayoutForm({
   );
   const actions = (
     <>
-      <Button onClick={close}>İptal</Button>
-      <Button type="submit" variant="contained">
-        Taslağa kaydet
+      <Button onClick={close} disabled={inline && !changed}>
+        {inline ? 'Vazgeç' : 'İptal'}
+      </Button>
+      <Button type="submit" variant="contained" disabled={inline && !changed}>
+        {inline ? 'Taslağa uygula' : 'Taslağa kaydet'}
       </Button>
     </>
   );
   if (inline)
     return (
-      <form className="aq-inline-form" onSubmit={save}>
-        <h3>{title}</h3>
+      <form className="aq-inline-form" onSubmit={save} onChange={() => setChanged(true)}>
+        <h3>
+          {kind === 'floor' ? floor?.name : kind === 'room' ? room?.name : kind === 'rack' ? rack?.name : tank?.code}
+        </h3>
         {fields}
-        <div className="aq-inline-actions">{actions}</div>
+        <div className="aq-inline-actions">
+          {changed && <small>Henüz taslağa uygulanmadı.</small>}
+          {actions}
+        </div>
       </form>
     );
   return (
     <Dialog open onClose={close} maxWidth="sm" fullWidth className="bom-editor">
-      <form onSubmit={save}>
+      <form className="aq-layout-dialog-form" onSubmit={save}>
         <DialogTitle>{title}</DialogTitle>
         <DialogContent>{fields}</DialogContent>
         <DialogActions>{actions}</DialogActions>
