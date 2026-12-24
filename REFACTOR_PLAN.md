@@ -110,3 +110,5 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - Set ön görünümünde ve sağ panelde her raf için bağımsız Akvaryum ekle, tank listesi ve kalan en. Aynı rafta farklı en/derinlik/yükseklik girilebilir. Raf bazında ekleme sonrasında set seçili kalır.
 - Mevcut setin raf adedi/yükseklikleri değiştirilirken mevcut tanklar yeniden şablonlanmaz. Yeni raflar boş açılır; tank bulunan rafı kaldırmak engellenir. İlk kurulumdaki eş ölçülü hızlı şablon korunur.
 - Yeni tankın varsayılan otomatik konumu uygun boşluğu kullanır; alan parçalıysa sadece hedef raftaki tankları hizalar. Kimlikler, numaralar ve diğer raflar değişmez.
+
+- Yeni set varsayılanları: 150 × 50 cm, metal, 3 raf, ilk raf 0 cm, aralık 70 cm, dönüş 270°, raf başına 1 tank. Konum odaya göre hesaplanır. Set eni/derinliği ve tank adedi değiştiğinde otomatik tank ölçüleri güncellenir; ardından kullanıcı kendi ölçüsünü girebilir.

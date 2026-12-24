@@ -142,3 +142,5 @@ Hata kaydı için adım numarasını, tarayıcıyı, ekran boyutunu, girdi değe
 
 - [ ] 175 cm üç raflı sette alt iki rafa 175 cm, üçüncü rafa ayrı ayrı 60/65/50 cm tank ekle; ölçüler farklı kalmalı, alt rafların tankları değişmemeli. Üst raf dolunca ekleme kapanmalı.
 - [ ] Çizimde rafın + işareti ve sağ panelde ilgili rafın Akvaryum ekle butonu doğru rafı önceden seçmeli. Raf sayısını artırınca boş raf açılmalı; mevcut tanklar korunmalı.
+
+- [ ] Yeni set formunda 150 × 50, 0/70/140 raf, 270° ve bir tank varsayılanları. Set enini 175 yapınca tank eni 175 olmalı; iki tank seçince 87,5 olmalı. Tekrar 150 en ve iki tankta 75 cm, derinlik 60 yapılınca tank derinliği 60 olmalı.

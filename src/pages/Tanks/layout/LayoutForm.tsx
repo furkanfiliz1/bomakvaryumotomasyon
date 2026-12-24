@@ -61,8 +61,8 @@ export function LayoutForm({
           : 1,
       ),
     );
-  const [rackW, setRackW] = useState(String(r?.w || 200));
-  const [rackD, setRackD] = useState(String(r?.d || 60));
+  const [rackW, setRackW] = useState(String(r?.w || 150));
+  const [rackD, setRackD] = useState(String(r?.d || 50));
   const [gridW, setGridW] = useState<string>();
   const [gridD, setGridD] = useState<string>();
   const [targetRackId, setTargetRackId] = useState(t?.rackId || rack?.id || '');
@@ -277,7 +277,10 @@ export function LayoutForm({
                 step="any"
                 required
                 value={rackW}
-                onChange={(e) => setRackW(e.target.value)}
+                onChange={(e) => {
+                  setRackW(e.target.value);
+                  setGridW(undefined);
+                }}
               />
             </label>
             <label>
@@ -290,7 +293,10 @@ export function LayoutForm({
                 step="any"
                 required
                 value={rackD}
-                onChange={(e) => setRackD(e.target.value)}
+                onChange={(e) => {
+                  setRackD(e.target.value);
+                  setGridD(undefined);
+                }}
               />
             </label>
             {edit && (
@@ -327,15 +333,18 @@ export function LayoutForm({
                     min="0"
                     max="20"
                     value={each}
-                    onChange={(e) => setEach(e.target.value)}
+                    onChange={(e) => {
+                      setEach(e.target.value);
+                      setGridW(undefined);
+                    }}
                     required
                   />
                 </label>
                 <strong className="span">
                   {levels} raf × {each} tank = {+levels * +each} akvaryum
                 </strong>
-                {input('first', 'İlk raf · cm', r?.shelfHeights[0] ?? 45, 0)}
-                {input('gap', 'Raf aralığı · cm', 65)}
+                {input('first', 'İlk raf · cm', r?.shelfHeights[0] ?? 0, 0)}
+                {input('gap', 'Raf aralığı · cm', 70)}
                 {+each > 0 && (
                   <>
                     <label>
@@ -347,7 +356,7 @@ export function LayoutForm({
                         max={+rackW / Math.max(1, +each)}
                         step="any"
                         required
-                        value={gridW ?? Math.min(200, +rackW / Math.max(1, +each))}
+                        value={gridW ?? (+each <= 1 ? +rackW : Math.floor((+rackW / Math.max(1, +each)) * 100) / 100)}
                         onChange={(e) => setGridW(e.target.value)}
                       />
                     </label>
@@ -360,7 +369,7 @@ export function LayoutForm({
                         max={+rackD}
                         step="any"
                         required
-                        value={gridD ?? Math.min(50, +rackD)}
+                        value={gridD ?? +rackD}
                         onChange={(e) => setGridD(e.target.value)}
                       />
                     </label>
@@ -396,7 +405,7 @@ export function LayoutForm({
                       i + 1 + '. raf yüksekliği',
                       r?.shelfHeights[i] ??
                         (r?.shelfHeights[r.shelfHeights.length - 1] || 0) +
-                          65 * (i - (r?.shelfHeights.length || 0) + 1),
+                          70 * (i - (r?.shelfHeights.length || 0) + 1),
                       0,
                       1000,
                     )}
@@ -406,7 +415,7 @@ export function LayoutForm({
             )}
             {input('x', 'Merkez X', r?.x ?? rack?.x ?? c.x, -50000)}
             {input('z', 'Merkez Y', r?.z ?? (rack ? rack.z + rack.d / 2 + 40 : c.z), -50000)}
-            {input('angle', 'Dönüş · °', r?.angle || 0, -360, 360)}
+            {input('angle', 'Dönüş · °', r?.angle ?? 270, -360, 360)}
             <label>
               Gövde
               <select name="material" defaultValue={r?.material}>
