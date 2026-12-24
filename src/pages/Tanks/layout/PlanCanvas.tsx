@@ -12,6 +12,8 @@ type Props = Focus & {
   live: Tank[];
   stocks: TankStock[];
   drawing?: 'floor' | 'room';
+  selectedPoint: number;
+  onCornerSelect: (index: number) => void;
   onSelect: (id: string, enter: boolean, slot?: string) => void;
   change: (next: Plan) => void;
   rotate: () => void;
@@ -65,6 +67,7 @@ type Drag = {
   slot?: string;
   idx?: number;
   box: Box;
+  inverse: DOMMatrix;
   source: Plan;
   changed: boolean;
   pan: boolean;
@@ -79,6 +82,8 @@ export default function PlanCanvas({
   live,
   stocks,
   drawing,
+  selectedPoint,
+  onCornerSelect,
   onSelect,
   change,
   rotate,
@@ -96,10 +101,12 @@ export default function PlanCanvas({
     [camera, setCamera] = useState<Box>(),
     [pan, setPan] = useState(false),
     [neighbor, setNeighbor] = useState(true);
-  const gesture = useRef<Drag>(),
+  const latest = useRef<Plan>(),
+    gesture = useRef<Drag>(),
     last = useRef({ id: '', time: 0 });
   const model = preview || plan,
     rooms = model.rooms.filter((r) => r.floorId === floor?.id);
+  const fl = model.floors.find((f) => f.id === floor?.id);
   const rm = rooms.find((r) => r.id === room?.id);
   const sets = model.racks.filter((r) => r.roomId === room?.id);
   const tanks = model.tanks.filter((t) => t.rackId === rack?.id);
@@ -115,7 +122,7 @@ export default function PlanCanvas({
         ]),
       ]
     : view === 'floor'
-      ? [...(floor?.outline || []), ...outlines]
+      ? [...(fl?.outline || []), ...outlines]
       : rm
         ? [...rm.outline, ...(neighbor ? outlines.map((p) => local(p, rm, true)) : [])]
         : [];
@@ -123,7 +130,7 @@ export default function PlanCanvas({
     gap = Math.max(b.w, b.d) * 0.09 + 8,
     box = camera || { x: b.x - gap, z: b.z - gap, w: b.w + 2 * gap, d: b.d + 2 * gap };
   const scale = Math.max(box.w / 690, box.d / 515);
-  const active = view === 'floor' ? floor : rm;
+  const active = view === 'floor' ? fl : rm;
   const position = (x: number, y: number) => {
     const p = new DOMPoint(x, y).matrixTransform(svg.current!.getScreenCTM()!.inverse());
     return { x: p.x, z: p.y };
@@ -142,16 +149,19 @@ export default function PlanCanvas({
     const index = node?.dataset.corner;
     const id = node?.dataset.object || '';
     const at = position(e.clientX, e.clientY);
+    if (drawing && index !== undefined && !pan && e.button === 0) onCornerSelect(Number(index));
     if (drawing && index === undefined && !pan && e.button === 0) {
       insert({ x: Math.round(at.x), z: Math.round(at.z) });
       return;
     }
+    latest.current = undefined;
     gesture.current = {
       at,
       id,
       slot: node?.dataset.slot,
       idx: index === undefined ? undefined : Number(index),
       box,
+      inverse: svg.current!.getScreenCTM()!.inverse(),
       source: plan,
       changed: false,
       pan: pan || e.button === 1 || (!id && index === undefined),
@@ -162,13 +172,13 @@ export default function PlanCanvas({
   function move(e: PointerEvent<SVGSVGElement>) {
     const g = gesture.current;
     if (!g) return;
-    const p = position(e.clientX, e.clientY),
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(g.inverse),
       dx = Math.round(p.x - g.at.x),
-      dz = Math.round(p.z - g.at.z);
+      dz = Math.round(p.y - g.at.z);
     if (!g.changed && Math.hypot(dx, dz) < 2 * scale) return;
     g.changed = true;
     if (g.pan) {
-      setCamera({ ...box, x: box.x - dx, z: box.z - dz });
+      setCamera({ ...g.box, x: g.box.x - dx, z: g.box.z - dz });
       return;
     }
     setCamera(g.box);
@@ -186,16 +196,22 @@ export default function PlanCanvas({
         if (view !== 'front') item.z += dz;
       }
     }
+    latest.current = next;
     setPreview(next);
   }
   function up(e: PointerEvent<SVGSVGElement>) {
     const g = gesture.current;
     gesture.current = undefined;
     setPreview(undefined);
+    const next = latest.current;
+    latest.current = undefined;
     if (!g || g.pan || e.type === 'pointercancel') return;
-    if (g.changed && preview) {
-      if (drawing) draft(preview);
-      else change(preview);
+    if (g.changed && next) {
+      if (drawing) draft(next);
+      else {
+        change(next);
+        if (g.id) onSelect(g.id, false, g.slot);
+      }
       return;
     }
     if (g.id) {
@@ -236,7 +252,7 @@ export default function PlanCanvas({
         <rect x="-60000" y="-60000" width="120000" height="120000" fill="url(#aq-grid)" />
         {view === 'floor' && (
           <polygon
-            points={path(floor?.outline || [])}
+            points={path(fl?.outline || [])}
             fill="#d7e8f4"
             fillOpacity=".56"
             stroke="#85a6bc"
@@ -302,7 +318,11 @@ export default function PlanCanvas({
                   </g>
                 ))}
             <polygon points={path(rm.outline)} fill="#fff" fillOpacity=".73" />
-            <Walls area={rm} edit />
+            {drawing === 'room' ? (
+              <polygon points={path(rm.outline)} fill="none" stroke="#087ea8" strokeWidth={2 * scale} />
+            ) : (
+              <Walls area={rm} edit />
+            )}
             {sets.map((r) => (
               <g key={r.id} data-object={r.id} transform={transform(r)} cursor="move">
                 <rect
@@ -411,10 +431,29 @@ export default function PlanCanvas({
             })}
           </g>
         )}
+        {drawing && active && (
+          <line
+            x1={active.outline[selectedPoint]?.x}
+            y1={active.outline[selectedPoint]?.z}
+            x2={active.outline[(selectedPoint + 1) % active.outline.length]?.x}
+            y2={active.outline[(selectedPoint + 1) % active.outline.length]?.z}
+            stroke="#f08c2e"
+            strokeWidth={3 * scale}
+            strokeDasharray={`${5 * scale} ${3 * scale}`}
+            pointerEvents="none"
+          />
+        )}
         {drawing &&
           active?.outline.map((a, i) => (
             <g key={i} data-corner={i} cursor="move">
-              <circle cx={a.x} cy={a.z} r={8 * scale} fill="#ffa441" stroke="white" strokeWidth={2 * scale} />
+              <circle
+                cx={a.x}
+                cy={a.z}
+                r={8 * scale}
+                fill={selectedPoint === i ? '#f08c2e' : 'white'}
+                stroke="#087ea8"
+                strokeWidth={2 * scale}
+              />
               <text x={a.x} y={a.z - 12 * scale} fill="#184361" fontSize={12 * scale}>
                 {i + 1}
               </text>

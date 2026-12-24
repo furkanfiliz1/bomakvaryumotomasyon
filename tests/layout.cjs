@@ -204,3 +204,34 @@ test('purchases in a compartment cannot affect the same species in another compa
   assert.equal(stock(a).quantity, 10);
   assert.equal(stock(b).quantity, 0);
 });
+
+test('corner edits preserve door wall indices and reject deleting a door wall', () => {
+  const {utils, room, plan} = fixture();
+  room.doors = [{id: 'door', edge: 3, start: 30, width: 80}];
+  utils.editOutlineCorner(room, 1, {x: 630, z: 200});
+  assert.equal(room.doors[0].edge, 4);
+  utils.validatePlan(plan);
+  utils.editOutlineCorner(room, 2);
+  assert.equal(room.doors[0].edge, 3);
+  assert.throws(() => utils.editOutlineCorner(room, 0), /kapı var/);
+  assert.throws(() => utils.editOutlineCorner(room, 3, {x: 0, z: 200}), /kapı var/);
+  utils.validatePlan(plan);
+});
+test('room and floor removal cascade geometry only, keeping unrelated rooms and tank counters', async () => {
+  const {utils, plan, init, state, id, add} = fixture();
+  plan.rooms.push({...plan.rooms[0], id: 'neighbor', doors: []});
+  await init();
+  const stock = await add(12, 'stock');
+  const copy = utils.removeGeometry(plan, 'room', 'room');
+  assert.equal(copy.rooms.map(x => x.id).join(','), 'neighbor');
+  assert.equal(copy.racks.length, 0);
+  assert.equal(copy.tanks.length, 0);
+  assert.equal(copy.counters.E, 3);
+  assert.equal(plan.tanks.length, 3);
+  assert.equal(state['tankStocks/' + stock].quantity, 12);
+  assert.equal(state['tanks/' + id].isActive, true);
+  const empty = utils.removeGeometry(copy, 'floor', 'floor');
+  assert.equal(empty.floors.length, 0);
+  assert.equal(empty.rooms.length, 0);
+  utils.validatePlan(empty);
+});

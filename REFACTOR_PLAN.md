@@ -87,3 +87,9 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 
 - Yönetim menüsünde mevcut `expenseCategories` koleksiyonu kullanılmaktadır. Ad, açıklama ve aktiflik düzenlenebilir. Pasif kategoriler yeni girişlerde listelenmez. Eski giderlerdeki kategori yazısı korunur. Yeni giderler kategori adını metin olarak saklar.
 - Düzenli giderler aktif katalog adını büyük/küçük harf ve Türkçe karakter eşleştirmesiyle bulur. Eksik kategori için yönetim ekranını açar. Kategori otomatik oluşturulmaz. Eski/yeni aynı adlı giderler aynı filtre ve rapor altında toplanır.
+
+## Yerleşim editörü: oda ve köşe düzeltmeleri
+
+- Oda/kat kaldırma işlemi görünür bir etiket ve açık onay penceresi ile çalışır. Alt set ve tankların yalnızca geometrisi kaldırılır; stok belgeleri ve sıra sayaçları korunur. Geri al desteklenir.
+- Köşe düzenleme üst araç çubuğunda da erişilebilir. Seçilen köşe ve takip eden kenar vurgulanır; sürükleme, sayısal giriş, oklar (1/10 cm), ekleme ve silme desteklenir. Kapı bağlı duvarın topolojisi değiştirilmeden önce kapı taşınmalıdır.
+- Boş katın çizim alanı açılır; kat sınırları ve yeni oda ekleme erişilebilir. Komşu oda görünümü korunur.

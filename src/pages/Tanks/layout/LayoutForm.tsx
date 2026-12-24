@@ -55,6 +55,8 @@ export function LayoutForm({
   const size = area
     ? extent(area.outline)
     : {
+        x: 0,
+        z: 0,
         w: kind === 'floor' ? 1200 : zone === 'storage' ? 120 : 500,
         d: kind === 'floor' ? 900 : zone === 'storage' ? 45 : 400,
       };
@@ -99,7 +101,10 @@ export function LayoutForm({
       let select = id;
       if (kind === 'room' || kind === 'floor') {
         const outline = area
-          ? area.outline.map((pt) => ({ x: (pt.x * w) / size.w, z: (pt.z * d) / size.d }))
+          ? area.outline.map((pt) => ({
+              x: size.x + ((pt.x - size.x) * w) / size.w,
+              z: size.z + ((pt.z - size.z) * d) / size.d,
+            }))
           : rectangle(w, d);
         if (kind === 'floor') {
           if (edit) {

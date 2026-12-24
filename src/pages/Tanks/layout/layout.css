@@ -412,3 +412,8 @@
     display: none;
   }
 }
+
+.aq button.aq-danger:not(.MuiButtonBase-root) {
+  color: #b42318;
+  border-color: #efc4be;
+}

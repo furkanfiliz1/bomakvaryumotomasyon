@@ -124,3 +124,11 @@ Hata kaydı için adım numarasını, tarayıcıyı, ekran boyutunu, girdi değe
 - [ ] Kategoriyi pasife al ve yeni gider formunda görünmediğini doğrula. Eski gider ve filtresi korunur. Yeniden aktifleştir.
 - [ ] Eski `doğalgaz` ve yeni `Doğalgaz` kayıtları aynı kategori filtresinde ve rapor toplamında görünür. Eski belgenin kategori değeri değişmez.
 - [ ] Artemia gibi eksik düzenli kategori için Dashboard'daki Kategori ekle seçeneğinden yönetim ekranına git. Kaydet, Genel bakışa dön ve gideri gir. Uyarı kalkar.
+
+### Oda, kat ve kontur
+
+- [ ] Boş kat oluştur, kat sınırını düzenle, oda ekle.
+- [ ] Oda seçip üstten Köşeleri düzenle; bir köşeyi tıkla, dışarı sürükle, ok/Shift+ok ile taşı, yeni köşe ekle ve Delete ile kaldır. Komşu odayı ve iki kapıyı kontrol et.
+- [ ] Çizimi iptal et; ilk kontur dönmeli. Bitir ve Geri al ile önceki kontura dön.
+- [ ] Setli odayı kaldırma uyarısı oda/set/tank sayılarını göstermeli. Vazgeç ile hiçbir şey değişmemeli; onayla ve Geri al. Canlı stoklar silinmemeli.
+- [ ] Katı kaldır; başka kat varsa seçilebilir kalmalı. Son tankı kaldırdıysan taslağı kaydet, planı uygulamak için en az bir tank ekle.

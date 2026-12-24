@@ -22,7 +22,18 @@ import { fishService } from '../../services/fishService';
 import { breedingService } from '../../services/breedingService';
 import { watchInventory, InventoryView } from '../../services/tankService';
 import { getDraft, getLayout, publishPlan, saveDraft, newId } from '../../services/layoutService';
-import { emptyPlan, nextCode, validatePlan, importGeometry, areas, extent, edge } from '../../utils/layout';
+import {
+  emptyPlan,
+  nextCode,
+  validatePlan,
+  importGeometry,
+  areas,
+  extent,
+  edge,
+  editOutlineCorner,
+  removeGeometry,
+  GeometryKind,
+} from '../../utils/layout';
 import { partitions, resolveSection, portion, stockLabel, sectionName } from '../../utils/partitions';
 import type { Draft, Plan, Point } from '../../types/layout';
 import type { BreedingPair, FryBatch } from '../../types/breeding';
@@ -63,7 +74,8 @@ export default function LayoutPage() {
     [form, setForm] = useState<Edit>(),
     [action, setAction] = useState<FishTask>(),
     [carry, setCarry] = useState<TankStock>(),
-    [confirming, setConfirming] = useState(false);
+    [confirming, setConfirming] = useState(false),
+    [removal, setRemoval] = useState<{ kind: GeometryKind; id: string; name: string }>();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [toast, setToast] = useState(''),
@@ -98,7 +110,7 @@ export default function LayoutPage() {
   const assigned = plan.tanks.filter((t) => existing.has(t.id));
   const setList = plan.racks.filter((r) => r.roomId === room?.id);
   const tankList = plan.tanks.filter((t) => t.rackId === rack?.id);
-  const editing = !!form || !!action || !!confirming;
+  const editing = !!form || !!action || !!confirming || !!removal;
   const area = drawing === 'floor' ? floor : room;
   const report = (e: unknown) => setError(text(e));
   useEffect(() => {
@@ -237,30 +249,31 @@ export default function LayoutPage() {
       report(e);
     }
   }
-  function adjust(fn: (pts: Point[]) => void, shift = 0) {
+  function adjust(fn: (pts: Point[]) => void, selected = point) {
     const p = structuredClone(plan);
     const a = (drawing === 'floor' ? p.floors : p.rooms).find((x) => x.id === area?.id);
     if (!a) return;
     fn(a.outline);
-    if ('doors' in a && shift) {
-      const room = p.rooms.find((r) => r.id === a.id)!;
-      if (
-        room.doors.some(
-          (d) => d.edge === point || (shift < 0 && d.edge === (point + a.outline.length) % (a.outline.length + 1)),
-        )
-      )
-        return setToast('Bu duvarda kapı var. Önce kapıyı taşıyın.');
-      room.doors.forEach((d) => {
-        if (d.edge > point) d.edge += shift;
-      });
-    }
     setPlan(p);
-    setPoint(Math.max(0, Math.min(a.outline.length - 1, point + shift)));
+    setPoint(selected);
+  }
+  function changeCorner(at?: Point) {
+    if (!area) return;
+    const p = structuredClone(plan);
+    const a = (drawing === 'floor' ? p.floors : p.rooms).find((x) => x.id === area.id)!;
+    try {
+      editOutlineCorner(a, point, at);
+      setPlan(p);
+      setPoint(at ? point + 1 : Math.max(0, point - 1));
+      setError('');
+    } catch (e) {
+      report(e);
+    }
   }
   function insert(at?: Point) {
     if (!area) return;
     const l = edge(area.outline, point);
-    adjust((pts) => pts.splice(point + 1, 0, at || l.at(l.length / 2)), 1);
+    changeCorner(at || l.at(l.length / 2));
   }
   const object = tank || rack || room;
   function modify(dx = 0, dz = 0, angle = 0) {
@@ -274,40 +287,29 @@ export default function LayoutPage() {
       else o.z += dz;
     });
   }
-  function remove() {
-    if (
-      !object ||
-      !window.confirm(
-        (tank?.code || rack?.name || room?.name) + ' plandan kaldırılsın mı? Kaydedilmiş tanklar ve balıklar silinmez.',
-      )
-    )
-      return;
-    if (tank)
-      change(
-        (p) => {
-          p.tanks = p.tanks.filter((t) => t.id !== tank.id);
-        },
-        rack!.id,
-        'front',
-      );
-    else if (rack)
-      change(
-        (p) => {
-          p.racks = p.racks.filter((r) => r.id !== rack.id);
-          p.tanks = p.tanks.filter((t) => t.rackId !== rack.id);
-        },
-        room!.id,
-        'plan',
-      );
-    else if (room && setList.length) setToast('Önce odadaki setleri taşıyın veya kaldırın.');
-    else if (room)
-      change(
-        (p) => {
-          p.rooms = p.rooms.filter((r) => r.id !== room.id);
-        },
-        floor!.id,
-        'floor',
-      );
+  function remove(kind: GeometryKind = tank ? 'tank' : rack ? 'rack' : room ? 'room' : 'floor') {
+    const item = { floor, room, rack, tank }[kind];
+    if (!item) return;
+    setRemoval({ kind, id: item.id, name: 'code' in item ? item.code : item.name });
+  }
+  const removedPlan = removal ? removeGeometry(plan, removal.kind, removal.id) : undefined;
+  function confirmRemoval() {
+    if (!removal || !removedPlan) return;
+    try {
+      const parent =
+        removal.kind === 'tank'
+          ? rack?.id
+          : removal.kind === 'rack'
+            ? room?.id
+            : removal.kind === 'room'
+              ? floor?.id
+              : undefined;
+      commit(removedPlan);
+      setSel(focus(removedPlan, parent));
+      setRemoval(undefined);
+    } catch (e) {
+      report(e);
+    }
   }
   function copy() {
     if (!object) return;
@@ -343,7 +345,6 @@ export default function LayoutPage() {
         !ready ||
         editing ||
         busy ||
-        drawing ||
         e.defaultPrevented ||
         e.isComposing ||
         (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable=true]') ||
@@ -353,6 +354,22 @@ export default function LayoutPage() {
       const k = e.key.toLowerCase(),
         n = e.shiftKey ? 10 : 1,
         mod = e.metaKey || e.ctrlKey;
+      if (drawing) {
+        if (k === 'escape') finish(true);
+        else if (k === 'enter') finish();
+        else if (!mod && (k === 'delete' || k === 'backspace')) changeCorner();
+        else if (!mod && k === 'insert') insert();
+        else if (!mod && k.startsWith('arrow'))
+          adjust((pts) => {
+            if (k === 'arrowright') pts[point].x += n;
+            if (k === 'arrowleft') pts[point].x -= n;
+            if (k === 'arrowdown') pts[point].z += n;
+            if (k === 'arrowup') pts[point].z -= n;
+          });
+        else return;
+        e.preventDefault();
+        return;
+      }
       if (mod && k === 'z') restore(e.shiftKey);
       else if (mod && k === 'y') restore(true);
       else if (mod && k === 'd') copy();
@@ -628,7 +645,11 @@ export default function LayoutPage() {
                   <button onClick={() => finish()} className="aq-primary">
                     Çizimi bitir
                   </button>
-                  <small>Seçili kenara tıklayarak köşe ekle veya noktayı sürükle.</small>
+                  <button onClick={() => insert()}>+ Köşe ekle</button>
+                  <button disabled={!area || area.outline.length <= 3} onClick={() => changeCorner()}>
+                    Köşeyi kaldır
+                  </button>
+                  <small>Köşeyi seç / sürükle. Boş alana tıkla veya + Köşe ekle. Ok tuşları ile taşı.</small>
                 </>
               ) : (
                 <>
@@ -638,6 +659,11 @@ export default function LayoutPage() {
                   <button onClick={() => restore(true)} title="Yinele" disabled={!redo.current.length}>
                     <Redo fontSize="small" />
                   </button>
+                  {!room && floor && <button onClick={() => edit('room')}>+ Oda ekle</button>}
+                  <button onClick={() => begin('room')} disabled={!room}>
+                    Köşeleri düzenle
+                  </button>
+                  {room && rack && <button onClick={() => setSel(focus(plan, room.id, 'plan'))}>Odayı düzenle</button>}
                   <button onClick={() => edit('rack')} disabled={!room}>
                     + Set
                   </button>
@@ -650,8 +676,9 @@ export default function LayoutPage() {
                   <button disabled={!object} onClick={copy} title="Kopyala">
                     <ContentCopy fontSize="small" />
                   </button>
-                  <button disabled={!object} onClick={remove} title="Plandan kaldır">
+                  <button disabled={!object && !floor} onClick={() => remove()} title="Plandan kaldır">
                     <DeleteOutline fontSize="small" />
+                    {tank ? 'Akvaryumu kaldır' : rack ? 'Seti kaldır' : room ? 'Odayı kaldır' : 'Katı kaldır'}
                   </button>
                   <button className="aq-primary" onClick={() => fishTask('add')} disabled={!ref}>
                     + Balık ekle
@@ -659,7 +686,7 @@ export default function LayoutPage() {
                 </>
               )}
             </div>
-            {!floor || (!room && !drawing) ? (
+            {!floor || (!room && !drawing && view !== 'floor') ? (
               <div className="aq-empty">
                 <GridView />
                 <h2>{floor ? 'İlk odanı çiz' : 'Dükkân planını oluştur'}</h2>
@@ -699,6 +726,8 @@ export default function LayoutPage() {
                 live={active}
                 stocks={data.stocks}
                 drawing={drawing}
+                selectedPoint={point}
+                onCornerSelect={setPoint}
                 onSelect={pick}
                 change={(p) => {
                   try {
@@ -736,13 +765,13 @@ export default function LayoutPage() {
                         key={axis}
                         aria-label={'Köşe ' + (i + 1) + ' ' + axis}
                         value={pt[axis]}
-                        onChange={(e) => adjust((a) => (a[i][axis] = +e.target.value))}
+                        onChange={(e) => adjust((a) => (a[i][axis] = +e.target.value), i)}
                       />
                     ))}
                   </div>
                 ))}
                 <button onClick={() => insert()}>+ Köşe ekle</button>
-                <button disabled={area.outline.length <= 3} onClick={() => adjust((a) => a.splice(point, 1), -1)}>
+                <button disabled={area.outline.length <= 3} onClick={() => changeCorner()}>
                   Köşeyi kaldır
                 </button>
               </>
@@ -752,7 +781,10 @@ export default function LayoutPage() {
                   <>
                     <h3>{floor.name}</h3>
                     <button onClick={() => edit('floor', true)}>Kat bilgisi</button>
-                    <button onClick={() => begin('floor')}>Kat sınırı çiz</button>
+                    <button onClick={() => begin('floor')}>Kat sınırını düzenle</button>
+                    <button className="aq-danger" onClick={() => remove('floor')}>
+                      Katı kaldır
+                    </button>
                   </>
                 )}
                 {room && !rack && (
@@ -763,6 +795,9 @@ export default function LayoutPage() {
                       cm
                     </small>
                     <button onClick={() => edit('room', true)}>Alanı düzenle</button>
+                    <button className="aq-danger" onClick={() => remove('room')}>
+                      Odayı kaldır
+                    </button>
                     <button onClick={() => begin('room')}>Köşeleri düzenle</button>
                     <div className="aq-row">
                       <b>Kapılar · {room.doors.length}</b>
@@ -777,7 +812,12 @@ export default function LayoutPage() {
                     </div>
                     {room.doors.map((d) => (
                       <div className="aq-row" key={d.id}>
-                        <button onClick={() => edit('door', true, d.id)}>
+                        <button
+                          onClick={() => {
+                            setSel(focus(plan, room.id, 'plan'));
+                            edit('door', true, d.id);
+                          }}
+                        >
                           {d.edge + 1}. duvar · {d.width} cm
                         </button>
                         <button
@@ -807,6 +847,9 @@ export default function LayoutPage() {
                       {rack.w} × {rack.d} cm · {rack.shelfHeights.length} raf
                     </small>
                     <button onClick={() => edit('rack', true)}>Seti ve rafları düzenle</button>
+                    <button className="aq-danger" onClick={() => remove('rack')}>
+                      Seti kaldır
+                    </button>
                     <button onClick={() => setSel(focus(plan, rack.id, 'front'))}>Önden göster</button>
                     <h4>Akvaryumlar</h4>
                     <div className="aq-mini">
@@ -828,6 +871,9 @@ export default function LayoutPage() {
                       {tank.w} × {tank.d} × {tank.h} cm · {+((tank.w * tank.d * tank.h) / 1000).toFixed(1)} L brüt
                     </small>
                     <button onClick={() => edit('tank', true)}>Akvaryumu düzenle</button>
+                    <button className="aq-danger" onClick={() => remove('tank')}>
+                      Akvaryumu kaldır
+                    </button>
                     {!ref ? (
                       <div className="aq-note">Taslak akvaryum. Bölme ve stok işlemleri için önce planı uygula.</div>
                     ) : (
@@ -968,6 +1014,27 @@ export default function LayoutPage() {
           }}
         />
       )}
+      <Dialog open={!!removal} onClose={() => setRemoval(undefined)} fullWidth maxWidth="xs">
+        <DialogTitle>{removal?.name} plandan kaldırılsın mı?</DialogTitle>
+        <DialogContent>
+          {removedPlan && (
+            <p>
+              {plan.rooms.length - removedPlan.rooms.length} alan, {plan.racks.length - removedPlan.racks.length} set,{' '}
+              {plan.tanks.length - removedPlan.tanks.length} akvaryum çizimden kaldırılacak.
+            </p>
+          )}
+          <Alert severity="info">
+            Kayıtlı akvaryumlar, balıklar ve satışlar silinmez. Plan uygulandığında bu tanklar yerleştirilmemiş olarak
+            kalır. Uygulamadan önce Geri al ile çizimi geri getirebilirsin.
+          </Alert>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRemoval(undefined)}>Vazgeç</Button>
+          <Button color="error" variant="contained" onClick={confirmRemoval}>
+            Plandan kaldır
+          </Button>
+        </DialogActions>
+      </Dialog>
       <Dialog
         className="bom-editor"
         open={confirming}

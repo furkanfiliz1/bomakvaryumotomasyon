@@ -98,6 +98,39 @@ export function checkOutline(pts: Point[]) {
   });
   if (Math.abs(area) < 200) throw Error('Alan çok küçük.');
 }
+// Keep door-to-wall references stable when changing polygon topology.
+export function editOutlineCorner(area: Floor | Room, index: number, point?: Point) {
+  const count = area.outline.length,
+    previous = (index + count - 1) % count;
+  if (!Number.isInteger(index) || index < 0 || index >= count) throw Error('Önce bir köşe seçin.');
+  if (!point && count <= 3) throw Error('En az üç köşe gerekli.');
+  if (point && count >= 100) throw Error('En fazla 100 köşe eklenebilir.');
+  const doors = 'doors' in area ? area.doors : [];
+  if (doors.some((d) => d.edge === index || (!point && d.edge === previous)))
+    throw Error('Bu duvarda kapı var. Önce kapıyı başka duvara taşıyın.');
+  area.outline.splice(point ? index + 1 : index, point ? 0 : 1, ...(point ? [point] : []));
+  doors.forEach((d) => {
+    if (d.edge > index) d.edge += point ? 1 : -1;
+  });
+}
+export type GeometryKind = 'floor' | 'room' | 'rack' | 'tank';
+// Remove geometry only. Published inventory documents, stock and counters remain intact.
+export function removeGeometry(plan: Plan, kind: GeometryKind, id: string) {
+  const rooms = new Set(
+    plan.rooms.filter((r) => (kind === 'floor' ? r.floorId === id : kind === 'room' && r.id === id)).map((r) => r.id),
+  );
+  const racks = new Set(
+    plan.racks.filter((r) => rooms.has(r.roomId) || (kind === 'rack' && r.id === id)).map((r) => r.id),
+  );
+  const tanks = plan.tanks.filter((t) => racks.has(t.rackId) || (kind === 'tank' && t.id === id));
+  return {
+    ...plan,
+    floors: plan.floors.filter((f) => kind !== 'floor' || f.id !== id),
+    rooms: plan.rooms.filter((r) => !rooms.has(r.id)),
+    racks: plan.racks.filter((r) => !racks.has(r.id)),
+    tanks: plan.tanks.filter((t) => !tanks.includes(t)),
+  };
+}
 export function validatePlan(plan: Plan) {
   if (new TextEncoder().encode(JSON.stringify(plan)).length > 680000) throw Error('Plan tek kayıt sınırını aşıyor.');
   for (const n of Object.values(plan.counters))
