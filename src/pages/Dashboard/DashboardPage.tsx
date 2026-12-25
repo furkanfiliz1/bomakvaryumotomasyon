@@ -44,6 +44,7 @@ import {
 } from './dashboard-analytics.utils';
 
 // Components
+import { ProductionTasks } from './components/ProductionTasks';
 import { MonthlyExpenses } from './components/MonthlyExpenses';
 import { StatCard } from './components/StatCard';
 import { MonthlyTrendChart } from './components/MonthlyTrendChart';
@@ -245,6 +246,7 @@ const DashboardPage = () => {
             <Tab value="stock" label="Stok" />
             <Tab value="production" label="Üretim" />
           </Tabs>
+          <ProductionTasks />
           {inventoryError && (
             <Alert severity="warning">Canlı stok bağlantısı kurulamadı. Stok verilerini kontrol edin.</Alert>
           )}

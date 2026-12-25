@@ -100,6 +100,7 @@ export default function LayoutPage() {
     [carry, setCarry] = useState<TankStock>(),
     [confirming, setConfirming] = useState(false),
     [removal, setRemoval] = useState<{ kind: GeometryKind; id: string; name: string }>();
+  const [layoutMode, setLayoutMode] = useState(true);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [clipboard, setClipboard] = useState<RackClipboard>();
@@ -150,6 +151,7 @@ export default function LayoutPage() {
           ? 'floor'
           : undefined;
   const inspectorItem = inspectorKind ? { floor, room, rack, tank }[inspectorKind] : undefined;
+  const showInspector = rightOpen && (layoutMode ? !!inspectorItem : !!tank);
   useEffect(() => {
     inspectorPanel.current?.scrollTo({ top: 0 });
   }, [inspectorItem?.id]);
@@ -190,6 +192,7 @@ export default function LayoutPage() {
         if (local && (local.base !== revision || local.version !== (draft?.version || 0))) setRecovery(local.plan);
         else if (draft && draft.base !== revision) setRecovery(draft.plan);
         setPlan(model);
+        setLayoutMode(!revision || !samePlan(model, publishedPlan.current));
         setBase(revision);
         setVersion(draft?.version || 0);
         setDirty(!samePlan(model, publishedPlan.current));
@@ -256,7 +259,7 @@ export default function LayoutPage() {
   function pick(id: string, enter = false, slot?: string) {
     const next = focus(plan, id, enter ? undefined : view, slot);
     setSel(next);
-    if (enter && next.tank && !liveError && !conflict) {
+    if (!layoutMode && enter && next.tank && !liveError && !conflict) {
       const t = active.find((t) => t.id === id);
       if (t?.inventoryId)
         setAction({
@@ -409,6 +412,7 @@ export default function LayoutPage() {
     const handler = (e: KeyboardEvent) => {
       if (
         !ready ||
+        !layoutMode ||
         view === 'three' ||
         editing ||
         busy ||
@@ -557,6 +561,7 @@ export default function LayoutPage() {
         <div>
           <h1>Yerleşim</h1>
           <small>
+            {layoutMode ? 'Yerleşim · ' : 'Balık yönetimi · '}
             {base ? 'Plan v' + base : 'İlk kurulum'} ·{' '}
             {dirty
               ? saved
@@ -568,6 +573,20 @@ export default function LayoutPage() {
           </small>
         </div>
         <div className="aq-tools">
+          {ready && (
+            <div className="aq-switch" role="group" aria-label="Çalışma modu">
+              <button aria-pressed={layoutMode} disabled={!!drawing || editing} onClick={() => setLayoutMode(true)}>
+                Yerleşimi düzenle
+              </button>
+              <button
+                aria-pressed={!layoutMode}
+                disabled={!!drawing || editing || !plan.rooms.length}
+                onClick={() => setLayoutMode(false)}
+              >
+                Balıkları yönet
+              </button>
+            </div>
+          )}
           {ready && (
             <>
               <button
@@ -582,20 +601,21 @@ export default function LayoutPage() {
               </button>
               <button
                 type="button"
-                aria-expanded={rightOpen}
+                aria-expanded={showInspector}
                 aria-controls="aq-inspector"
-                aria-pressed={rightOpen}
+                disabled={!inspectorItem || (!layoutMode && !tank)}
+                aria-pressed={showInspector}
                 title={rightOpen ? 'Özellikler panelini gizle' : 'Özellikler panelini göster'}
                 onClick={() => setRightOpen((value) => !value)}
               >
-                <ViewSidebar fontSize="small" /> Özellikler
+                <ViewSidebar fontSize="small" /> {layoutMode ? 'Özellikler' : 'Balıklar'}
               </button>
             </>
           )}
-          <button disabled={!ready || busy || !!drawing} onClick={() => download()}>
+          <button hidden={!layoutMode} disabled={!ready || busy || !!drawing} onClick={() => download()}>
             Dışa aktar
           </button>
-          <button disabled={!ready || !!drawing || busy} onClick={() => file.current?.click()}>
+          <button hidden={!layoutMode} disabled={!ready || !!drawing || busy} onClick={() => file.current?.click()}>
             Kroki aç
           </button>
           <input
@@ -622,11 +642,17 @@ export default function LayoutPage() {
               }
             }}
           />
-          <Button variant="outlined" disabled={!dirty || !!drawing || busy || conflict} onClick={() => save()}>
+          <Button
+            hidden={!layoutMode}
+            variant="outlined"
+            disabled={!dirty || !!drawing || busy || conflict}
+            onClick={() => save()}
+          >
             Taslağı kaydet
           </Button>
           <Button
             variant="contained"
+            hidden={!layoutMode}
             disabled={!dirty || !inventoryReady || !plan.tanks.length || !!drawing || busy || conflict || !!liveError}
             onClick={() => setConfirming(true)}
           >
@@ -682,13 +708,18 @@ export default function LayoutPage() {
       )}
       {ready && (
         <fieldset
-          className={'aq-pane' + (leftOpen ? '' : ' aq-no-left') + (rightOpen ? '' : ' aq-no-right')}
+          className={
+            'aq-pane' +
+            (!layoutMode ? ' aq-fish-mode' : '') +
+            (leftOpen ? '' : ' aq-no-left') +
+            (showInspector ? '' : ' aq-no-right')
+          }
           disabled={busy}
         >
           <fieldset className="aq-list" id="aq-navigation" hidden={!leftOpen}>
             <div className="aq-row">
               <b>Katlar</b>
-              <button onClick={() => edit('floor')} disabled={!!drawing}>
+              <button hidden={!layoutMode} onClick={() => edit('floor')} disabled={!!drawing}>
                 + Kat
               </button>
             </div>
@@ -708,7 +739,7 @@ export default function LayoutPage() {
             )}
             <div className="aq-row">
               <b>Odalar</b>
-              <button disabled={!floor || !!drawing} onClick={() => edit('room')}>
+              <button hidden={!layoutMode} disabled={!floor || !!drawing} onClick={() => edit('room')}>
                 + Alan
               </button>
             </div>
@@ -729,7 +760,7 @@ export default function LayoutPage() {
             </div>
             <div className="aq-row">
               <b>Setler</b>
-              <button onClick={() => edit('rack')} disabled={!room || !!drawing}>
+              <button hidden={!layoutMode} onClick={() => edit('rack')} disabled={!room || !!drawing}>
                 + Set ekle
               </button>
             </div>
@@ -748,7 +779,7 @@ export default function LayoutPage() {
                 </button>
               ))}
             </div>
-            {free.length > 0 && (
+            {layoutMode && free.length > 0 && (
               <div className="aq-note">
                 Yerleştirilmemiş · {free.length}
                 <p>{free.map((t) => t.code).join(', ')}</p>
@@ -768,7 +799,15 @@ export default function LayoutPage() {
               <fieldset className="aq-switch">{navigation}</fieldset>
             </div>
             <fieldset className="aq-tools aq-edit-tools">
-              {drawing ? (
+              {!layoutMode ? (
+                <>
+                  {rack && <button onClick={() => setSel(focus(plan, room?.id, 'plan'))}>Odaya dön</button>}
+                  <button className="aq-primary" onClick={() => fishTask('add')} disabled={!ref}>
+                    + Balık ekle
+                  </button>
+                  {!tank && <small>Stok, taşıma ve satış işlemleri için bir akvaryum seç.</small>}
+                </>
+              ) : drawing ? (
                 <>
                   <button onClick={() => finish(true)}>İptal</button>
                   <button onClick={() => finish()} className="aq-primary">
@@ -824,9 +863,6 @@ export default function LayoutPage() {
                           ? 'Odayı kaldır'
                           : 'Katı kaldır'}
                   </button>
-                  <button className="aq-primary" onClick={() => fishTask('add')} disabled={!ref}>
-                    + Balık ekle
-                  </button>
                 </>
               )}
             </fieldset>
@@ -865,6 +901,7 @@ export default function LayoutPage() {
                   drawing,
                 ].join('/')}
                 {...refs}
+                readOnly={!layoutMode}
                 plan={plan}
                 view={view}
                 live={active}
@@ -891,10 +928,12 @@ export default function LayoutPage() {
                 {plan.floors.length} kat · {plan.rooms.length} alan · {plan.racks.length} set · {plan.tanks.length}{' '}
                 akvaryum
               </small>
-              <small>Oklar 1 cm · Shift 10 cm · R · Delete · Ctrl+C/V</small>
+              <small>
+                {layoutMode ? 'Oklar 1 cm · Shift 10 cm · R · Delete · Ctrl+C/V' : 'Akvaryum seç · Stok · Taşı · Sat'}
+              </small>
             </div>
           </section>
-          <aside className="aq-info" id="aq-inspector" hidden={!rightOpen} ref={inspectorPanel}>
+          <aside className="aq-info" id="aq-inspector" hidden={!showInspector} ref={inspectorPanel}>
             {drawing && area ? (
               <>
                 <b>{area.name} · Köşeler</b>
@@ -922,7 +961,7 @@ export default function LayoutPage() {
               </>
             ) : (
               <>
-                {rack && !tank && (
+                {layoutMode && rack && !tank && (
                   <div className="aq-shelves">
                     <h3>Raflar</h3>
                     {rack.shelfHeights
@@ -958,7 +997,7 @@ export default function LayoutPage() {
                       .reverse()}
                   </div>
                 )}
-                {rack && tank && (
+                {layoutMode && rack && tank && (
                   <div className="aq-mini">
                     <button onClick={() => setSel(focus(plan, rack.id, 'front'))}>Sete dön</button>
                     <button
@@ -969,8 +1008,8 @@ export default function LayoutPage() {
                     </button>
                   </div>
                 )}
-                {inspector}
-                {inspectorKind === 'floor' && floor && (
+                <div hidden={!layoutMode}>{inspector}</div>
+                {layoutMode && inspectorKind === 'floor' && floor && (
                   <>
                     <button onClick={() => begin('floor')}>Kat sınırını düzenle</button>
                     <button className="aq-danger" onClick={() => remove('floor')}>
@@ -978,7 +1017,7 @@ export default function LayoutPage() {
                     </button>
                   </>
                 )}
-                {inspectorKind === 'room' && room && (
+                {layoutMode && inspectorKind === 'room' && room && (
                   <>
                     <button className="aq-danger" onClick={() => remove('room')}>
                       Odayı kaldır
@@ -1025,7 +1064,7 @@ export default function LayoutPage() {
                     )}
                   </>
                 )}
-                {rack && !tank && (
+                {layoutMode && rack && !tank && (
                   <>
                     <button className="aq-danger" onClick={() => remove('rack')}>
                       Seti kaldır
@@ -1033,14 +1072,12 @@ export default function LayoutPage() {
                     <button onClick={() => setSel(focus(plan, rack.id, 'front'))}>Önden göster</button>
                   </>
                 )}
-                {tank && rack && (
+                {!layoutMode && tank && rack && (
                   <>
                     <small>
                       {tank.w} × {tank.d} × {tank.h} cm · {+((tank.w * tank.d * tank.h) / 1000).toFixed(1)} L brüt
                     </small>
-                    <button className="aq-danger" onClick={() => remove('tank')}>
-                      Akvaryumu kaldır
-                    </button>
+                    <h3>{tank.code} · Balıklar</h3>
                     {!ref ? (
                       <div className="aq-note">Taslak akvaryum. Bölme ve stok işlemleri için önce planı uygula.</div>
                     ) : (
@@ -1074,7 +1111,7 @@ export default function LayoutPage() {
                           <b>Stok {sectionName(ref, section.id)}</b>
                           <button onClick={() => fishTask('add')}>+ Balık</button>
                         </div>
-                        {carry && (
+                        {carry && !layoutMode && (
                           <button className="aq-primary" onClick={() => fishTask('move', carry)}>
                             Buraya taşı
                           </button>
@@ -1140,7 +1177,7 @@ export default function LayoutPage() {
           </aside>
         </fieldset>
       )}
-      {carry && (
+      {carry && !layoutMode && (
         <div className="aq-carry">
           <strong>
             {carry.fishTypeName} · {portion(carry)}

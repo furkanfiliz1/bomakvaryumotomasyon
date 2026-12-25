@@ -15,16 +15,19 @@ function isolatedStore() {
   let next = 0;
   const snapshot = (p) => ({ ref: p, id: p.split('/')[1], exists: () => !!state[p], data: () => state[p] });
   const api = {
-    query: (name) => name,
-    where: () => null,
+    query: (name, ...clauses) => ({ name, clauses }),
+    where: (field, op, value) => ({ field, op, value }),
     orderBy: () => null,
     collection: (_, n) => n,
     doc: (a, b, c) => (c ? a + '/' + b + '/' + c : b ? a + '/' + b : a + '/' + ++next),
     Timestamp: { now: () => new Date(), fromDate: (d) => d },
     getDoc: async (p) => snapshot(p),
-    getDocs: async (name) => {
+    getDocs: async (request) => {
+      const name = typeof request === 'string' ? request : request.name;
+      const clauses = typeof request === 'string' ? [] : request.clauses;
       const docs = Object.keys(state)
         .filter((p) => p.startsWith(name + '/'))
+        .filter((p) => clauses.every((c) => !c || (c.op === '==' && state[p][c.field] === c.value)))
         .map(snapshot);
       return { docs, forEach: (fn) => docs.forEach(fn) };
     },

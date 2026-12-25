@@ -213,7 +213,7 @@ export default function PlanCanvas({
     setPreview(undefined);
     const next = latest.current;
     latest.current = undefined;
-    if (!g || g.pan || e.type === 'pointercancel') return;
+    if (!g || (g.pan && (!readOnly || g.changed)) || e.type === 'pointercancel') return;
     if (g.changed && next) {
       if (drawing) draft(next);
       else {
@@ -405,7 +405,7 @@ export default function PlanCanvas({
                   <text y={-12 * scale} fontSize={10 * scale} fill="#365970">
                     {i + 1}. raf
                   </text>
-                  {free && (
+                  {free && !readOnly && (
                     <g
                       data-add-shelf={i}
                       role="button"

@@ -63,3 +63,17 @@ Firestore kuralları yeni fryBatches, fryMovements ve breedingPairCodes erişiml
 - Aynı hareket kimliğiyle tekrar dene. İkinci kez miktar değişmemeli.
 - Net ve tahmini parti birleştir. Sonuç tahmini olmalı. Farklı tarihlerde Karışık yaş görünmeli.
 - Yetkisiz erişim, iki istemcide aynı anda aktarım ve ağ kesintisi sonrası yeniden gönderimi doğrula.
+
+## Onaylanan üretim geçmişi · yeni takip sürümü
+
+Yeni açılan partiler `trackingVersion: 1`, `sourcePairId` ve `sourceEggCollectedOn` taşır. Kaynak kimliği ve günü, birleştirmede güncel pairId/tarih değişse de korunur. Eski belgeler otomatik dönüştürülmez; eski geçmişten topluca kontrol görevi üretilmez.
+
+Çift detayında Erkeği değiştir / Dişiyi değiştir, farklı kodlu yeni eşleşme açar ve eski kaydı kapatır. Aynı türde yeni erkek de yeni eşleşmedir. Eski yumurtalar eski çiftte kalır. Ölüm, satış veya emeklilik nedenleriyle tarihli kapatma `breedingPairEvents` içine yazılır. Normal düzenleme eşleri/durumu değiştiremez; kapanmış eşleşme yeniden açılmaz. Tür kimlikleri bireysel balık kimliği değildir.
+
+`check` işlemi: bekliyor, serbest yüzüş veya başarısız sonuç. Bekliyor, başarısızlık değildir; ertesi gün yeniden listelenebilir. Sonuç verilmiş ilk ölçüm saklanır; sonraki sayım onu değiştirmez. Kontrol tarihi 4–7. gün aralığında önerilir; geç kayıt engellenmez. Yeni takipli kaynak partiler için İş takibi bu aralığı ve yedinci gün sonrasındaki beklemeyi gösterir. Üç ardışık açık olumsuz sonuç, aktif çift için tek inceleme satırıdır. Ayrı iş belgesi üretmeden kaynak kayıtlardan hesaplanır; erteleme ve inceleme tamamlandı kaydı henüz yoktur.
+
+`growout` işlemi: bütün partinin ilk büyütmeye çıkışını gerçek gün, serbest yüzüş günü, çift/kaynak, hedef tank ve net/tahmini adetle sabitler; tankı/adedi aynı transaction içinde günceller. Aynı tankta büyütmeye geçiş de kaydedilebilir. Bu aşama henüz satış stokuna aktarım değildir. Önceki tahmini sayımdan fark otomatik ölüm olmaz. Önceki sayı netse farklı sayı için önce açık sayım düzeltmesi gerekir. Kısmi çıkışta önce parti bölünür; her bölüm bir kez çıkış verir. Çıkışı kaydedilmiş partinin sonraki bölünmesi yeni üretim ölçümü oluşturmaz.
+
+Yeni takipli partiler karıştırılmadan önce çıkış ölçümü gereklidir. Kaynak belgeler kapalı da olsa ölçümleri korunur. Karışımda ilk/son yumurta ve serbest yüzüş tarihleri saklanır; satış/kayıp kaynak çiftlere kesin oranla dağıtılmaz. Çift analizinde üretim dönemi yumurta günüyle süzülür; çiftin oluşturulma günü eski diye güncel üretimden dışlanmaz. Net/tahmini çıktı, kontrol kapsamı ve serbest yüzüşten çıkışa yaş aralığı ayrıdır.
+
+Parti hareketleri ve eşleşme olayları yalnız detay açılınca ilgili kimliğe göre sorgulanır. Ana çift/parti listeleri henüz tüm kayıtları okur; tam sayfalama ve özet indeksleri sonraki aşamadır. Yeni `breedingPairEvents` erişimi kurallarda desteklenmelidir; bu tur kural dağıtmaz.

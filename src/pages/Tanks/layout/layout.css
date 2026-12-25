@@ -661,3 +661,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.aq button[hidden] {
+  display: none !important;
+}
+
+@media (min-width: 961px) {
+  .aq .aq-pane.aq-fish-mode:not(.aq-no-left):not(.aq-no-right) {
+    grid-template-columns: minmax(150px, 15%) minmax(0, 1fr) minmax(280px, 30%);
+  }
+  .aq .aq-pane.aq-fish-mode.aq-no-left:not(.aq-no-right) {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 30%);
+  }
+}

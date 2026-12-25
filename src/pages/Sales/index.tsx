@@ -1,3 +1,4 @@
+import { suggestedSalePrice, saleSuggestions } from '../../utils/saleSuggestions';
 import { useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { newId } from '../../services/layoutService';
@@ -147,7 +148,10 @@ const SalesPage = () => {
     const inputs = fishInputs[stockId] || {
       quantity: 1,
       gift: 0,
-      unitPrice: stockItem.estimatedPrice || fishes.find((f) => f.id === stockItem.fishTypeId)?.unitPrice || 0,
+      unitPrice: suggestedSalePrice(
+        stockItem,
+        fishes.find((f) => f.id === stockItem.fishTypeId),
+      ),
     };
     if (!inputs || inputs.quantity <= 0) {
       notice({
@@ -205,7 +209,7 @@ const SalesPage = () => {
       [stockId]: {
         quantity: 1,
         gift: 0,
-        unitPrice: stockItem.estimatedPrice || fish.unitPrice,
+        unitPrice: suggestedSalePrice(stockItem, fish),
       },
     });
   };
@@ -789,6 +793,38 @@ const SalesPage = () => {
                 Ürünler
               </Typography>
 
+              <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                Önerilen satış grupları
+              </Typography>
+              <Box sx={{ display: 'flex', gap: 1, overflowX: 'auto', pb: 1, mb: 1 }}>
+                {saleSuggestions(allTankStocks, tanks, saleItems).map((stock) => (
+                  <Button
+                    key={stock.id}
+                    variant={focusedStock === stock.id ? 'contained' : 'outlined'}
+                    sx={{ flexShrink: 0, textAlign: 'left' }}
+                    onClick={() => {
+                      handleTankChange(stock.tankId);
+                      setFocusedStock(stock.id!);
+                    }}
+                  >
+                    {stock.tankName || tanks.find((t) => t.id === stock.tankId)?.name} {stock.sectionName || ''} ·{' '}
+                    {stock.fishTypeName || fishes.find((f) => f.id === stock.fishTypeId)?.name} ·{' '}
+                    {stock.estimated ? '≈ ' : ''}
+                    {stock.available} adet ·{' '}
+                    {currency(
+                      suggestedSalePrice(
+                        stock,
+                        fishes.find((f) => f.id === stock.fishTypeId),
+                      ),
+                    )}
+                  </Button>
+                ))}
+                {!saleSuggestions(allTankStocks, tanks, saleItems).length && (
+                  <Typography variant="body2" color="text.secondary">
+                    Satış boyunda uygun grup yok. Tank seçerek diğer gruplardan devam edebilirsin.
+                  </Typography>
+                )}
+              </Box>
               {/* Tank Selection */}
               <Paper sx={{ p: 2, mb: 2, backgroundColor: theme.palette.grey[50] }}>
                 <Box>
@@ -849,7 +885,7 @@ const SalesPage = () => {
                       const inputs = fishInputs[stock.id!] || {
                         quantity: 1,
                         gift: 0,
-                        unitPrice: stock.estimatedPrice || fish?.unitPrice || 0,
+                        unitPrice: suggestedSalePrice(stock, fish),
                       };
 
                       return (

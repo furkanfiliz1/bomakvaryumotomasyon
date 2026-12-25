@@ -173,3 +173,22 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - Düzeltmeler: yavru birleştirme hedefleri yalnız aynı aktif tank/bölmedeki sayılmış açık partiler; işlem değişince eski hedef seçimleri temizlenir. Boylama ortak doğrulaması hem serviste hem onaydan önce çalışır.
 - Konuşulacak akışlar AKIS_NOTLARI.md içinde. Fiziksel telefon, WebGL/3D, 200 tank, ağ kesintisi ve iki bağımsız istemcide eşzamanlı yazma bu turda doğrulanmadı. Açık test kuralları sebebiyle yetki kabulü yapılmış sayılmaz.
 - Geri alma etiketi düzeltmesi: yayımlanmış planla sıralamadan bağımsız içerik karşılaştırılır. Tüm değişiklikler geri alınca plan güncel görünür; temiz yerel kurtarma kopyası da yazılır. Gerçek geometri ve kod sayacı değişiklikleri hâlâ değişiklik sayılır.
+
+## Üretim geçmişi ve kullanım akışı · planlama
+
+- Görüşmede kararlaştırılan çift yaşam döngüsü, 4–7. gün kontrolü, ilk büyütmeye çıkış ölçümü, karışım sonrası analiz sınırı, İş takibi, sade yerleşim modları ve hızlı satış URETIM_GELISIM_PLANI.md içine yazıldı.
+- Kod incelemesi: çift kimlikleri tür kataloğunu gösteriyor; eş değişimi geçmişi yok. Transferde bağımsız ilk çıkış ölçümü yok. Koleksiyonlar tümüyle çekiliyor. estimatedPrice alanı ve satış önerisi zaten mevcut.
+- Bu aşamada yalnız dokümantasyon oluşturuldu; yeni özellik uygulanmadı, Firebase kaydı değiştirilmedi, commit/push/deploy ve uygulama testi yapılmadı.
+
+## Onay sonrası · üretim geçmişi ve hızlı kullanım
+
+- Çiftte tarihli ölüm/satış/emeklilik kapatması ve aynı türde de çalışabilen eş değişimi eklendi. Eski çift kapanır, farklı kodlu yeni çift açılır; yumurta kayıtları eski eşleşmede kalır. Normal düzenleme eş/durum geçmişini değiştiremez.
+- Yeni partiler takip sürümü taşır. İlk kontrol bekliyor/serbest yüzüş/başarısız olarak kaydedilir; sonradan sayım ilk ölçümü değiştirmez. Mevcut adet biliniyorsa ilk kontrol girişi güncel miktarı sıfırlamaz. İlk büyütmeye çıkış net/tahmini miktarı ve kaynak çift/gün/hedefi sabitler. Net toplam farklıysa önce açık sayım düzeltmesi gerekir.
+- Bölme öncesi/sonrası ilk çıkış ve birleştirmede çift sayım engellendi. Karışım tarih aralığı ve kaynak ölçümleri korunur; sonradan kayıp/satış çiftlere kesin oranla dağıtılmaz.
+- İş takibi rotası ve dashboard özeti eklendi. 4–7. gün kontrolü, ertesi güne bırakılan belirsiz sonuç ve üç açık olumsuz sonuca tek inceleme satırı var. Eski belgeler otomatik dönüştürülmez veya uyarı üretmez. Görev erteleme/tamamlama geçmişi ayrı aşama.
+- Yerleşimi düzenle / Balıkları yönet ayrıldı. Balık modunda sürükleme kamera kaydırır, seçim/çift tık korunur; geometri kısayolları ve ekleme araçları gizlenir. Balık paneli tank seçilince açılır, daha geniştir. Temiz uygulanmış planda balık modu, yeni/kirli taslakta düzenleme modu açılır.
+- Satış boyundaki stok grupları kalan adet ve önerilen fiyatla üstte sunulur. Hediye dahil sepetteki miktar öneriden düşer. Mevcut estimatedPrice kullanılır; açık sıfır fiyat korunur.
+- Hareketler ve eşleşme olayları yalnız açılan detayın kimliğiyle sorgulanır. Ana listelerin tam sayfalaması ve özetler henüz yapılmadı.
+- 62 Node testi geçti; bunlardan biri DOM simülasyonunda balık modunda seçim/çift tık, sürükleyerek kaydırma ve geometriyi değiştirmemeyi doğrular. Servis testleri çift yaşam döngüsü, iki ölçüm, belirsiz sonuçlar, karışık yaş ve çift sayım sınırlarını kapsar.
+- Yeni manuel kabul kutuları DEVELOP_V2_TEST_PLANI.md içinde; uygulanan/kalan ayrımı URETIM_GELISIM_PLANI.md içinde. Bu turdaki testler gerçek Firebase/UI/ağ/iki istemci/iPhone/WebGL kabulü değildir. Canlı veriye yazılmadı.
+- Son kontroller: 62/62 Node testi, TypeScript, lint, build-test ve build-pages-firebase geçti. Büyük paket/dinamik import uyarıları sürüyor. Yayın sonrası arayüz kabulü aşağıda ayrıca kaydedilecek.

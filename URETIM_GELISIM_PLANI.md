@@ -1,0 +1,82 @@
+# Üretim ve kullanım akışı · görüşme kararları
+
+Durum: onaylanan ilk uygulama tamamlandı; aşağıdaki planın sonunda uygulananlar ve kalanlar ayrıldı. Yeni sürümde canlı veya test verisi henüz değiştirilmedi. Önceki UI testleri REFACTOR_PLAN.md ve DEVELOP_V2_TEST_PLANI.md içinde.
+
+## Uygulama öncesi kod incelemesindeki bulgular
+
+- Çiftte maleFishId/femaleFishId tür kataloğudur; bireysel damızlık değildir. Aynı türde eş değişimi mevcut alanlarla izlenemez. savePair güncel belgeyi değiştirir; tarihli eşleşme geçmişi yok.
+- Yavru birleştirme kaynak kimliklerini korur; farklı çiftlerde Karışık olur. En eski tarih saklanır; yaş aralığı ayrıca bulunmuyor.
+- Transfer ilk büyütmeye çıkan adedi ve sayım türünü bağımsız ölçüm olarak sabitlemiyor. Sonraki transferleri çıktı diye toplamak yanlış olur.
+- Çift/yavru sayfası ilgili koleksiyonları tamamen çekiyor; dönemli sorgu ve sayfalama gerekli.
+- TankStock.estimatedPrice zaten var; satış formunda öneri olarak kullanılıyor. Yeni eş alan açılmayacak. Sıfır fiyatın `||` ile katalog fiyatına dönmesi ayrıca incelenecek.
+- Yavrudan satış stokuna aktarım şu an net sayım ve mevcut sıfır maliyetli kendi üretim hedefi istiyor. Tahmini büyütme akışı için bu kısıtlar sessizce kaldırılmayacak.
+
+## Öncelik 1 · Çift geçmişi ve iki ölçüm
+
+Öneri: eş değişiminde mevcut eşleşme kapanır, yeni çift kaydı açılır; önceki/sonraki çift bağlantısı saklanır. Yumurtalar kaynak eşleşmede kalır. Ölüm, satış, emeklilik ve eş değişimi tarih/nedenle kaydedilir. Tank değişimi çift kimliğini değiştirmez. Bireysel damızlık kimliği başlangıçta zorunlu değildir. Eski belgeler otomatik dönüştürülmez veya silinmez.
+
+| Ölçüm | Kayıt | Sınır |
+| --- | --- | --- |
+| İlk kontrol | Yumurta alımından 4–7 gün sonra gözlem günü, serbest yüzüş sonucu, isteğe bağlı adet/sayım türü ve not | Çıkım ile serbest yüzüş ayrı; sonuç girilmemesi başarısızlık değildir |
+| İlk büyütmeye çıkış | İlk fiziksel karışım öncesi gerçek transfer günü, kaynak çift/parti, adet/sayım türü ve hedef | Sonraki transfer yeniden üretim sayılmaz |
+
+- Transfer sabit 22. günde yapılmaz; 15. gün de gerçek günüyle kaydedilir.
+- 500 tahmini → 400 tahmini farkı otomatik ölüm değildir. Sayım düzeltmesi ile açık kayıp ayrı tutulur.
+- Üç ardışık açıkça olumsuz kontrol tek bir çift inceleme işi üretir; eksik veriden başarısızlık veya biyolojik sebep çıkarılmaz.
+- Analiz: kontrol kapsamı, serbest yüzüş sonuçları, ilk büyütmeye çıkan tahmini/net adet, transfer yaşı ve gözlenen dönem. Tek bir verim puanıyla başlanmaz. Isıtma/havalandırma değişimi dönem notuyla karşılaştırılabilir.
+
+## Öncelik 2 · Karışım, boylama ve yaş
+
+- Aynı boydaki farklı yaşlar birleştirilebilir: 350 + 400 + daha genç 50 örneği geçerlidir.
+- Kaynak bağlantıları ve tarih aralığı korunur; tek kesin yaş veya kesin soy oranı gösterilmez. Yumurta alımı, serbest yüzüş ve tanka giriş günü farklıdır.
+- Karışım sonrası kayıp ve satışlar kaynak çiftlere kesin oranlarla dağıtılmaz. Çift çıktısı ilk karışım öncesi ölçümde kalır.
+- Fiziksel tank ile tür/boy/kaynak grubu ayrı kimliklerdir. Üretimden stoka geçiş tek transaction ile devreder; aynı balık iki toplamda sayılmaz.
+
+## Öncelik 3 · İş takibi ve sade ekran
+
+- Ayrı İş takibi sayfası; dashboard kısa bekleyen iş özeti ve bağlantısı.
+- Kontroller yumurta olayına bağlıdır; tank değişimi takvimi sıfırlamaz. Eski tüm kayıtlara topluca uyarı üretilmez.
+- Olay/kontrol türü başına tek görev kimliği; tekrar yükleme çoğaltmaz. Sonuç bilinmiyorsa bekler. Erteleme/kapatma geçmişi korunur.
+- Yerleşimi düzenle ve Balıkları yönet modları ayrılır. Sağ panel yalnız seçili nesnenin ilgili özelliklerini gösterir; seçim yokken alan kaplamaz. Boş planda ilk oda adımı net olur. Mevcut bileşen mimarisi korunur.
+
+## Öncelik 4 · Hızlı satış
+
+- Satış boyundaki stok grupları üstte önerilir; tankın tamamı satışlık kabul edilmez.
+- Tür, boy, kalan adet ve mevcut tahmini fiyat seçimden gelir; fiyat değiştirilebilir. 3D ve normal satış aynı servis kurallarını kullanır.
+- Çok kalemli 300 balık gönderisiyle kabul yapılır. Geçmiş satış fiyatları değişmez. 25 → 30 TL görüşme örneğidir; otomatik zam talimatı değildir.
+
+## Öncelik 5 · Finans kabul turu
+
+Önceki UI turunda kısmi alış ödemesi, 10 ücretli + 2 hediye satış, kısmi tahsilat ve kasa bağlantısı doğrulandı. Yeni kapsamda aşağıdakiler yeniden kontrol edilecek:
+
+- 1.000 TL satış, 400 TL tahsilat: alacak 600 TL, kasa +400 TL; yeni tahsilat stok değiştirmez.
+- Alış borcu ile ödeme ayrılır; kasa yalnız ödenen kadar düşer. Gider/ödeme aynı çıkışı iki kez oluşturmaz.
+- Ödemeli belge düzenle/sil engelleri korunur; iade/iptal ayrı ters işlem tasarımı gerektirir.
+- Çift tık, ağ kesintisi, yeniden gönderim ve iki istemcide aynı işlem tek etki yaratır. Yenileme sonrası işlem kimliği korunması ayrıca tasarlanır.
+
+## Firestore ve güvenli geçiş
+
+1. Alanlar sürümlü ve isteğe bağlı eklenir; eski kayıtlar otomatik yazılmaz.
+2. Açık çiftler, dönemli yumurtalar, aktif partiler ve seçili parti hareketleri ayrı sorgulanır. Geçmiş cursor ile sayfalanır; gerçek where/orderBy birleşimlerine göre indeksler hazırlanır.
+3. Yeni ölçümler değişmez anlık görüntü taşır; çift/tank adının değişmesi geçmiş ölçümü değiştirmez. Özetler ham olaylardan yeniden üretilebilir; net/tahmini/bilinmeyen ve veri kapsamı ayrı tutulur.
+4. Önce bomakvaryum-test üzerinde servis ve gerçek UI kabulü; canlıda otomatik migrasyon yapılmaz.
+5. Başka üretimhane ayrı Firebase yapılandırmasıyla çalışır; veriler projeler arasında paylaşılmaz.
+
+## Açık tasarım kararları ve test sınırları
+
+- Yedinci gün sonucunun yeniden kontrol/kapama davranışı netleştirilecek; zaman aşımı tek başına başarısızlık değildir.
+- İlk büyütmeye kısmi çıkışlar tek üretim çıktısına tekrar sayılmadan eklenmeli; karışan bölümün sonraki hareketi çifte yazılmamalı.
+- Tahmini büyütme devri mevcut net satışa aktarımından ayrı tasarlanmalı. Karışık yaş aralığı boylamada korunmalı; kesin bireysel soy takibi vaat edilmez.
+- İlk şema, görev listesi, ekran modları ve seçili kayıt geçmişi sorguları uygulandı. Aşağıdaki uygulama durumu ve doğrulama sınırları geçerlidir.
+
+
+## Onay sonrası uygulama durumu
+
+- Uygulandı: tarihli eşleşme kapatma/değiştirme, değişmeyen geçmiş bağlantısı, ilk kontrol ve ilk büyütmeye çıkış anlık görüntüleri, 4–7. gün iş listesi, üç açık olumsuz sonuç için tek inceleme satırı, dashboard özeti, çift analizinde ayrı net/tahmini çıktılar.
+- Uygulandı: karışımda yumurta ve serbest yüzüş tarih aralığı, kaynak çift/tarih anlık görüntüsü, ilk çıkış sonrasında bölünmüş çocukta ölçümün kopyalanmaması. Kısmi ilk çıkış için önce parti bölünür; her bölüm ayrı ölçülür. Yeni takipli partiler karıştırılmadan önce çıkış ölçümü gereklidir.
+- Uygulandı: Yerleşimi düzenle / Balıkları yönet, balık modunda geometri kısayollarını ve sürüklemesini engelleme, seçili tank paneli ve genişleyen stok alanı. Hazır ve temiz planda balık modu, boş/kirli taslakta düzenleme modu açılır.
+- Uygulandı: stok grubu bazlı Satış önerileri, satırda kalan miktar/hediye hesabı ve açıkça sıfır girilen fiyatı koruma. Mevcut fiyat alanı kullanıldı.
+- Uygulandı: tüm hareket koleksiyonu yerine yalnız genişletilen parti/çiftin geçmişine eşitlik sorgusu. Dashboard yalnız yeni takipli partileri ve aktif çiftleri dinler.
+- Kaldı: çift/parti ana listelerinde cursor sayfalama, önceden hesaplanan özetler, görev erteleme/inceleme tamamlama geçmişi, kayıtlı ölçüme düzeltme olayı, ilk boş satış stokunu aktarımda oluşturma, karışık yaş bilgisini tankStocks boylamasına taşıma, koşul dönemi notlarının ekranı.
+- Finans servislerinin mevcut işlem kısıtları korunur; genişletilmiş manuel UI kabul turu açık. Eski kayıtlar otomatik dönüştürülmez.
+- Bu turdaki otomatik testler servis/bellek ve DOM simülasyonudur; gerçek Firebase yazması, tarayıcı UI kabulü, iPhone, WebGL, 200 tank ve gerçek eşzamanlılık testi yerine geçmez.

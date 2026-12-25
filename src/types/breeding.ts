@@ -2,6 +2,34 @@ import { Timestamp } from 'firebase/firestore';
 
 export type CountKind = 'unknown' | 'estimated' | 'exact';
 export type FryStage = 'eggs' | 'growing' | 'ready' | 'closed';
+export type PairEndReason = 'male_replaced' | 'female_replaced' | 'death' | 'sold' | 'retired';
+export interface PairLifecycleEvent {
+  id: string;
+  pairId: string;
+  type: PairEndReason;
+  date: string;
+  note: string;
+  nextPairId: string | null;
+}
+export interface FryCheckpoint {
+  operationId: string;
+  date: string;
+  quantity: number | null;
+  countKind: CountKind;
+  note: string;
+}
+export interface FryCheck extends FryCheckpoint {
+  outcome: 'swimming' | 'pending' | 'failed';
+}
+export interface GrowoutCheckpoint extends FryCheckpoint {
+  pairId: string;
+  pairCode: string;
+  spawnEventId: string;
+  eggCollectedOn: string;
+  freeSwimmingOn: string;
+  sourceTankId: string | null;
+  tankId: string;
+}
 export interface BreedingPair {
   id: string;
   pairCode: string;
@@ -13,6 +41,10 @@ export interface BreedingPair {
   tankId?: string;
   isActive: boolean;
   notes: string;
+  endedOn?: string;
+  endReason?: PairEndReason;
+  previousPairId?: string;
+  nextPairId?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -20,6 +52,8 @@ export interface FryBatch {
   id: string;
   schemaVersion: 1;
   pairId: string | null;
+  sourcePairId?: string;
+  sourceEggCollectedOn?: string;
   pairCode: string;
   fishTypeId: string;
   fishTypeName: string;
@@ -33,6 +67,13 @@ export interface FryBatch {
   eggCountKind: CountKind;
   sourceBatchIds?: string[];
   mixedAges?: boolean;
+  eggCollectedThrough?: string;
+  freeSwimmingThrough?: string | null;
+  trackingVersion?: 1;
+  firstCheck?: FryCheck;
+  latestCheck?: FryCheck;
+  growoutCheckpoint?: GrowoutCheckpoint;
+  productionReleased?: boolean;
   countKind: CountKind;
   stage: FryStage;
   notes: string;

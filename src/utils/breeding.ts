@@ -20,3 +20,95 @@ export function wholeQuantity(value: unknown, zero = false) {
   if (!Number.isSafeInteger(n) || n < (zero ? 0 : 1)) throw new Error('Geçerli bir tam adet girin.');
   return n;
 }
+
+export const pairEndLabels = {
+  male_replaced: 'Erkek değişti',
+  female_replaced: 'Dişi değişti',
+  death: 'Ölüm',
+  sold: 'Satıldı',
+  retired: 'Emekli / kapatıldı',
+};
+
+export function pairPerformance(pairId: string, batches: FryBatch[], period = '') {
+  const roots = batches.filter(
+    (b) =>
+      (b.sourcePairId || b.pairId) === pairId &&
+      !b.parentBatchId &&
+      b.trackingVersion === 1 &&
+      (b.sourceEggCollectedOn || b.eggCollectedOn).startsWith(period),
+  );
+  const measured = [
+    ...new Map(
+      batches
+        .filter((b) => b.growoutCheckpoint?.pairId === pairId && b.growoutCheckpoint.eggCollectedOn.startsWith(period))
+        .map((b) => [b.growoutCheckpoint!.operationId, b.growoutCheckpoint!]),
+    ).values(),
+  ];
+  const ages = measured.map((c) => daysSince(c.freeSwimmingOn, c.date)).filter((n): n is number => n != null && n >= 0);
+  return {
+    total: roots.length,
+    checked: roots.filter((b) => b.firstCheck).length,
+    swimming: roots.filter((b) => b.firstCheck?.outcome === 'swimming').length,
+    pending: roots.filter((b) => !b.firstCheck).length,
+    exact: measured.filter((c) => c.countKind === 'exact').reduce((n, c) => n + (c.quantity || 0), 0),
+    estimated: measured.filter((c) => c.countKind === 'estimated').reduce((n, c) => n + (c.quantity || 0), 0),
+    growoutCount: measured.length,
+    minAge: ages.length ? Math.min(...ages) : null,
+    maxAge: ages.length ? Math.max(...ages) : null,
+  };
+}
+
+export interface ProductionTask {
+  id: string;
+  kind: 'check' | 'review';
+  pairId: string | null;
+  pairCode: string;
+  batchId?: string;
+  label: string;
+  age: number | null;
+  overdue: boolean;
+}
+export function productionTasks(
+  batches: FryBatch[],
+  pairs: import('../types/breeding').BreedingPair[],
+  today = calendarDay(new Date()),
+): ProductionTask[] {
+  const tracked = batches.filter((b) => b.trackingVersion === 1 && !b.parentBatchId && !b.sourceBatchIds?.length);
+  const tasks: ProductionTask[] = tracked
+    .filter(
+      (b) =>
+        b.stage !== 'closed' &&
+        !b.firstCheck &&
+        !b.productionReleased &&
+        !b.growoutCheckpoint &&
+        (daysSince(b.eggCollectedOn, today) ?? -1) >= 4 &&
+        (!b.latestCheck || b.latestCheck.date < today),
+    )
+    .map((b) => ({
+      id: b.spawnEventId + ':first-check',
+      kind: 'check',
+      pairId: b.pairId,
+      pairCode: b.pairCode,
+      batchId: b.id,
+      label: b.freeSwimmingOn ? 'İlk kontrol sonucunu tamamla' : 'Serbest yüzüş kontrolü',
+      age: daysSince(b.eggCollectedOn, today),
+      overdue: (daysSince(b.eggCollectedOn, today) || 0) > 7,
+    }));
+  for (const pair of pairs.filter((p) => p.isActive)) {
+    const latest = tracked
+      .filter((b) => b.pairId === pair.id)
+      .sort((a, b) => b.eggCollectedOn.localeCompare(a.eggCollectedOn) || b.id.localeCompare(a.id))
+      .slice(0, 3);
+    if (latest.length === 3 && latest.every((b) => b.firstCheck?.outcome === 'failed'))
+      tasks.push({
+        id: pair.id + ':review:' + latest.map((b) => b.spawnEventId).join(':'),
+        kind: 'review',
+        pairId: pair.id,
+        pairCode: pair.pairCode,
+        label: 'Son üç yumurtada olumsuz sonuç · çifti incele',
+        age: null,
+        overdue: true,
+      });
+  }
+  return tasks.sort((a, b) => Number(b.overdue) - Number(a.overdue) || (b.age || 0) - (a.age || 0));
+}

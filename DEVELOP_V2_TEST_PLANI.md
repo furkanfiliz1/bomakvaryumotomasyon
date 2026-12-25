@@ -174,3 +174,23 @@ Tarayıcı regresyonunu tekrarlamak için (Python Playwright ve Chromium kurulu 
 - [ ] Ctrl/Cmd+C/V fiziksel klavye, iPhone/Safari, 3D/WebGL, 200 tank, gerçek ağ kesintisi, iki istemci eşzamanlı satış.
 
 Bu sonuçlar üstteki farklı verili 47 senaryonun tamamlandığı anlamına gelmez. Akış kararları ve taslak etiketi düzeltmesi için AKIS_NOTLARI.md.
+
+## Üretim geçmişi · yeni sürüm için manuel kabul (henüz yapılmadı)
+
+Aşağıdakiler yalnız izole Pages/Firebase test ortamında denenmeli; eski QA kayıtlarını yeni ölçüm yok diye başarısız kabul etmeyin.
+
+- [ ] Yeni QA çift oluştur, geçmiş günlü yumurta kaydı aç; 4–7. gün aralığında İş takibi ve dashboard özeti gelsin. Eski kayıtlar bildirim üretmesin.
+- [ ] Henüz belli değil sonucu kaydet: başarısız sayılmasın; aynı gün görev yeniden görünmesin. Sonraki gün kontrol tekrar gelsin.
+- [ ] Serbest yüzüş + tahmini 500 gir; sonra sayım 400 yap. İlk kontrol 500 kalsın; otomatik 100 kayıp oluşmasın.
+- [ ] İlk büyütmeye çıkışta 400 tahmini ve hedef tank seç. Aynı işlem yeniden gönderilince tek ölçüm kalsın. Başka tanka normal transfer yeni çıktı üretmesin.
+- [ ] İlk çıkıştan önce 100'ü 60+40 böl; her bölüm için çıkış kaydet. Toplam çıktı 100 olsun. Sonra birleştirip tekrar böl; toplam tekrar artmasın.
+- [ ] Başka yaş ve çiftten 50'yi aynı tür/boya ekle. Tarih aralığı/Karışık yaş ve kaynaklar korunsun; toplam yavru 150, çift çıktıları ayrı kalsın.
+- [ ] Net 100'ü çıkış formunda 101 yap: ret gelsin; sayı/ölçüm değişmesin. Açık sayım düzeltmesinden sonra tekrar dene.
+- [ ] Üç ayrı yumurtaya açık başarısız sonucu gir: tek çift incelemesi görünsün. Sonuçsuz kaydı başarısız saymasın.
+- [ ] Aynı türde erkek değiştir: yeni kodlu çift açılsın, eski çift kapansın, önceki yavrular eski çiftte kalsın. Yeni yumurta yalnız yeni eşleşmeden açılsın.
+- [ ] Ölüm/satış/emeklilik ile kapat; tarih/neden/not geçmişte görünsün, eski eşleşme yeniden aktif edilemesin.
+- [ ] Hazır planda Balıkları yönet: oda/set geometri araçları gizlensin. Tank tek tık seçilsin, sürükleme kamerayı kaydırsın; Delete/oklar geometri değiştirmesin. Düzenleme modunda önceki araçlar çalışsın.
+- [ ] Satış formunda Satış boyundaki gruplar önerilsin. Aynı tankın diğer tür/boyları korunarak seçilebilsin. Kaleme 10+2 hediye ekleyince önerilen kalan miktar 12 azalsın.
+- [ ] Tahmini satış fiyatı öneriye gelsin, düzenlenebilsin; açıkça sıfır verilen fiyat katalogdan dolmasın. Geçmiş satış değişmesin.
+
+Otomatik testler bu kutuları tamamlanmış yapmaz. Gerçek ağ kesintisi, iki bağımsız istemci, 200 tank ve iPhone/WebGL kabulü ayrıca açık.
