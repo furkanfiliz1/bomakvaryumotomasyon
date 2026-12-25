@@ -141,6 +141,7 @@ const PurchasesPage = () => {
   }));
 
   const submission = useRef('');
+  const paymentOperation = useRef('');
   const tankOptions = locations(tanks).map((t) => ({ value: t.id, label: t.name }));
 
   // Watch item form fields
@@ -647,6 +648,7 @@ const PurchasesPage = () => {
 
   // Handle open partial payment
   const handleOpenPartialPayment = (purchase: Purchase & { totalPaid: number; remainingAmount: number }) => {
+    paymentOperation.current = newId();
     setSelectedPurchase(purchase);
     setPaymentAmount(0);
     setPaymentNotes('');
@@ -655,6 +657,7 @@ const PurchasesPage = () => {
 
   // Handle open full payment
   const handleOpenFullPayment = (purchase: Purchase & { totalPaid: number; remainingAmount: number }) => {
+    paymentOperation.current = newId();
     setSelectedPurchase(purchase);
     setPaymentAmount(purchase.remainingAmount);
     setPaymentNotes('Tam Ödeme');
@@ -663,6 +666,7 @@ const PurchasesPage = () => {
 
   // Handle add payment
   const handleAddPayment = async () => {
+    if (loading) return;
     if (!selectedPurchase || paymentAmount <= 0) {
       notice({
         variant: 'error',
@@ -695,7 +699,7 @@ const PurchasesPage = () => {
         paidAmount: paymentAmount,
         date: new Date(),
         notes: paymentNotes,
-      });
+      }, paymentOperation.current);
 
       notice({
         variant: 'success',
@@ -712,7 +716,7 @@ const PurchasesPage = () => {
       notice({
         variant: 'error',
         title: 'Hata',
-        message: 'Ödeme eklenirken hata oluştu',
+        message: error instanceof Error ? error.message : 'Ödeme eklenirken hata oluştu',
         buttonTitle: 'Tamam',
       });
     } finally {
@@ -1042,7 +1046,7 @@ const PurchasesPage = () => {
             >
               İptal
             </Button>
-            <Button variant="contained" onClick={handleAddPayment}>
+            <Button variant="contained" onClick={handleAddPayment} disabled={loading}>
               Ödeme Ekle
             </Button>
           </DialogActions>

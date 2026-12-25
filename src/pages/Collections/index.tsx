@@ -17,7 +17,7 @@ import {
   useTheme,
   TextField,
 } from '@mui/material';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNotice } from '@components';
 import { collectionService } from '../../services/collectionService';
 import { salesService } from '../../services/salesService';
@@ -92,7 +92,9 @@ const CollectionsPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const paymentOperation = useRef('');
   const handleOpenPartialPayment = (sale: SaleWithCollection) => {
+    paymentOperation.current = crypto.randomUUID();
     setSelectedSale(sale);
     setCollectionAmount(0);
     setCollectionNotes('');
@@ -100,6 +102,7 @@ const CollectionsPage = () => {
   };
 
   const handleOpenFullPayment = (sale: SaleWithCollection) => {
+    paymentOperation.current = crypto.randomUUID();
     setSelectedSale(sale);
     setCollectionAmount(sale.remainingAmount);
     setCollectionNotes('Tam Tahsilat');
@@ -107,6 +110,7 @@ const CollectionsPage = () => {
   };
 
   const handleAddCollection = async () => {
+    if (loading) return;
     if (!selectedSale || collectionAmount <= 0) {
       notice({
         variant: 'error',
@@ -137,7 +141,7 @@ const CollectionsPage = () => {
         collectedAmount: collectionAmount,
         date: new Date(),
         notes: collectionNotes,
-      });
+      }, paymentOperation.current);
 
       notice({
         variant: 'success',
@@ -154,7 +158,7 @@ const CollectionsPage = () => {
       notice({
         variant: 'error',
         title: 'Hata',
-        message: 'Tahsilat eklenirken hata oluştu',
+        message: error instanceof Error ? error.message : 'Tahsilat eklenirken hata oluştu',
         buttonTitle: 'Tamam',
       });
     } finally {
@@ -198,7 +202,8 @@ const CollectionsPage = () => {
     if (!location.state?.saleId) return;
     const sale = salesWithCollections.find((x) => x.id === location.state.saleId);
     if (sale) {
-      setSelectedSale(sale);
+      paymentOperation.current = crypto.randomUUID();
+    setSelectedSale(sale);
       setCollectionAmount(0);
       setCollectionNotes('');
       setOpenDialog(true);
@@ -383,7 +388,7 @@ const CollectionsPage = () => {
             >
               İptal
             </Button>
-            <Button variant="contained" onClick={handleAddCollection}>
+            <Button variant="contained" onClick={handleAddCollection} disabled={loading}>
               Tahsilat Ekle
             </Button>
           </DialogActions>

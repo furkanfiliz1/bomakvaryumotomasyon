@@ -1,5 +1,7 @@
 export interface CashTransaction {
   id?: string;
+  expenseId?: string;
+  paymentId?: string;
   userId: string;
   username: string;
   amount: number;

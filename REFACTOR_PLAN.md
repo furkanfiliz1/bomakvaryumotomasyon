@@ -126,3 +126,12 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 
 ## İzole web test ortamı
 - develop-v2 GitHub Pages için ayrı Vite modu, HashRouter, alt yol asset çözümlemesi ve yalnızca test build'inde çalışan tarayıcı-local Firestore uyarlaması. Canlı Firebase SDK/yapılandırması paketlenmez; connect-src 'none' ile veri bağlantıları ayrıca engellenir. Test verileri tarayıcıya özeldir, gerçek Firebase kurallarını veya cihazlar arası senkronizasyonu doğrulamaz. Ayrı Firebase projesi daha sonra güvenli kimlik doğrulamasıyla eklenebilir.
+
+## 25 Aralık 2026 · Uçtan uca kontrol / finans veri bütünlüğü
+
+- Pages izole derlemesindeki 26 iş rotası, boş ve sentetik finans kayıtlarıyla 1440 px ve 390 px tarayıcıda açıldı. Dış bağlantı ve sayfa istisnası gözlenmedi.
+- Tedarikçi → 100 adet × 20 TL alış → 800 TL ödeme → 10 ücretli + 2 hediye × 35 TL satış (350 TL, stok 88) → kısmi tahsilat → kasa → kira ve kartlı su gideri senaryosu gerçek servisler ve Pages bellek uyarlamasıyla test edildi.
+- Tahsilat/alış ödeme ve bağlı kasa belgesi aynı transaction içinde kaydedilir. İşlem kimliğiyle tekrar kaydetme tekilleşir, belge bakiyesi doğrulanır, eşzamanlı yeni istemciler belge revizyonu üzerinden çakışır. Tahsilatı silmek yeni bağlı kasa hareketini atomik kaldırır; eski bağlantısız veride ters hareket korunur.
+- Ödemesi olan satış ve alış belge servisi seviyesinde düzenlenemez/silinemez. Bağlı yeni kasa kayıtları doğrudan kasa sayfasından silinemez. Kısmi ödeme/tahsilat formu tekrar gönderime karşı korunur.
+- Ayrı Firebase kurulmadığından gerçek güvenlik kuralları, gerçek ağ kesintisi, eski mobil istemci eşzamanlılığı ve Firestore sorgu/index gereksinimleri henüz doğrulanmadı. Fiziksel iPhone/Safari, 200 tank yükü ve bütün 47 manuel kabul senaryosu ayrı aşamadır.
+- Form düzeyinde yeni 20 balık alış ve satış, kısmi alış ödemesi ve kısmi tahsilat ile kasa ekranı da doğrulandı. 47 Node testi, TypeScript, lint, test build ve Pages build geçti; büyük paket uyarısı sürüyor.

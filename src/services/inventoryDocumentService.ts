@@ -101,6 +101,14 @@ export async function saveInventoryDocument(
     if (create && previous.exists()) return; // retry with the same operation id
     if (!create && !previous.exists()) throw new Error('Kayıt bulunamadı');
     const old = previous.data();
+    if (old && !create) {
+      // Also check legacy payments, which have no paymentRevision.
+      const paymentKind = kind === 'sales' ? 'collections' : 'purchase_payments';
+      const link = kind === 'sales' ? 'saleId' : 'purchaseId';
+      const payments = await getDocs(query(collection(db, paymentKind), where(link, '==', id)));
+      if (payments.docs.length) throw Error('Ödemesi bulunan belge düzenlenemez veya silinemez.');
+    }
+
     if (old && !old.inventoryVersion && old.items?.some((item: DocumentData) => item.tankId)) {
       throw new Error('Eski kaydın stok hareketi önce mutabakat gerektiriyor');
     }

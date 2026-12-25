@@ -329,7 +329,7 @@ const CashPage = () => {
               (x) => (x.type === 'income' ? x.amount : -x.amount),
             ],
           ]}
-          actions={(x) => <RecordActions remove={() => x.id && handleDeleteTransaction(x.id)} />}
+          actions={(x) => x.expenseId || x.paymentId ? null : <RecordActions remove={() => x.id && handleDeleteTransaction(x.id)} />}
         />
         <Dialog className="bom-editor" open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
           <DialogTitle sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>Yeni İşlem Ekle</DialogTitle>

@@ -154,3 +154,11 @@ Hata kaydı için adım numarasını, tarayıcıyı, ekran boyutunu, girdi değe
 - [ ] 3D görünümde su seviyesinin cam kenarından aşağıda olduğunu, üstte kapak olmadığını ve çift piponun arka ortada olduğunu kontrol et. Silver, Marble tül, Yunus, Sarı Prenses ve birden çok tür içeren akvaryumda doğru balık görünümü ve yüzme kontrolü; tanımsız türde temsili balık. Hareketi durdur ve yeniden başlat.
 
 - [ ] Pages test ortamında test girişi, yeni oda/set/tank, balık türü ve stok kaydı; yenileme sonrası kayıt korunmalı. Canlı sistemle bağlantı yoktur. Doğrudan #/layout bağlantısı, assetler, mobil görünüm kontrol edilir.
+
+## 25 Aralık · Otomatik regresyon
+
+- Yerel Pages, canlı bağlantı olmadan 26 rota × 2 ekran genişliği × 2 veri durumu (boş/sentetik) ile kontrol edildi.
+- `TZ=Europe/Istanbul node --test tests/end-to-end-finance.cjs` ile alış, stok, hediye, satış, tahsilat, ödeme, kira, kasa ve bakiye/tekrar/çakışma senaryoları çalıştırılır.
+- Bu test yalnızca tarayıcı-local veri uyarlamasını kullanır; Firebase sunucu kuralı doğrulaması veya tüm manuel kabul listesinin tamamlandığı anlamına gelmez.
+
+Tarayıcı regresyonunu tekrarlamak için (Python Playwright ve Chromium kurulu olmalı): `npm run build-pages`, Pages alt yolunda yerel HTTP sunucu, ardından `BOM_QA_URL=http://127.0.0.1:8765/bomakvaryumotomasyon/ python tests/browser/smoke.py`. Sentetik fixture için önce `BOM_QA_FIXTURE=/tmp/bom-qa-fixture.json TZ=Europe/Istanbul node --test tests/end-to-end-finance.cjs`, ardından aynı ortam değişkeni ile tarayıcı komutunu çalıştırın. Test yalnız localhost kabul eder; fixture uygulama paketine dahil edilmez.
