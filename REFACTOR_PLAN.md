@@ -135,3 +135,9 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - Ödemesi olan satış ve alış belge servisi seviyesinde düzenlenemez/silinemez. Bağlı yeni kasa kayıtları doğrudan kasa sayfasından silinemez. Kısmi ödeme/tahsilat formu tekrar gönderime karşı korunur.
 - Ayrı Firebase kurulmadığından gerçek güvenlik kuralları, gerçek ağ kesintisi, eski mobil istemci eşzamanlılığı ve Firestore sorgu/index gereksinimleri henüz doğrulanmadı. Fiziksel iPhone/Safari, 200 tank yükü ve bütün 47 manuel kabul senaryosu ayrı aşamadır.
 - Form düzeyinde yeni 20 balık alış ve satış, kısmi alış ödemesi ve kısmi tahsilat ile kasa ekranı da doğrulandı. 47 Node testi, TypeScript, lint, test build ve Pages build geçti; büyük paket uyarısı sürüyor.
+
+## Ortak Firebase test modu
+
+- `pages-firebase` modu ayrı `bomakvaryum-test` projesi için eklendi. HashRouter ve alt yol korunur. Canlı konfigürasyon alias dışında kalır, build doğrulaması canlı proje kimliğini reddeder. Yerel-only Pages yedeği korunur.
+- Cloud modunda Firebase Authentication oturumu Redux kaynağıdır; sahte token veya URL parametresi ile oturum açılamaz. Oturumsuz erişim kontrolü ve giriş sonrası sunucu erişim kontrolü eklendi. İşlem kullanıcısı ile giriş hesabı ayrıdır; yeni test operatörü parola saklamaz.
+- `TEST_FIREBASE.md` kurulum, UID bazlı kural ve etkinleştirme adımlarını içerir. Gerçek Firebase hesabı ve Rules doğrulanmadan ortak mod etkinleştirilmez. Gerçek Firebase yazma ve uçtan uca ortak test henüz yapılmadı.

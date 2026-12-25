@@ -13,7 +13,8 @@ const container = document.getElementById('root');
 
 dayjs.locale('tr');
 
-const Router = import.meta.env.MODE === 'pages' ? HashRouter : BrowserRouter;
+const Router =
+  import.meta.env.MODE === 'pages' || import.meta.env.MODE === 'pages-firebase' ? HashRouter : BrowserRouter;
 
 ReactDOM.createRoot(container!).render(
   <React.Fragment>

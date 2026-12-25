@@ -19,7 +19,7 @@ export const userService = {
   // Kullanıcı Ekleme
   async addUser(userData: CreateUserInput): Promise<string> {
     const docRef = await addDoc(collection(db, COLLECTION_NAME), {
-      ...userData,
+      ...(import.meta.env.MODE === 'pages-firebase' ? { username: userData.username } : userData),
       role: 'admin',
       createdAt: Timestamp.now(),
       updatedAt: Timestamp.now(),
@@ -31,7 +31,11 @@ export const userService = {
   async updateUser(id: string, data: Partial<CreateUserInput>): Promise<void> {
     const docRef = doc(db, COLLECTION_NAME, id);
     await updateDoc(docRef, {
-      ...data,
+      ...(import.meta.env.MODE === 'pages-firebase'
+        ? data.username === undefined
+          ? {}
+          : { username: data.username }
+        : data),
       updatedAt: Timestamp.now(),
     });
   },
@@ -53,7 +57,7 @@ export const userService = {
       users.push({
         id: doc.id,
         username: data.username,
-        password: data.password,
+        password: import.meta.env.MODE === 'pages-firebase' ? '' : data.password,
         role: data.role,
         createdAt: data.createdAt?.toDate(),
         updatedAt: data.updatedAt?.toDate(),
@@ -68,7 +72,7 @@ export const userService = {
     const q = query(
       collection(db, COLLECTION_NAME),
       where('username', '==', username),
-      where('password', '==', password)
+      where('password', '==', password),
     );
     const querySnapshot = await getDocs(q);
 

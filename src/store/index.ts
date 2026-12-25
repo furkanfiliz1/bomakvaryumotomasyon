@@ -14,7 +14,17 @@ export { authRedux, breadcrumbsRedux };
 
 export const rootReducer = combineReducers({
   auth: persistReducer(
-    { key: import.meta.env.MODE === 'pages' ? 'bom-pages-auth' : 'auth', version: 1, storage },
+    {
+      key:
+        import.meta.env.MODE === 'pages-firebase'
+          ? 'bom-pages-firebase-auth'
+          : import.meta.env.MODE === 'pages'
+            ? 'bom-pages-auth'
+            : 'auth',
+      version: 1,
+      storage,
+      ...(import.meta.env.MODE === 'pages-firebase' ? { whitelist: [] } : {}),
+    },
     authRedux.default,
   ),
   breadcrumbs: breadcrumbsRedux.default,

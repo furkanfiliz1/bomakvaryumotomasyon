@@ -24,12 +24,23 @@ jobs:
       - run: TZ=Europe/Istanbul node --test tests/*.cjs
       - run: npm run ts-check
       - run: npm run lint
-      - run: npm run build-pages
+      - name: Build local or shared test
+        env:
+          CLOUD_TEST: ${{ vars.BOM_TEST_FIREBASE_ENABLED }}
+        run: |
+          if [ "$CLOUD_TEST" = "true" ]; then npm run build-pages-firebase; else npm run build-pages; fi
       - name: Verify isolated build
+        env:
+          CLOUD_TEST: ${{ vars.BOM_TEST_FIREBASE_ENABLED }}
         run: |
           test -f dist-pages/index.html
-          ! grep -R -lE 'bomakvaryum-d98d2|firestore.googleapis.com|firebaseio.com' dist-pages/assets --include='*.js'
-          grep -q "connect-src 'none'" dist-pages/index.html
+          if grep -R -lF 'bomakvaryum-d98d2' dist-pages/assets --include='*.js'; then echo 'Production Firebase in test bundle'; exit 1; fi
+          if [ "$CLOUD_TEST" = "true" ]; then
+            grep -R -lF 'bomakvaryum-test' dist-pages/assets --include='*.js'
+          else
+            if grep -R -lE 'bomakvaryum-test|firestore.googleapis.com|firebaseio.com' dist-pages/assets --include='*.js'; then echo 'Network Firebase in local bundle'; exit 1; fi
+            grep -q "connect-src 'none'" dist-pages/index.html
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

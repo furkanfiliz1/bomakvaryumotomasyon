@@ -21,8 +21,9 @@ export default function Login() {
   const dispatch = useAppDispatch();
   const [isLoading, setIsLoading] = useState(false);
 
+  const cloud = import.meta.env.MODE === 'pages-firebase';
   const schema = yup.object({
-    UserName: fields.text.required('Bu alan zorunludur').label('Kullanıcı Adı'),
+    UserName: fields.text.required('Bu alan zorunludur').label(cloud ? 'E-posta' : 'Kullanıcı Adı'),
     Password: fields.password.required('Bu alan zorunludur').label('Şifre'),
   });
 
@@ -34,6 +35,11 @@ export default function Login() {
   const onSubmit = async (values: { UserName: string; Password: string }) => {
     setIsLoading(true);
     try {
+      if (import.meta.env.MODE === 'pages-firebase') {
+        const { signInTest } = await import('../../../preview/testAuth');
+        await signInTest(values.UserName, values.Password);
+        return; // Firebase auth observer owns Redux and navigation.
+      }
       // Firebase'den kullanıcı kontrolü
       const { userService } = await import('../../../services/userService');
       const user = await userService.validateUser(values.UserName, values.Password);
@@ -73,7 +79,7 @@ export default function Login() {
       notice({
         variant: 'error',
         title: 'Hata',
-        message: 'Giriş işlemi sırasında hata oluştu',
+        message: cloud ? 'Test e-postası veya şifresi doğrulanamadı.' : 'Giriş işlemi sırasında hata oluştu',
         buttonTitle: 'Tamam',
       });
     } finally {
@@ -121,10 +127,10 @@ export default function Login() {
         style={{ borderRadius: 16 }}
       />
       <Typography variant="h2" component="h1" color={theme.palette.dark[800]} mt={2} fontWeight={800}>
-        Bom Akvaryum
+        {cloud ? 'Bom Akvaryum · Test' : 'Bom Akvaryum'}
       </Typography>
       <Typography color="text.secondary" variant="body2" mb={3}>
-        Yönetim paneline giriş yapın
+        {cloud ? 'Ortak test Firebase ortamı. Canlı veriler kullanılmaz.' : 'Yönetim paneline giriş yapın'}
       </Typography>
       <Box width="100%">
         <Form onSubmit={form.handleSubmit(onSubmit)} form={form} schema={schema}>

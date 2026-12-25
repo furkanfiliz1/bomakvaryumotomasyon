@@ -7,8 +7,9 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  const pages = mode === 'pages' || mode === 'pages-firebase';
   return {
-    base: mode === 'pages' ? '/bomakvaryumotomasyon/' : '/',
+    base: pages ? '/bomakvaryumotomasyon/' : '/',
     resolve: {
       alias:
         mode === 'pages'
@@ -16,7 +17,14 @@ export default defineConfig(({ mode }) => {
               { find: /^firebase\/firestore$/, replacement: resolve(__dirname, 'src/preview/firestore.mjs') },
               { find: /^(?:\.\.?\/)+config\/firebase$/, replacement: resolve(__dirname, 'src/preview/firebase.mjs') },
             ]
-          : [],
+          : mode === 'pages-firebase'
+            ? [
+                {
+                  find: /^(?:\.\.?\/)+config\/firebase$/,
+                  replacement: resolve(__dirname, 'src/preview/firebaseCloud.ts'),
+                },
+              ]
+            : [],
     },
     test: {
       globals: true,
@@ -56,14 +64,7 @@ export default defineConfig(({ mode }) => {
       'process.env.VITE_FIREBASE_DATABASE_URL': JSON.stringify(env.VITE_FIREBASE_DATABASE_URL),
     },
     build: {
-      outDir:
-        mode === 'pages'
-          ? 'dist-pages'
-          : mode === 'production'
-            ? 'dist-production'
-            : mode === 'demo'
-              ? 'dist-demo'
-              : 'dist',
+      outDir: pages ? 'dist-pages' : mode === 'production' ? 'dist-production' : mode === 'demo' ? 'dist-demo' : 'dist',
       commonjsOptions: {
         transformMixedEsModules: true,
       },

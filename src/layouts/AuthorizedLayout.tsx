@@ -40,6 +40,8 @@ export default function AuthorizedLayout() {
     }
   }, [location, navigate, token]);
 
+  if (import.meta.env.MODE === 'pages-firebase' && !token) return null;
+
   return (
     <>
       <Sidebar isOpenSidebar={open} onCloseSidebar={onCloseSideBar} desktopCollapsed={desktopCollapsed} />
@@ -62,6 +64,11 @@ export default function AuthorizedLayout() {
           backgroundColor: '#f3f7fb',
         }}
       >
+        {import.meta.env.MODE === 'pages-firebase' && (
+          <Alert severity="info" sx={{ borderRadius: 0 }}>
+            TEST ORTAMI · Ortak Firebase: bomakvaryum-test. Canlı kayıt kullanılmaz.
+          </Alert>
+        )}
         {import.meta.env.MODE === 'pages' && (
           <Alert severity="info" sx={{ borderRadius: 0 }}>
             TEST ORTAMI · Bu tarayıcıdaki kayıtlar canlı sisteme gönderilmez.

@@ -21,7 +21,6 @@ const UsersPage = () => {
   // User Dialog
   const [openDialog, setOpenDialog] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
-  console.log('users', users);
   // Add User Form
   const addForm = useForm<UserFormData>({
     defaultValues: { username: '', password: '' },
@@ -160,7 +159,7 @@ const UsersPage = () => {
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
       <Workspace
-        title="Kullanıcılar"
+        title={import.meta.env.MODE === 'pages-firebase' ? 'İşlem kullanıcıları' : 'Kullanıcılar'}
         label="Kayıt tarihi"
         loading={loading}
         count={visibleUsers.length}
@@ -213,6 +212,12 @@ const UsersPage = () => {
             {editingUserId ? 'Kullanıcı Güncelle' : 'Yeni Kullanıcı Ekle'}
           </DialogTitle>
           <DialogContent sx={{ pt: 3 }}>
+            {import.meta.env.MODE === 'pages-firebase' && (
+              <p>
+                Bu kayıt kasa ve gider işlemlerindeki kişiyi tanımlar. Giriş hesapları Firebase Authentication üzerinden
+                yönetilir.
+              </p>
+            )}
             <Form
               form={editingUserId ? editForm : addForm}
               schema={userSchema}

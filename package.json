@@ -7,6 +7,7 @@
     "start-test": "vite --mode test --port 3000 --open --host",
     "build-test": "vite build --mode test",
     "build-pages": "vite build --mode pages",
+    "build-pages-firebase": "vite build --mode pages-firebase",
     "start-qa": "vite --mode qa --port 3000 --open --host",
     "build-qa": "vite build --mode qa",
     "start-demo": "vite --mode demo --port 3000 --open",
