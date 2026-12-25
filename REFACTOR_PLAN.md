@@ -157,3 +157,8 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - QA Ekran Tedarikçi ve QA Ekran Tropikal kategori eklendi. QA Ekran Lepistes türü kategori + Medium ile eklendi, bağlantısız test türü arayüzden silindi. QA Bakım gider kategorisi eklendi ve pasife alındı.
 - Bulunan eksik: alış kaleminde kategori adı stok kaydına taşınmıyordu. Yeni alışta kategori metni saklanır; eski boş stok etiketleri katalogdan yalnız okuma sırasında tamamlanır. Tarihçe yeniden yazılmaz.
 - Sınırlar: cloud tarayıcı WebGL Disabled hatası verdi; 3D gezinme testi yapılamadı, fallback mesajı görüldü. Aynı plan başka oturumda değişince Günceli aç uyarısı çıktı; başka oturumun çizimi ezilmedi. Fiziksel iPhone, 200 tank, tüm taşıma/boylama/bölme ve ağ kesintisi senaryoları bu UI turunda tamamlanmadı. Bütün sayfa/işlem kombinasyonları bitmiş sayılmaz.
+
+## 25 Aralık · Fahris test maskotu
+- Kullanıcının paylaştığı fotoğraftan şeffaf PNG balık maskotu üretildi. Pages/Pages-Firebase sahnesinde yalnız tam “Fahris” tür adıyla eşleşir; diğer modlarda normal balık fallback'i korunur. Paylaşımlı doku ve mevcut instanced yüzme animasyonu kullanılır.
+- Tür kaydı ve E3'e 3 net adet stok, ortak test Firebase ortamında gerçek arayüz formlarından eklendi ve başarı mesajları/listedeki kayıt doğrulandı. Canlı kayıt yazılmadı.
+- 49 Node testi, TypeScript, lint, test ve Pages-Firebase derlemesi kontrol edildi. Cloud tarayıcının WebGL kısıtı nedeniyle sahnedeki görsel/yüzme doğrulaması kullanıcının cihazında yapılmalı; bu ekleme kalan uçtan uca senaryoları tamamlamış sayılmaz.

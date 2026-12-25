@@ -12,3 +12,9 @@ test('fish atlas selects all 16 known variants and safe fallback',()=>{
   });
   assert.equal(fishSprite('L144','Vatoz'),undefined);
 });
+
+test('Fahris mascot is opt-in for test environments', () => {
+  assert.equal(fishSprite('Fahris', 'Test'), undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(fishSprite('Fahris', 'Test', true))), { atlas: 'fahris', cell: 0, aspect: 1.5, uv: [0, 0, 1, 1] });
+  assert.equal(fishSprite('Fahris 2', 'Test', true), undefined);
+});

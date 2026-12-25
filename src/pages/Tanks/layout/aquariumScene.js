@@ -7,6 +7,7 @@ import { fishSprite } from './fishSprites';
 
 export function mountScene(canvas, props) {
   const { plan, room } = props();
+  const allowTestMascot = ['pages', 'pages-firebase'].includes(import.meta.env.MODE);
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   const scene = new T.Scene(),
@@ -325,7 +326,7 @@ export function mountScene(canvas, props) {
         );
         for (const s of rows.slice(0, 5)) {
           const name = s.fishTypeName || '';
-          const sprite = fishSprite(name, s.categoryName);
+          const sprite = fishSprite(name, s.categoryName, allowTestMascot);
           const tall = sprite?.atlas === 'angelfish' || /silver|melek|marble|pinoy|angel/i.test(name);
           const color = tall
             ? 0xffe8ba
@@ -398,9 +399,9 @@ export function mountScene(canvas, props) {
     }
   }
   const loader = new T.TextureLoader();
-  for (const atlas of ['angelfish', 'cichlids']) {
+  for (const atlas of ['angelfish', 'cichlids', ...(allowTestMascot ? ['fahris'] : [])]) {
     loader.load(
-      import.meta.env.BASE_URL + 'assets/fish/' + atlas + '.webp',
+      import.meta.env.BASE_URL + 'assets/fish/' + atlas + (atlas === 'fahris' ? '.png' : '.webp'),
       (texture) => {
         if (disposed) {
           texture.dispose();
