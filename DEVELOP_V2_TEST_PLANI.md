@@ -162,3 +162,15 @@ Hata kaydı için adım numarasını, tarayıcıyı, ekran boyutunu, girdi değe
 - Bu test yalnızca tarayıcı-local veri uyarlamasını kullanır; Firebase sunucu kuralı doğrulaması veya tüm manuel kabul listesinin tamamlandığı anlamına gelmez.
 
 Tarayıcı regresyonunu tekrarlamak için (Python Playwright ve Chromium kurulu olmalı): `npm run build-pages`, Pages alt yolunda yerel HTTP sunucu, ardından `BOM_QA_URL=http://127.0.0.1:8765/bomakvaryumotomasyon/ python tests/browser/smoke.py`. Sentetik fixture için önce `BOM_QA_FIXTURE=/tmp/bom-qa-fixture.json TZ=Europe/Istanbul node --test tests/end-to-end-finance.cjs`, ardından aynı ortam değişkeni ile tarayıcı komutunu çalıştırın. Test yalnız localhost kabul eder; fixture uygulama paketine dahil edilmez.
+
+## 25 Aralık · Ortak testte ek UI sonuçları
+
+- [x] QA18 100→60+40 ayırma, hedef tanka taşıma, aynı tankta 100'e birleştirme; farklı tankta ret.
+- [x] Net 1 kendi üretim hedefine 70 aktarım → stok 71 / parti 30; tekrar 70 girişine ret.
+- [x] E3 75/75 bölme, 71 Silver'dan 20 taşıma, ayırıcı kaldırma, toplamların ve Fahris 3'ün korunması.
+- [x] İki kaynak 51+20'yi dört boya dağıtma; 70/71 eksik girişe ret, 10+20+30+11 tam dağıtım.
+- [x] Yerleşimden balık ekle → set ekle formunu aç; panel kilitlenmedi.
+- [x] Düğmelerle set kopyala/yapıştır, okla 1 cm hareket, Delete onayı, geri alma.
+- [ ] Ctrl/Cmd+C/V fiziksel klavye, iPhone/Safari, 3D/WebGL, 200 tank, gerçek ağ kesintisi, iki istemci eşzamanlı satış.
+
+Bu sonuçlar üstteki farklı verili 47 senaryonun tamamlandığı anlamına gelmez. Akış kararları ve taslak etiketi düzeltmesi için AKIS_NOTLARI.md.

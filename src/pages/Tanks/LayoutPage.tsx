@@ -26,6 +26,7 @@ import { watchInventory, InventoryView } from '../../services/tankService';
 import { getDraft, getLayout, publishPlan, saveDraft, newId } from '../../services/layoutService';
 import {
   emptyPlan,
+  samePlan,
   nextCode,
   validatePlan,
   importGeometry,
@@ -108,6 +109,7 @@ export default function LayoutPage() {
     [toast, setToast] = useState(''),
     [drawing, setDrawing] = useState<'room' | 'floor'>(),
     [point, setPoint] = useState(0);
+  const publishedPlan = useRef<Plan>(emptyPlan());
   const original = useRef<Plan>(),
     undo = useRef<Plan[]>([]),
     redo = useRef<Plan[]>([]),
@@ -183,13 +185,14 @@ export default function LayoutPage() {
             : draft?.base === revision
               ? draft
               : undefined;
-        const model = usable?.plan || published?.plan || emptyPlan();
+        publishedPlan.current = published?.plan || emptyPlan();
+        const model = usable?.plan || publishedPlan.current;
         if (local && (local.base !== revision || local.version !== (draft?.version || 0))) setRecovery(local.plan);
         else if (draft && draft.base !== revision) setRecovery(draft.plan);
         setPlan(model);
         setBase(revision);
         setVersion(draft?.version || 0);
-        setDirty(!!usable);
+        setDirty(!samePlan(model, publishedPlan.current));
         setSaved(!!usable && usable === draft);
         setSel(focus(model, initial.current));
         setReady(true);
@@ -204,7 +207,7 @@ export default function LayoutPage() {
     };
   }, [author, key]);
   useEffect(() => {
-    if (!ready || !dirty || drawing) return;
+    if (!ready || drawing) return;
     try {
       localStorage.setItem(key, JSON.stringify({ plan, version, base }));
     } catch {
@@ -219,7 +222,7 @@ export default function LayoutPage() {
       redo.current = [];
     }
     setPlan(p);
-    setDirty(true);
+    setDirty(!samePlan(p, publishedPlan.current));
     setSaved(false);
     publishId.current = '';
     setError('');
@@ -460,6 +463,7 @@ export default function LayoutPage() {
     try {
       if (publish) {
         const live = await publishPlan(plan, base, author, (publishId.current ||= newId()), version);
+        publishedPlan.current = plan;
         setBase(live.revision);
         setVersion(0);
         setDirty(false);
@@ -653,6 +657,7 @@ export default function LayoutPage() {
             <Button
               onClick={() => {
                 if (!dirty || confirm('Yerel değişiklikleri bırakıp güncel plan açılsın mı?')) {
+                  publishedPlan.current = current.plan;
                   setBase(current.revision);
                   setSel(focus(current.plan));
                   setPlan(current.plan);

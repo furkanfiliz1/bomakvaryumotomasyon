@@ -1,4 +1,4 @@
-import { locations, destination, locationKey, locationName, stockLabel } from '../../utils/partitions';
+import { locations, destination, locationKey, locationName, stockLabel, resolveSection } from '../../utils/partitions';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -433,7 +433,21 @@ function BreedingEditor({
             b.id !== batch?.id &&
             b.stage !== 'closed' &&
             b.fishTypeId === batch?.fishTypeId &&
-            b.freeSwimmingOn != null,
+            b.freeSwimmingOn != null &&
+            batch.freeSwimmingOn != null &&
+            b.quantity != null &&
+            batch.quantity != null &&
+            b.countKind !== 'unknown' &&
+            batch.countKind !== 'unknown' &&
+            !!b.tankId &&
+            b.tankId === batch.tankId &&
+            data.tanks.some(
+              (t) =>
+                t.id === b.tankId &&
+                t.isActive &&
+                !!resolveSection(t, b.sectionId) &&
+                resolveSection(t, b.sectionId)?.id === resolveSection(t, batch.sectionId)?.id,
+            ),
         )
         .map((b) => ({ id: b.id, name: b.pairCode + ' · ' + b.id.slice(0, 8) + ' · ' + batchCount(b) })),
       'Hedef parti',
@@ -558,6 +572,8 @@ function BreedingEditor({
                 operation.current = breedingService.newId();
                 form.setValue('quantity', null);
                 form.setValue('tankId', '');
+                form.setValue('targetBatchId', '');
+                form.setValue('stockId', '');
                 form.setValue('notes', '');
               }}
               sx={{ my: 2 }}

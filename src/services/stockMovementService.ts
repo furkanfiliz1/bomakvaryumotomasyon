@@ -163,14 +163,7 @@ export interface Output extends Destination {
   quantity: number;
   estimated: boolean;
 }
-export async function distribute(
-  sources: TankStock[],
-  outputs: Output[],
-  loss: number,
-  op: string,
-  partial = false,
-  note = '',
-) {
+export function validateDistribution(sources: TankStock[], outputs: Output[], loss: number, partial = false, note = '') {
   if (!sources.length || !outputs.length || new Set(sources.map((s) => s.id)).size !== sources.length)
     throw Error('Kaynak ve hedef seçin.');
   if (
@@ -203,6 +196,17 @@ export async function distribute(
   if (loss > total) throw Error('Kayıp sayısı kaynak toplamını aşamaz.');
   if (!partial && variance !== 0 && (!sources.some((s) => s.estimated) || !note.trim()))
     throw Error('Net kaynak tamamen dağıtılmalı. Tahmini sayım farkı için açıklama girin.');
+  return { sent, total, variance };
+}
+export async function distribute(
+  sources: TankStock[],
+  outputs: Output[],
+  loss: number,
+  op: string,
+  partial = false,
+  note = '',
+) {
+  const { sent, total, variance } = validateDistribution(sources, outputs, loss, partial, note);
   return runTransaction(db, async (tx) => {
     const history = doc(db, 'tankMovements', op);
     if ((await tx.get(history)).exists()) return;

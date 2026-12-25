@@ -7,6 +7,15 @@ export const areas: Record<Zone, string> = {
   void: 'Boş alan',
   stairs: 'Merdiven',
 };
+// Firestore map property order is not meaningful when comparing recovered drafts.
+export function samePlan(a: Plan, b: Plan) {
+  const canonical = (p: Plan) => JSON.stringify(p, (_key, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]]))
+      : value,
+  );
+  return canonical(a) === canonical(b);
+}
 export const emptyPlan = (): Plan => ({ floors: [], rooms: [], racks: [], tanks: [], counters: {} });
 export const rectangle = (w: number, d: number) => [
   { x: 0, z: 0 },

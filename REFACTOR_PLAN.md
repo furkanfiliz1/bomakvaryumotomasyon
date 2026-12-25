@@ -162,3 +162,14 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - Kullanıcının paylaştığı fotoğraftan şeffaf PNG balık maskotu üretildi. Pages/Pages-Firebase sahnesinde yalnız tam “Fahris” tür adıyla eşleşir; diğer modlarda normal balık fallback'i korunur. Paylaşımlı doku ve mevcut instanced yüzme animasyonu kullanılır.
 - Tür kaydı ve E3'e 3 net adet stok, ortak test Firebase ortamında gerçek arayüz formlarından eklendi ve başarı mesajları/listedeki kayıt doğrulandı. Canlı kayıt yazılmadı.
 - 49 Node testi, TypeScript, lint, test ve Pages-Firebase derlemesi kontrol edildi. Cloud tarayıcının WebGL kısıtı nedeniyle sahnedeki görsel/yüzme doğrulaması kullanıcının cihazında yapılmalı; bu ekleme kalan uçtan uca senaryoları tamamlamış sayılmaz.
+
+## 25 Aralık · Yavru / fiziksel bölme / boylama UI kabul turu
+- Ortak Firebase testinde QA18 net 100: 40 E3'e ayrıldı (60+40), E2'ye taşındı. Farklı tankta birleştirme reddedildi; aynı tankta 60+40=100 oldu, kaynak parti kapandı.
+- Satışa hazır partiden 70, E3'te ekrandan oluşturulan net 1 kendi üretim Silver hedefine aktarıldı. Parti 30, stok 71. Tekrar 70 aktarımı yetersiz adet hatasıyla reddedildi.
+- E3 fiziksel olarak 75/75 cm bölündü. Fahris 3 ve Silver 71 solda kaldı, sağ boştu. Silver 20 sağa taşındı: 51+20. Ayırıcı kaldırılınca 3+51+20 tek fiziksel alanda ve ayrı geçmiş anahtarlarında korundu.
+- İki Silver kaynak grubu (51+20), 10 Satış üstü / 20 Satış / 30 Satış altı / 11 Piç olarak dağıtıldı; son grup E1'e gitti. 70/71 eksik net dağıtım reddedildi; tam dağıtım toplamı korudu. Bu tur dört kaynak tank senaryosunun birebir tekrarı değildir.
+- Yerleşimden 2 net Silver eklenince Satış grubu 20→22 oldu; ardından Set ekle formu açıldı, eski panel kilitlenmesi tekrarlanmadı.
+- Set kopyala/yapıştır düğmeleri E7–E9 kodlu stok taşımayan taslak kopya oluşturdu. Sağ ok X=310→311; Delete silme onayını açtı. Kopya kaldırıldı, üç geometri işlemi geri alındı; kayıtlı plan uygulanmadı. Ctrl+V bulut aracının sanal pano kısıtından doğrulanamadı.
+- Düzeltmeler: yavru birleştirme hedefleri yalnız aynı aktif tank/bölmedeki sayılmış açık partiler; işlem değişince eski hedef seçimleri temizlenir. Boylama ortak doğrulaması hem serviste hem onaydan önce çalışır.
+- Konuşulacak akışlar AKIS_NOTLARI.md içinde. Fiziksel telefon, WebGL/3D, 200 tank, ağ kesintisi ve iki bağımsız istemcide eşzamanlı yazma bu turda doğrulanmadı. Açık test kuralları sebebiyle yetki kabulü yapılmış sayılmaz.
+- Geri alma etiketi düzeltmesi: yayımlanmış planla sıralamadan bağımsız içerik karşılaştırılır. Tüm değişiklikler geri alınca plan güncel görünür; temiz yerel kurtarma kopyası da yazılır. Gerçek geometri ve kod sayacı değişiklikleri hâlâ değişiklik sayılır.

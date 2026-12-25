@@ -1,7 +1,7 @@
 import { useState, FormEvent } from 'react';
 import { Dialog, DialogTitle, DialogActions, DialogContent, Button, Alert } from '@mui/material';
 import { newId, changeDivider } from '../../../services/layoutService';
-import { distribute, receive, recount } from '../../../services/stockMovementService';
+import { distribute, receive, recount, validateDistribution } from '../../../services/stockMovementService';
 import {
   destination,
   locations,
@@ -150,6 +150,7 @@ export function StockDialog({
           .filter((l) => Number(l.qty) > 0)
           .map((l) => ({ ...destination(l.key), grade: l.grade, quantity: Number(l.qty), estimated: l.estimated }));
         if (outputs.some((o) => !o.tankId)) throw Error('Her dolu satıra hedef seçin.');
+        validateDistribution(sources, outputs, num('loss'), false, str('note'));
         if (
           !confirm(
             'Dağıtım\n' +

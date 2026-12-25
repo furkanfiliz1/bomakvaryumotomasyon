@@ -319,3 +319,19 @@ test('stock catalogue labels fall back for purchase records missing category wit
   assert.equal(stock.categoryName, 'Melek');
   assert.equal(JSON.stringify(state['tankStocks/s']), before);
 });
+
+test('undo-equivalent plans compare clean across Firestore key order but keep real geometry and counter changes', () => {
+  const { load } = require('./helpers/store.cjs')();
+  const { emptyPlan, samePlan } = load('src/utils/layout.ts');
+  const plan = emptyPlan();
+  plan.counters.E = 3;
+  const reordered = { counters: { E: 3 }, tanks: [], racks: [], rooms: [], floors: [] };
+  assert.equal(samePlan(plan, reordered), true);
+  const changed = JSON.parse(JSON.stringify(plan));
+  changed.counters.E = 6;
+  assert.equal(samePlan(plan, changed), false);
+  changed.counters.E = 3;
+  changed.floors.push({ id: 'new', name: 'Kat', width: 400, depth: 300 });
+  assert.equal(samePlan(plan, changed), false);
+  assert.equal(samePlan(plan, JSON.parse(JSON.stringify(plan))), true);
+});
