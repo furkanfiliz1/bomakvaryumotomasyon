@@ -18,6 +18,16 @@ export const portion = (s: Pick<TankStock, 'quantity' | 'unknown' | 'estimated'>
   s.unknown ? 'Sayılmadı' : (s.estimated ? '≈ ' : '') + s.quantity.toLocaleString('tr-TR');
 export const partitions = (t?: Pick<Tank, 'partitions'>): Partition[] =>
   t?.partitions?.length ? t.partitions : [{ id: 'main', slots: ['main'], share: 10000 }];
+export function initialPartitions(count = 1): Partition[] {
+  if (!Number.isSafeInteger(count) || count < 1 || count > 20) throw Error('Başlangıç bölme adedi 1–20 olmalı.');
+  if (count === 1) return partitions();
+  const share = Math.floor(10000 / count);
+  return Array.from({ length: count }, (_, i) => ({
+    id: 'section-' + (i + 1),
+    slots: ['section-' + (i + 1)],
+    share: i === count - 1 ? 10000 - share * (count - 1) : share,
+  }));
+}
 export function resolveSection(t: Pick<Tank, 'partitions'> | undefined, slot = 'main') {
   return partitions(t).find((p) => p.slots.includes(slot || 'main'));
 }

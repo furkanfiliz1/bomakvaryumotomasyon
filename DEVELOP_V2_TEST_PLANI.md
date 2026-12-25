@@ -230,3 +230,11 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - [ ] 50'den fazla kayıtlı dönemde sonraki sayfayı yükle. Arama/analiz kapsam uyarısını kontrol et. Dönem değişince cursor sıfırlansın.
 
 Gerçek iPhone, WebGL, 200 akvaryum ve eşzamanlı iki istemci bu otomatik testlerin yerine geçmez; ayrıca denenmelidir.
+
+## Kroki yükleme
+
+- [ ] Ölçü envanteri JSON'unu Kroki aç ile seç; dosya adı ve tank/set/kat adetlerinin önizlemesini gör. Vazgeç çizimi korumalı.
+- [ ] Taslakta aç → geçici konum notları, kaynak tank etiketleri ve eksik ölçü işaretlerini gör. Ortak plan Planı uygula olmadan değişmemeli.
+- [ ] Eksik ölçülü tankta litre `—` olmalı; boyutları ölçüp teyit ettikten sonra hesap açılmalı.
+- [ ] Başlangıçta bölmeli tank önizlemede bölmeli görünmeli; uygulamada yeni tankın bölmeleri korunmalı. Aynı tankın sonraki plan yayınında mevcut bölmeleri sıfırlanmamalı.
+- [ ] Bozuk/yanlış format JSON'da Kroki açılamadı penceresi görünmeli; çizim korunmalı.

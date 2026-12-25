@@ -2,7 +2,7 @@ import { collection, doc, getDoc, runTransaction, Timestamp, Transaction } from 
 import { db } from '../config/firebase';
 import type { Draft, Plan, Published } from '../types/layout';
 import type { Tank } from '../types/tank';
-import { divide, DividerAction, partitions, resolveSection } from '../utils/partitions';
+import { initialPartitions, divide, DividerAction, partitions, resolveSection } from '../utils/partitions';
 import { validatePlan, checkRackCapacity } from '../utils/layout';
 
 export const newId = () => doc(collection(db, 'tanks')).id;
@@ -76,7 +76,7 @@ export async function publishPlan(plan: Plan, base: number, author: string, oper
         name: added[i].code,
         code: added[i].code,
         isActive: true,
-        partitions: partitions(),
+        partitions: initialPartitions(added[i].initialCompartments),
         partitionVersion: 0,
         createdAt: now,
         updatedAt: now,

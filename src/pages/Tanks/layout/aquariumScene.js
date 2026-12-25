@@ -2,7 +2,7 @@ import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { wallSegments, extent } from '../../../utils/layout';
 import { moveWalk, walkable, walkSpawn, rackViewpoint } from '../../../utils/walkNavigation';
-import { partitions, sectionName } from '../../../utils/partitions';
+import { partitions, sectionName, initialPartitions } from '../../../utils/partitions';
 import { fishSprite } from './fishSprites';
 
 export function mountScene(canvas, props) {
@@ -294,7 +294,8 @@ export function mountScene(canvas, props) {
     for (const { t, frame } of tanks) {
       const tank = live.find((r) => r.id === t.id);
       let left = -t.w / 2;
-      for (const part of partitions(tank)) {
+      const segments = tank ? partitions(tank) : initialPartitions(t.initialCompartments);
+      for (const [partIndex, part] of segments.entries()) {
         const width = (t.w * part.share) / 10000;
         const local = frame.clone().multiply(new T.Matrix4().makeTranslation(left + width / 2, 0, 0));
         const region = new T.Mesh(unit, pickMat);
@@ -303,7 +304,12 @@ export function mountScene(canvas, props) {
         region.userData = { id: t.id, slot: part.id };
         targets.push(region);
         school.add(region);
-        const tag = badge(t.code + ' ' + sectionName(tank, part.id)),
+        const tag = badge(
+            t.code +
+              ' ' +
+              (tank ? sectionName(tank, part.id) : segments.length > 1 ? String.fromCharCode(65 + partIndex) : '') +
+              (t.provisionalDimensions?.length ? ' *' : ''),
+          ),
           ww = Math.min(width * 0.76, t.h * 0.69, 33);
         tag.matrixAutoUpdate = false;
         tag.matrix

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, PointerEvent } from 'react';
 import type { Plan, Point, Room, Rack, Placement, Floor } from '../../../types/layout';
 import { extent, local, wallSegments, rackRemainingWidth } from '../../../utils/layout';
-import { partitions, sectionName } from '../../../utils/partitions';
+import { partitions, sectionName, initialPartitions } from '../../../utils/partitions';
 import type { Tank, TankStock } from '../../../types/tank';
 
 export type View = 'floor' | 'plan' | 'front' | 'three';
@@ -431,10 +431,11 @@ export default function PlanCanvas({
             })}
             {tanks.map((t) => {
               const ref = live.find((a) => a.id === t.id);
+              const segments = ref ? partitions(ref) : initialPartitions(t.initialCompartments);
               let x = 0;
               return (
                 <g key={t.id} transform={'translate(' + t.x + ' ' + (-rack.shelfHeights[t.level] - t.h) + ')'}>
-                  {partitions(ref).map((seg) => {
+                  {segments.map((seg, segIndex) => {
                     const start = x,
                       w = (t.w * seg.share) / 10000;
                     x += w;
@@ -453,14 +454,26 @@ export default function PlanCanvas({
                           rx=".9"
                           fill={groups.length ? 'url(#aq-water)' : '#e3f4fa'}
                           stroke={tank?.id === t.id ? '#f08c2e' : '#499bb2'}
+                          strokeDasharray={t.provisionalDimensions?.length ? '5 3' : undefined}
                           strokeWidth={tank?.id === t.id ? 2.6 : 1.4}
                           vectorEffect="non-scaling-stroke"
                         />
                         <text x={start + w / 2} y={t.h / 2} fontWeight="700" fontSize={size} fill="#194563">
-                          {t.code} {sectionName(ref, seg.id)}
+                          {t.code}{' '}
+                          {ref
+                            ? sectionName(ref, seg.id)
+                            : segments.length > 1
+                              ? String.fromCharCode(65 + segIndex)
+                              : ''}
                         </text>
                         <text x={start + w / 2} y={t.h / 2 + size * 1.3} fontSize={size * 0.76} fill="#27617b">
-                          {groups.length ? groups.length + ' grup' : !ref ? 'Taslak' : 'Boş'}
+                          {t.provisionalDimensions?.length
+                            ? 'Temsili ölçü'
+                            : groups.length
+                              ? groups.length + ' grup'
+                              : !ref
+                                ? 'Taslak'
+                                : 'Boş'}
                         </text>
                       </g>
                     );

@@ -103,6 +103,8 @@ export default function LayoutPage() {
     [carry, setCarry] = useState<TankStock>(),
     [confirming, setConfirming] = useState(false),
     [removal, setRemoval] = useState<{ kind: GeometryKind; id: string; name: string }>();
+  const [importCandidate, setImportCandidate] = useState<{ plan: Plan; name: string }>();
+  const [importIssue, setImportIssue] = useState<{ name: string; message: string }>();
   const [purposeStock, setPurposeStock] = useState<TankStock>();
   const [layoutMode, setLayoutMode] = useState(true);
   const [leftOpen, setLeftOpen] = useState(true);
@@ -631,19 +633,14 @@ export default function LayoutPage() {
             onChange={async (e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
-              if (
-                !f ||
-                !confirm(
-                  'Geometri yeni tank kimlikleriyle alınır. Mevcut taslak değişir, balık aktarılmaz. Devam edilsin mi?',
-                )
-              )
-                return;
+              if (!f) return;
+              setError('');
               try {
                 const p = importGeometry(await f.text(), newId, plan.counters);
-                commit(p);
-                setSel(focus(p));
+                setImportCandidate({ plan: p, name: f.name });
               } catch (e) {
                 report(e);
+                setImportIssue({ name: f.name, message: text(e) });
               }
             }}
           />
@@ -672,6 +669,17 @@ export default function LayoutPage() {
         </Alert>
       )}
       {liveError && <Alert severity="error">Canlı stok bağlantısı kurulamadı. {liveError}</Alert>}
+      {!!plan.importNotes?.length && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          <strong>Geçici ölçü yerleşimi</strong>
+          <details>
+            <summary>Yerleşim ve eksik ölçü notları</summary>
+            {plan.importNotes.map((note, i) => (
+              <p key={i}>{note}</p>
+            ))}
+          </details>
+        </Alert>
+      )}
       {recovery && (
         <Alert
           severity="warning"
@@ -1080,9 +1088,17 @@ export default function LayoutPage() {
                 {!layoutMode && tank && rack && (
                   <>
                     <small>
-                      {tank.w} × {tank.d} × {tank.h} cm · {+((tank.w * tank.d * tank.h) / 1000).toFixed(1)} L brüt
+                      {tank.w} × {tank.d} × {tank.h} cm ·{' '}
+                      {tank.provisionalDimensions?.length
+                        ? 'Temsili ölçü · litre hesaplanmaz'
+                        : +((tank.w * tank.d * tank.h) / 1000).toFixed(1) + ' L brüt'}
                     </small>
                     <h3>{tank.code} · Balıklar</h3>
+                    {tank.sourceCode && (
+                      <small>
+                        Dosya etiketi: {tank.sourceCode} · Ölçü kaynağı: {tank.measurementStatus}
+                      </small>
+                    )}
                     <TankRiskPanel
                       geometry={tank}
                       stocks={[...groupRows, ...fryOccupancy(batches).filter(inSection)]}
@@ -1235,6 +1251,54 @@ export default function LayoutPage() {
           }}
         />
       )}
+
+      <Dialog open={!!importIssue} onClose={() => setImportIssue(undefined)} fullWidth maxWidth="sm">
+        <DialogTitle>Kroki açılamadı</DialogTitle>
+        <DialogContent>
+          <p>{importIssue?.name}</p>
+          <Alert severity="error">{importIssue?.message}</Alert>
+          <p>Mevcut plan değiştirilmedi. Bu işlem balık veya stok doluluğundan dolayı engellenmez.</p>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setImportIssue(undefined)}>Kapat</Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={!!importCandidate} onClose={() => setImportCandidate(undefined)} fullWidth maxWidth="md">
+        <DialogTitle>Krokiyi taslakta aç</DialogTitle>
+        <DialogContent>
+          <p>{importCandidate?.name}</p>
+          <p>
+            {importCandidate?.plan.floors.length} kat · {importCandidate?.plan.rooms.length} alan ·{' '}
+            {importCandidate?.plan.racks.length} set · {importCandidate?.plan.tanks.length} fiziksel akvaryum
+          </p>
+          {importCandidate?.plan.importNotes?.map((note, i) => (
+            <Alert severity="warning" key={i} sx={{ mb: 1 }}>
+              {note}
+            </Alert>
+          ))}
+          <Alert severity="info">
+            Mevcut çizimin yerini alır; balık, stok ve satışlar silinmez veya taşınmaz. Yeni tank kimlikleri ve devam
+            eden numaralar kullanılır. Dosya etiketleri ayrıca korunur. Ortak plana geçmek için sonra Planı uygula
+            kullanılır.
+          </Alert>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setImportCandidate(undefined)}>Vazgeç</Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              if (!importCandidate) return;
+              commit(importCandidate.plan);
+              setSel(focus(importCandidate.plan));
+              setForm(undefined);
+              setImportCandidate(undefined);
+              setToast('Kroki taslakta açıldı. Planı uygulamadan ortak kayıt değişmez.');
+            }}
+          >
+            Taslakta aç
+          </Button>
+        </DialogActions>
+      </Dialog>
       <Dialog open={!!removal} onClose={() => setRemoval(undefined)} fullWidth maxWidth="xs">
         <DialogTitle>{removal?.name} plandan kaldırılsın mı?</DialogTitle>
         <DialogContent>

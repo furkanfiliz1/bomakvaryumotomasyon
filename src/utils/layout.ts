@@ -1,3 +1,4 @@
+import { measurementImport } from './measurementImport';
 import type { Door, Floor, Plan, Point, Rack, Room, Zone, Placement } from '../types/layout';
 export const areas: Record<Zone, string> = {
   room: 'Oda',
@@ -178,6 +179,13 @@ export function validatePlan(plan: Plan) {
       throw Error('Setin odasını ve raflarını kontrol edin.');
   }
   for (const t of plan.tanks) {
+    if (
+      t.initialCompartments != null &&
+      (!Number.isSafeInteger(t.initialCompartments) || t.initialCompartments < 1 || t.initialCompartments > 20)
+    )
+      throw Error('Başlangıç bölme adedi 1–20 olmalı.');
+    if (t.provisionalDimensions?.some((key) => !['w', 'd', 'h'].includes(key)))
+      throw Error('Geçici ölçü alanı geçersiz.');
     if (t.waterDepthCm != null && (!Number.isFinite(t.waterDepthCm) || t.waterDepthCm <= 0 || t.waterDepthCm > t.h))
       throw Error('Su seviyesi tank yüksekliğini aşamaz.');
     if (t.fishWarningLimit != null && (!Number.isSafeInteger(t.fishWarningLimit) || t.fishWarningLimit < 1))
@@ -373,13 +381,28 @@ export function rackGrid(
 // Treat imported ids only as local references. No sample fish or operation data is accepted.
 export function importGeometry(data: string, id: () => string, counters: Record<string, number>): Plan {
   if (data.length > 5000000) throw Error('Yedek çok büyük.');
-  const src = JSON.parse(data) as {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(data);
+  } catch {
+    throw Error('Dosya geçerli JSON değil. JSON dosyasını yeniden dışa aktarın.');
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Kroki bir JSON nesnesi olmalı.');
+  const normalized = measurementImport(raw);
+  const source = normalized || (raw as Record<string, unknown>);
+  for (const key of ['floors', 'rooms', 'racks', 'tanks']) {
+    if (!Array.isArray((source as Record<string, unknown>)[key]))
+      throw Error('Kroki formatı uyumsuz: ' + key + ' listesi eksik.');
+  }
+  const src = source as unknown as {
     floors: (Floor & { w: number; d: number })[];
     rooms: (Room & { w: number; d: number; doorEdge?: number; doorOffset?: number; door?: number })[];
     racks: Rack[];
     tanks: Placement[];
+    importNotes?: string[];
   };
   const p = emptyPlan();
+  if (src.importNotes?.length) p.importNotes = src.importNotes.map(String);
   p.counters = { ...counters };
   const map = new Map<string, string>();
   function fresh(key: string) {
@@ -447,6 +470,10 @@ export function importGeometry(data: string, id: () => string, counters: Record<
       h: a.h,
       d: a.d,
       level: a.level,
+      ...(a.sourceCode ? { sourceCode: a.sourceCode } : {}),
+      ...(a.measurementStatus ? { measurementStatus: a.measurementStatus } : {}),
+      ...(a.provisionalDimensions?.length ? { provisionalDimensions: [...a.provisionalDimensions] } : {}),
+      ...(a.initialCompartments ? { initialCompartments: a.initialCompartments } : {}),
       ...(a.waterDepthCm != null ? { waterDepthCm: a.waterDepthCm } : {}),
       ...(a.fishWarningLimit != null ? { fishWarningLimit: a.fishWarningLimit } : {}),
     });

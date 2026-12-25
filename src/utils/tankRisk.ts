@@ -1,11 +1,21 @@
 import type { FryBatch } from '../types/breeding';
 import type { TankStock } from '../types/tank';
-export type TankGeometry = { w: number; d: number; h: number; waterDepthCm?: number; fishWarningLimit?: number };
+export type TankGeometry = {
+  provisionalDimensions?: ('w' | 'd' | 'h')[];
+  w: number;
+  d: number;
+  h: number;
+  waterDepthCm?: number;
+  fishWarningLimit?: number;
+};
 export type TankRiskNotice = { severity: 'info' | 'warning' | 'error'; code: string; text: string };
 export function tankRisk(geometry: TankGeometry | undefined, stocks: TankStock[], share = 1) {
   const notices: TankRiskNotice[] = [];
   const valid =
-    geometry && [geometry.w, geometry.d, geometry.h, share].every((n) => Number.isFinite(n) && n > 0) && share <= 1;
+    geometry &&
+    !geometry.provisionalDimensions?.length &&
+    [geometry.w, geometry.d, geometry.h, share].every((n) => Number.isFinite(n) && n > 0) &&
+    share <= 1;
   const grossLitres = valid ? (geometry.w * geometry.d * geometry.h * share) / 1000 : null;
   const water = geometry?.waterDepthCm;
   const waterValid = valid && water != null && Number.isFinite(water) && water > 0 && water <= geometry.h;
@@ -13,13 +23,19 @@ export function tankRisk(geometry: TankGeometry | undefined, stocks: TankStock[]
   const exact = stocks.filter((s) => !s.estimated && !s.unknown).reduce((n, s) => n + s.quantity, 0);
   const estimated = stocks.filter((s) => s.estimated && !s.unknown).reduce((n, s) => n + s.quantity, 0);
   const unknown = stocks.filter((s) => s.unknown).length;
-  if (!valid)
+  if (geometry?.provisionalDimensions?.length)
+    notices.push({
+      severity: 'warning',
+      code: 'provisional',
+      text: 'Ölçü bekleniyor: bu tank temsili boyutla çiziliyor. Gerçek litre/kapasite hesabı ölçüler teyit edilene kadar kapalı.',
+    });
+  if (!valid && !geometry?.provisionalDimensions?.length)
     notices.push({
       severity: 'warning',
       code: 'dimensions',
       text: 'Ölçüler eksik veya geçersiz; litre ve yerleşim değerlendirmesi yapılamadı.',
     });
-  if (water != null && !waterValid)
+  if (water != null && (!Number.isFinite(water) || water <= 0 || !geometry || water > geometry.h))
     notices.push({
       severity: 'error',
       code: 'water-depth',

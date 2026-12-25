@@ -77,6 +77,7 @@ export function LayoutForm({
     d: t?.d || Math.min(40, targetRack?.d || 40),
     h: t?.h || 30,
   });
+  const [confirmMeasurements, setConfirmMeasurements] = useState(false);
   const [waterDepth, setWaterDepth] = useState(t?.waterDepthCm == null ? '' : String(t.waterDepthCm));
   const [warningLimit, setWarningLimit] = useState(t?.fishWarningLimit == null ? '' : String(t.fishWarningLimit));
   const [error, setError] = useState('');
@@ -221,6 +222,10 @@ export function LayoutForm({
           throw Error('Adet uyarı eşiği pozitif tam sayı olmalı.');
         if (placement) {
           Object.assign(placement, values);
+          if (confirmMeasurements) {
+            delete placement.provisionalDimensions;
+            placement.measurementStatus = 'confirmed';
+          }
           if (waterDepth === '') delete placement.waterDepthCm;
           if (warningLimit === '') delete placement.fishWarningLimit;
           select = placement.id;
@@ -266,6 +271,27 @@ export function LayoutForm({
               </label>
             )}
             <div className="aq-fields span" key={zone}>
+              {t?.sourceCode && (
+                <small className="span">
+                  Dosya etiketi: {t.sourceCode} · Ölçü kaynağı: {t.measurementStatus || 'bilinmiyor'}
+                </small>
+              )}
+              {!!t?.provisionalDimensions?.length && (
+                <Alert severity="warning" className="span">
+                  Eksik ölçüler temsili: {t.provisionalDimensions.join(', ')}. Ölçüleri girip teyit etmeden litre
+                  hesaplanmaz.
+                </Alert>
+              )}
+              {t?.sourceCode && (
+                <label className="span">
+                  <input
+                    type="checkbox"
+                    checked={confirmMeasurements}
+                    onChange={(e) => setConfirmMeasurements(e.target.checked)}
+                  />{' '}
+                  Ölçüleri ölçtüm ve teyit ettim
+                </label>
+              )}
               {input('w', 'En · cm', size.w)}
               {input('d', 'Derinlik · cm', size.d)}
             </div>
@@ -534,7 +560,13 @@ export function LayoutForm({
                 yeniden değerlendir.
               </small>
               <TankRiskPanel
-                geometry={{ ...tankDims, ...(waterDepth !== '' ? { waterDepthCm: Number(waterDepth) } : {}) }}
+                geometry={{
+                  ...tankDims,
+                  ...(!confirmMeasurements && t?.provisionalDimensions
+                    ? { provisionalDimensions: t.provisionalDimensions }
+                    : {}),
+                  ...(waterDepth !== '' ? { waterDepthCm: Number(waterDepth) } : {}),
+                }}
                 geometryOnly
               />
               {!edit && (

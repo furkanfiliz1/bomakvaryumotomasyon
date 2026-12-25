@@ -31,6 +31,10 @@ export interface Rack extends Point {
   material: 'metal' | 'wood';
 }
 export interface Placement extends Point {
+  sourceCode?: string;
+  measurementStatus?: 'confirmed' | 'sketch' | 'estimate' | 'unknown';
+  provisionalDimensions?: ('w' | 'd' | 'h')[];
+  initialCompartments?: number;
   waterDepthCm?: number;
   fishWarningLimit?: number;
   id: string;
@@ -43,6 +47,7 @@ export interface Placement extends Point {
   angle: number;
 }
 export interface Plan {
+  importNotes?: string[];
   floors: Floor[];
   rooms: Room[];
   racks: Rack[];

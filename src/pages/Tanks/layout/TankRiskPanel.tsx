@@ -16,7 +16,8 @@ export function TankRiskPanel({
 }) {
   const risk = tankRisk(geometry, stocks, share);
   const notices = risk.notices.filter(
-    (n) => !geometryOnly || ['dimensions', 'water-depth', 'gross-only', 'water-quality'].includes(n.code),
+    (n) =>
+      !geometryOnly || ['provisional', 'dimensions', 'water-depth', 'gross-only', 'water-quality'].includes(n.code),
   );
   const warnings = notices.filter((n) => n.severity !== 'info');
   const info = notices.filter((n) => n.severity === 'info');
