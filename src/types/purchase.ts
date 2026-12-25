@@ -2,6 +2,8 @@ import { Timestamp } from 'firebase/firestore';
 
 export interface PurchaseItem {
   fishTypeId: string;
+  fishName?: string;
+  categoryName?: string;
   size?: 'small' | 'medium' | 'large'; // Balık boyu
   qty: number;
   unitPrice: number; // Satın alma fiyatı

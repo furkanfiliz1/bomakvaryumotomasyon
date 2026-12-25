@@ -307,3 +307,15 @@ test('auto-place fills existing gaps or compacts only a fragmented shelf', () =>
   assert.equal(JSON.stringify(plan.tanks.filter(t=>t.level!==2)),before);
   utils.checkRackCapacity(plan,rack);
 });
+
+test('stock catalogue labels fall back for purchase records missing category without rewriting history', async () => {
+  const { load, state } = store();
+  state['fishes/f'] = { name: 'Silver', categoryId: 'c' };
+  state['fishCategories/c'] = { name: 'Melek' };
+  const before = JSON.stringify(state['tankStocks/s']);
+  const stocks = await load('src/services/tankService.ts').tankService.getAllTankStocks();
+  const stock = stocks.find(s => s.id === 's');
+  assert.equal(stock.fishTypeName, 'Silver');
+  assert.equal(stock.categoryName, 'Melek');
+  assert.equal(JSON.stringify(state['tankStocks/s']), before);
+});

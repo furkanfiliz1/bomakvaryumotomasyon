@@ -145,3 +145,15 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 ## Paylaşımlı testin etkinleştirilmesi
 - Kullanıcı mevcut açık test kurallarıyla ilerlemeyi seçti. Cloud girişinde gerçek Authentication korunur; oturumsuz okuma nedeniyle uygulamayı durduran ön kontrol kaldırıldı. Bu, veritabanı yetkilendirmesi sağlamaz. Yalnız sentetik test verileri kullanılacak. Canlı kurallar değiştirilmedi.
 - Bağlantı kontrolünde ayrılmış belge adı yerine qa-access-probe kullanıldı. Pages varsayılanı ortak test modudur; BOM_TEST_FIREBASE_ENABLED=false ile yerel yedek açılabilir.
+
+## 25 Aralık · Ortak Firebase üzerinde gerçek arayüz turu
+- Pages cloud sürümünde giriş yapılarak QA Ekran Pet müşteri eklendi; arama 3→1 kayıt, şehir Ankara→İzmir düzenlendi; müşteri filtresi temizlendi.
+- Ekrandan QA Alt kat / QA Üretim odası / QA E seti (E1–E3) oluşturuldu, taslak kaydedildi, yeni envanter uygulandı. 150 cm sete 151 cm tank HTML doğrulamasınca reddedildi.
+- Alış formu: QA Tedarikçi, E1, 100 Silver × 20 TL = 2.000 TL. Kısmi ödeme 800 TL; kalan 1.200 TL. Ödemeli belgenin düzenle/sil düğmeleri kapandı.
+- Satış formu: QA Ekran Pet, 10 ücretli + 2 hediye × 35 TL = 350 TL; maliyet 240 TL, brüt kâr 110 TL. Tahsil et kısayolu üzerinden 100 TL alındı; kalan 250 TL. Stok sayfası 88 adet / 1.760 TL. Kasa −700 TL; iki bağlı hareket.
+- İşlem kullanıcısı QA Operatör eklenip Dashboard kira formunda 13.000 TL nakit kaydedildi. Uyarı 6→5. Giderler listesi ve analiz 13.000 TL. Müşteri filtresinde 0 kayıt, temizleyince 1. Kasa akış raporu toplam −13.700 TL (QA Operatör gideri dahil tüm kullanıcılar).
+- Sekiz rapor kartı açıldı; satış/kâr/stok/müşteri/tedarikçi/gider/kasa/bölge örnek rakamları karşılaştırıldı. Müşteri raporunda 2025 filtresi sıfır; tüm dönemlere dönüş denendi.
+- QA18 çift oluşturuldu, + ile yalnız yumurta tarihi girildi, yavru sayılmadı olarak göründü. Serbest yüzüş ve net 100 sayım formları tamamlandı. Satış stoku ayrı kaldı.
+- QA Ekran Tedarikçi ve QA Ekran Tropikal kategori eklendi. QA Ekran Lepistes türü kategori + Medium ile eklendi, bağlantısız test türü arayüzden silindi. QA Bakım gider kategorisi eklendi ve pasife alındı.
+- Bulunan eksik: alış kaleminde kategori adı stok kaydına taşınmıyordu. Yeni alışta kategori metni saklanır; eski boş stok etiketleri katalogdan yalnız okuma sırasında tamamlanır. Tarihçe yeniden yazılmaz.
+- Sınırlar: cloud tarayıcı WebGL Disabled hatası verdi; 3D gezinme testi yapılamadı, fallback mesajı görüldü. Aynı plan başka oturumda değişince Günceli aç uyarısı çıktı; başka oturumun çizimi ezilmedi. Fiziksel iPhone, 200 tank, tüm taşıma/boylama/bölme ve ağ kesintisi senaryoları bu UI turunda tamamlanmadı. Bütün sayfa/işlem kombinasyonları bitmiş sayılmaz.

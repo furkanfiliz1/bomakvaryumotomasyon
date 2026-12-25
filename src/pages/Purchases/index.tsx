@@ -555,6 +555,7 @@ const PurchasesPage = () => {
               )
             : ''),
         fishName: fishes.find((f) => f.id === item.fishTypeId)?.name || '',
+        categoryName: categories.find((c) => c.id === fishes.find((f) => f.id === item.fishTypeId)?.categoryId)?.name || '',
       }));
 
       const purchaseData: Omit<Purchase, 'id' | 'createdAt'> = {

@@ -22,7 +22,9 @@ function tanksFrom(rows: Row[], inventory?: string) {
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
 }
-function stocksFrom(rows: Row[], tanks: Tank[]) {
+function stocksFrom(rows: Row[], tanks: Tank[], fishes: Row[] = [], categories: Row[] = []) {
+  const fishCatalog = new Map(fishes.map((r) => [r.id, r.data()]));
+  const categoryCatalog = new Map(categories.map((r) => [r.id, r.data()]));
   const active = new Map(tanks.filter((t) => t.isActive).map((t) => [t.id, t]));
   return rows
     .flatMap((row) => {
@@ -33,6 +35,12 @@ function stocksFrom(rows: Row[], tanks: Tank[]) {
         {
           ...s,
           id: row.id,
+          fishTypeName: s.fishTypeName || fishCatalog.get(s.fishTypeId)?.name || '',
+          categoryName:
+            s.categoryName ||
+            categoryCatalog.get(fishCatalog.get(s.fishTypeId)?.categoryId)?.name ||
+            fishCatalog.get(s.fishTypeId)?.categoryName ||
+            '',
           estimated: !!s.estimated,
           unknown: !!s.unknown,
           tankName: tank.name,
@@ -54,13 +62,31 @@ export function watchInventory(ready: (value: InventoryView) => void, failed: (e
   let layout: Published | undefined,
     loaded = false,
     t: Row[] | undefined,
-    s: Row[] | undefined;
+    s: Row[] | undefined,
+    fishes: Row[] | undefined,
+    categories: Row[] | undefined;
   function update() {
-    if (!t || !s || !loaded) return;
+    if (!t || !s || !fishes || !categories || !loaded) return;
     const tanks = tanksFrom(t, layout?.inventoryId);
-    ready({ tanks, stocks: stocksFrom(s, tanks), published: layout });
+    ready({ tanks, stocks: stocksFrom(s, tanks, fishes, categories), published: layout });
   }
   const stop = [
+    onSnapshot(
+      collection(db, 'fishes'),
+      (snap) => {
+        fishes = snap.docs;
+        update();
+      },
+      failed,
+    ),
+    onSnapshot(
+      collection(db, 'fishCategories'),
+      (snap) => {
+        categories = snap.docs;
+        update();
+      },
+      failed,
+    ),
     onSnapshot(
       currentRef(),
       (snap) => {
@@ -101,8 +127,13 @@ export const tankService = {
     return (await this.getAllTanks()).filter((t) => t.isActive);
   },
   async getTankStocks(tankId?: string) {
-    const [tanks, rows] = await Promise.all([this.getAllTanks(), getDocs(collection(db, 'tankStocks'))]);
-    return stocksFrom(rows.docs, tanks).filter((s) => !tankId || s.tankId === tankId);
+    const [tanks, rows, fishes, categories] = await Promise.all([
+      this.getAllTanks(),
+      getDocs(collection(db, 'tankStocks')),
+      getDocs(collection(db, 'fishes')),
+      getDocs(collection(db, 'fishCategories')),
+    ]);
+    return stocksFrom(rows.docs, tanks, fishes.docs, categories.docs).filter((s) => !tankId || s.tankId === tankId);
   },
   getAllTankStocks() {
     return this.getTankStocks();
