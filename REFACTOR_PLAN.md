@@ -192,3 +192,17 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - 62 Node testi geçti; bunlardan biri DOM simülasyonunda balık modunda seçim/çift tık, sürükleyerek kaydırma ve geometriyi değiştirmemeyi doğrular. Servis testleri çift yaşam döngüsü, iki ölçüm, belirsiz sonuçlar, karışık yaş ve çift sayım sınırlarını kapsar.
 - Yeni manuel kabul kutuları DEVELOP_V2_TEST_PLANI.md içinde; uygulanan/kalan ayrımı URETIM_GELISIM_PLANI.md içinde. Bu turdaki testler gerçek Firebase/UI/ağ/iki istemci/iPhone/WebGL kabulü değildir. Canlı veriye yazılmadı.
 - Son kontroller: 62/62 Node testi, TypeScript, lint, build-test ve build-pages-firebase geçti. Büyük paket/dinamik import uyarıları sürüyor. Yayın sonrası arayüz kabulü aşağıda ayrıca kaydedilecek.
+
+
+## Yeni üretim sürümü · Pages ve ortak Firebase UI sonucu
+
+Kod revizyonu `488dd900a41e08d7db75d6813e29b7307914a57a`, Pages iş akışı `51813658473`: build ve deploy başarılı. 62 Node testi, TypeScript, lint ve Pages-Firebase izolasyon kontrolü GitHub'da da geçti.
+
+- [x] Temiz yerleşimin balık modunda açılması, set/tank seçimiyle stok paneli; düzenleme modunda geometri formu. Plan değiştirilmedi.
+- [x] QA Üretim 25 (Silver/Silver, E2) → 21 Aralık yumurta → 25 Aralık 4 günlük kontrol işi.
+- [x] İşten serbest yüzüş ve tahmini 500 girişi; bekleyen kontrolün kapanması.
+- [x] İlk büyütmeye tahmini 400 / E3: ilk kontrol 500 ve çıkış 400 ayrı kaldı; otomatik kayıp oluşmadı. Parti geçmişi açılarak okundu.
+- [x] Aynı tür erkek değişimi → QA Üretim 25B. Eski çift kapandı, tarihli geçmiş/sonraki çift bağlantısı korundu. Yavru eski QA Üretim 25'e bağlı kaldı. Yeni yumurta düğmesi yalnız yeni eşleşmede açık.
+- [x] Satış önerisinden E3 Silver 22 × 35 TL seçildi. Sepette 10+2 hediye sonrası öneri 10, toplam 350 TL. Form iptal edildi; yeni satış kaydedilmedi.
+
+QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı. Bu ek tur, üstteki tüm manuel kabulün veya 3D/telefon/yük/eşzamanlılık testlerinin tamamlandığı anlamına gelmez. Ayrıntılar URETIM_GELISIM_PLANI.md içinde.

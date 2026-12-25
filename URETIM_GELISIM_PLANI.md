@@ -1,6 +1,6 @@
 # Üretim ve kullanım akışı · görüşme kararları
 
-Durum: onaylanan ilk uygulama tamamlandı; aşağıdaki planın sonunda uygulananlar ve kalanlar ayrıldı. Yeni sürümde canlı veya test verisi henüz değiştirilmedi. Önceki UI testleri REFACTOR_PLAN.md ve DEVELOP_V2_TEST_PLANI.md içinde.
+Durum: onaylanan ilk uygulama tamamlandı; aşağıdaki planın sonunda uygulananlar ve kalanlar ayrıldı. Canlı kayıtlar değiştirilmedi. İzole bomakvaryum-test ortamında QA Üretim 25 / 25B kayıtları arayüzden oluşturularak aşağıdaki kabul turu yapıldı. Önceki UI testleri REFACTOR_PLAN.md ve DEVELOP_V2_TEST_PLANI.md içinde.
 
 ## Uygulama öncesi kod incelemesindeki bulgular
 
@@ -80,3 +80,13 @@ Durum: onaylanan ilk uygulama tamamlandı; aşağıdaki planın sonunda uygulana
 - Kaldı: çift/parti ana listelerinde cursor sayfalama, önceden hesaplanan özetler, görev erteleme/inceleme tamamlama geçmişi, kayıtlı ölçüme düzeltme olayı, ilk boş satış stokunu aktarımda oluşturma, karışık yaş bilgisini tankStocks boylamasına taşıma, koşul dönemi notlarının ekranı.
 - Finans servislerinin mevcut işlem kısıtları korunur; genişletilmiş manuel UI kabul turu açık. Eski kayıtlar otomatik dönüştürülmez.
 - Bu turdaki otomatik testler servis/bellek ve DOM simülasyonudur; gerçek Firebase yazması, tarayıcı UI kabulü, iPhone, WebGL, 200 tank ve gerçek eşzamanlılık testi yerine geçmez.
+
+
+## Yayın sonrası gerçek arayüz kontrolü
+
+- Pages'ta temiz Plan v2 balık moduyla açıldı. Set ve E3 seçimi stok panelini gösterdi; düzenleme modunda stok araçları yerine geometri formu açıldı. Plan değiştirilmedi.
+- QA Üretim 25 çifti, QA Silver/QA Silver, E2 olarak oluşturuldu. 21.12.2026 yumurta kaydı 25.12.2026 tarihinde 4 günlük kontrol işi üretti. Eski QA18 partileri bu listeyi doldurmadı.
+- Kontrol işinden serbest yüzüş ve tahmini 500 girildi. Bekleyen iş kapandı. İlk büyütmeye çıkışta tahmini 400 ve E3 seçildi; ilk kontrol 500, çıkış 400, güncel parti 400 olarak ayrı kaldı. Hareketlerde otomatik kayıp yok.
+- Aynı türde erkek değişimiyle QA Üretim 25B açıldı. Eski eşleşme Erkek değişti olarak kapandı, tarihli olay ve sonraki çift bağlantısı göründü. ai6ILDaR partisi eski QA Üretim 25'e bağlı kaldı. Eski yumurta düğmesi kapalı, yeni çiftinki açıktı.
+- Satış önerisi E3 / QA Silver / 22 adet / 35 TL gösterdi. Sepete 10 ücretli + 2 hediye eklenince öneri 10 kaldı, tutar 350 TL oldu. Satış kaydedilmeden form iptal edildi.
+- Bu kontrol tüm manuel kabul kutularını tamamlamaz. Erteleme, tam sayfalama, ilk boş satış stokuna aktarım, gerçek ağ kesintisi, eşzamanlı istemci ve cihaz/WebGL testleri açık kalır.

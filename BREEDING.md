@@ -77,3 +77,26 @@ Yeni açılan partiler `trackingVersion: 1`, `sourcePairId` ve `sourceEggCollect
 Yeni takipli partiler karıştırılmadan önce çıkış ölçümü gereklidir. Kaynak belgeler kapalı da olsa ölçümleri korunur. Karışımda ilk/son yumurta ve serbest yüzüş tarihleri saklanır; satış/kayıp kaynak çiftlere kesin oranla dağıtılmaz. Çift analizinde üretim dönemi yumurta günüyle süzülür; çiftin oluşturulma günü eski diye güncel üretimden dışlanmaz. Net/tahmini çıktı, kontrol kapsamı ve serbest yüzüşten çıkışa yaş aralığı ayrıdır.
 
 Parti hareketleri ve eşleşme olayları yalnız detay açılınca ilgili kimliğe göre sorgulanır. Ana çift/parti listeleri henüz tüm kayıtları okur; tam sayfalama ve özet indeksleri sonraki aşamadır. Yeni `breedingPairEvents` erişimi kurallarda desteklenmelidir; bu tur kural dağıtmaz.
+
+## Örnek üretim şeması
+
+Sayılar örnektir; ilk kontrol ve ilk büyütmeye çıkış iki ayrı ölçümdür.
+
+```mermaid
+flowchart TD
+    A["C2: yumurta alındı, Y3'e kondu"]
+    B["4–7. gün: serbest yüzüş, yaklaşık 500 yavru"]
+    C["İlk büyütmeye çıkış: yaklaşık 400, D2'ye taşıma"]
+    D["Başka kaynak: aynı boyda yaklaşık 50 yavru"]
+    E["D2: yaklaşık 450 yavruluk karışık grup"]
+    F["Boylama: satış boyu"]
+    G["Boylama: küçük boy"]
+    A --> B
+    B --> C
+    C --> E
+    D --> E
+    E --> F
+    E --> G
+```
+
+Çiftin ilk kontrol/çıkış ölçümleri korunur. 500 → 400 otomatik ölüm değildir. Karışık grupta kaynaklar ve tarih aralığı saklanır; sonraki kayıp/satışlar çifte kesin oranla geri yazılmaz.
