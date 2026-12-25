@@ -15,6 +15,11 @@ export function TankRiskPanel({
   title?: string;
 }) {
   const risk = tankRisk(geometry, stocks, share);
+  const notices = risk.notices.filter(
+    (n) => !geometryOnly || ['dimensions', 'water-depth', 'gross-only', 'water-quality'].includes(n.code),
+  );
+  const warnings = notices.filter((n) => n.severity !== 'info');
+  const info = notices.filter((n) => n.severity === 'info');
   const litres = (n: number | null) =>
     n == null ? '—' : n.toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' L';
   return (
@@ -30,13 +35,28 @@ export function TankRiskPanel({
           sayılmamış grup
         </Typography>
       )}
-      {risk.notices
-        .filter((n) => !geometryOnly || ['dimensions', 'water-depth', 'gross-only', 'water-quality'].includes(n.code))
-        .map((n) => (
-          <Alert key={n.code} severity={n.severity} sx={{ mt: 1 }}>
-            {n.text}
-          </Alert>
-        ))}
+      {warnings.length > 0 && (
+        <Alert severity={warnings.some((n) => n.severity === 'error') ? 'error' : 'warning'} sx={{ mt: 1 }}>
+          {warnings.map((n) => (
+            <Typography key={n.code} variant="body2" sx={{ mb: 0.5 }}>
+              {n.text}
+            </Typography>
+          ))}
+        </Alert>
+      )}
+      <Typography variant="caption" color="text.secondary">
+        Geometrik hacim ve adet, güvenli balık kapasitesi onayı değildir.
+      </Typography>
+      {info.length > 0 && (
+        <details>
+          <summary>Hesap ve bakım bilgisi</summary>
+          {info.map((n) => (
+            <Typography key={n.code} variant="body2" sx={{ mt: 1 }}>
+              {n.text}
+            </Typography>
+          ))}
+        </details>
+      )}
     </Box>
   );
 }
