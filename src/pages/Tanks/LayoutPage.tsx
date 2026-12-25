@@ -1,3 +1,4 @@
+import { refreshShelves } from '../../utils/shelves';
 import { fryOccupancy } from '../../utils/tankRisk';
 import { TankRiskPanel } from './layout/TankRiskPanel';
 import { StockPurposeDialog } from './layout/StockPurposeDialog';
@@ -225,6 +226,7 @@ export default function LayoutPage() {
     }
   }, [ready, dirty, key, drawing, plan, base, version]);
   function commit(p: Plan, id?: string, desired?: View, remember = true) {
+    refreshShelves(p);
     validatePlan(p);
     if (remember) checkChangedRackCapacities(plan, p);
     if (remember) {
@@ -984,7 +986,9 @@ export default function LayoutPage() {
                         return (
                           <section className="aq-shelf" key={i}>
                             <div className="aq-row">
-                              <b>{i + 1}. raf</b>
+                              <b>
+                                {i + 1}. raf · yerden {rack.shelfHeights[i]} cm
+                              </b>
                               <small>
                                 {row.length} tank · {+remaining.toFixed(2)} cm boş
                               </small>

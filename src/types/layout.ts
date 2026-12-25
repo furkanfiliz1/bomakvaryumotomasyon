@@ -27,6 +27,7 @@ export interface Rack extends Point {
   w: number;
   d: number;
   shelfHeights: number[];
+  shelfRule?: import('../utils/shelves').ShelfRule;
   sump: boolean;
   material: 'metal' | 'wood';
 }

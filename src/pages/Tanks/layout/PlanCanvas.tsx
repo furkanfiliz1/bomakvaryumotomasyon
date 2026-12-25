@@ -1,3 +1,4 @@
+import { rackTop } from '../../../utils/shelves';
 import { useEffect, useRef, useState, PointerEvent } from 'react';
 import type { Plan, Point, Room, Rack, Placement, Floor } from '../../../types/layout';
 import { extent, local, wallSegments, rackRemainingWidth } from '../../../utils/layout';
@@ -119,7 +120,7 @@ export default function PlanCanvas({
   const coords = front
     ? [
         { x: 0, z: 0 },
-        { x: rack.w + 30, z: -Math.max(100, ...rack.shelfHeights.map((y) => y + 50)) },
+        { x: rack.w + 30, z: -Math.max(100, rackTop(rack, plan.tanks)) },
         ...tanks.flatMap((t) => [
           { x: t.x, z: 0 },
           { x: t.x + t.w, z: -rack.shelfHeights[t.level] - t.h },
@@ -368,8 +369,8 @@ export default function PlanCanvas({
               <rect
                 key={x}
                 x={x - 1.8}
-                y={-rack.shelfHeights[rack.shelfHeights.length - 1] - 55}
-                height={rack.shelfHeights[rack.shelfHeights.length - 1] + 55}
+                y={-rackTop(rack, plan.tanks)}
+                height={rackTop(rack, plan.tanks)}
                 width="3.6"
                 fill="#284966"
               />
@@ -380,8 +381,8 @@ export default function PlanCanvas({
                 x="0"
                 y={-h}
                 width={rack.w}
-                height="3"
-                fill={rack.material === 'wood' ? '#a3703a' : '#eb8733'}
+                height={rack.shelfRule?.board ?? 3}
+                fill={rack.shelfRule || rack.material === 'wood' ? '#a3703a' : '#eb8733'}
               />
             ))}
             {rack.sump && (

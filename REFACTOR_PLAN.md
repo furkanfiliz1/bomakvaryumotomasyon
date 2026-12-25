@@ -234,3 +234,8 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Ölçü envanteri (kat → oda → bölge → set → raf → tank) ile düz çizim JSON formatı ayrıldı. İkisi de Kroki aç ile alınır; bozuk/uyumsuz dosya açık hata penceresi gösterir. Tarayıcının native confirm penceresi yerine dosya adı, adetler ve belirsizlikleri gösteren uygulama içi önizleme var. Taslakta aç onayına kadar çizim değişmez.
 - Kullanıcının tercihiyle koordinatsız odalar/setler geçici düzende oluşturulur. Bilinen ölçüler ve kaynak etiketleri korunur. Eksik boyutlar yalnız çizimde temsili 60×40×30 ile doldurulur, işaretlenir; litre hesabı ölçü teyidine kadar kapalıdır. Başlangıç bölme sayıları yeni tanklarda korunur; eski stok/bölmeler değişmez.
 - Mevcut ölçü dosyası yerelde 2 kat, 5 alan, 43 set, 202 fiziksel tank ve 12 eksik ölçülü tank olarak doğrulandı. 43 setin kapasite kontrolü geçti. Kullanıcının kaynak JSON'u repoya eklenmedi. 84 Node testi, TS ve lint geçti; Pages sonucu ayrıca doğrulanacak. Kayıtlı ortak plan bu düzeltmeyi hazırlarken değiştirilmedi.
+
+## Raf hesabı
+- Otomatik setlerde tank tabanı yüksekliği ayak, tahta, üst boşluk ve raftaki en yüksek tanktan hesaplanır. Başlangıç ölçüleri 5, 10 ve 20 cm. Boş rafın tank yüksekliği düzenlenebilir.
+- Kayıtlı manuel raflar kendiliğinden değişmez. Yeni yavru odası setlerinde manuel giriş varsayılandır. JSON ayarları içe aktarma ve kopyalamada korunur.
+- Tarayıcıda 390 ve 1366 piksel genişlikte izole form ile FF9 düzenleme, yavru raflarının korunması ve yeni set hesabı denendi.

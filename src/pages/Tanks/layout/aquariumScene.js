@@ -1,3 +1,4 @@
+import { rackTop } from '../../../utils/shelves';
 import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { wallSegments, extent } from '../../../utils/layout';
@@ -196,12 +197,13 @@ export function mountScene(canvas, props) {
   }
   for (const r of racks) {
     const base = pose(r.x, 0, r.z, r.angle);
-    const top = Math.max(...r.shelfHeights) + 53;
+    const top = rackTop(r, plan.tanks);
+    const board = r.shelfRule?.board ?? 3;
     for (const a of [-1, 1])
       for (const b of [-1, 1])
         block(r.material === 'wood' ? wood : dark, (a * r.w) / 2, top / 2, (b * r.d) / 2, 3, top, 3, 0, base);
     for (const h of r.shelfHeights)
-      block(r.material === 'wood' ? wood : metal, 0, h - 1.5, 0, r.w + 3, 3, r.d + 2, 0, base);
+      block(r.shelfRule || r.material === 'wood' ? wood : metal, 0, h - board / 2, 0, r.w + 3, board, r.d + 2, 0, base);
     if (r.sump && r.shelfHeights[0] > 9)
       block(back, 0, r.shelfHeights[0] / 2, 0, r.w * 0.86, r.shelfHeights[0] - 8, r.d * 0.78, 0, base);
     for (const t of plan.tanks.filter((t) => t.rackId === r.id)) {

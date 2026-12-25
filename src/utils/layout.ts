@@ -1,3 +1,4 @@
+import { refreshShelves, validateShelfRule } from './shelves';
 import { measurementImport } from './measurementImport';
 import type { Door, Floor, Plan, Point, Rack, Room, Zone, Placement } from '../types/layout';
 export const areas: Record<Zone, string> = {
@@ -170,6 +171,7 @@ export function validatePlan(plan: Plan) {
     checkDoors(r);
   }
   for (const r of plan.racks) {
+    if (r.shelfRule) validateShelfRule(r.shelfRule);
     if (
       !plan.rooms.some((m) => m.id === r.roomId) ||
       !r.shelfHeights.length ||
@@ -455,6 +457,16 @@ export function importGeometry(data: string, id: () => string, counters: Record<
       material: a.material === 'wood' ? 'wood' : 'metal',
       sump: !!a.sump,
       shelfHeights: a.shelfHeights.map(Number),
+      ...(a.shelfRule
+        ? {
+            shelfRule: {
+              leg: a.shelfRule.leg,
+              board: a.shelfRule.board,
+              gap: a.shelfRule.gap,
+              empty: a.shelfRule.empty,
+            },
+          }
+        : {}),
     });
   for (const a of src.tanks) {
     const rack = p.racks.find((r) => r.id === map.get(a.rackId));
@@ -478,6 +490,7 @@ export function importGeometry(data: string, id: () => string, counters: Record<
       ...(a.fishWarningLimit != null ? { fishWarningLimit: a.fishWarningLimit } : {}),
     });
   }
+  refreshShelves(p);
   validatePlan(p);
   return p;
 }
