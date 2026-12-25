@@ -25,7 +25,7 @@ const FileCards = (props: FileCardProps) => {
     <Box sx={{ mt: 2, minHeight: 106 }}>
       <FileCardStyle>
         <Box sx={{ display: 'flex', alignItems: 'center' }}>
-          <img src="/assets/icons/success.png" width={35} height={44} alt="success" />
+          <img src={import.meta.env.BASE_URL + 'assets/icons/success.png'} width={35} height={44} alt="success" />
           <Box sx={{ display: 'flex', flexDirection: 'column', ml: 2 }}>
             <Typography
               variant="subtitle2"

@@ -152,3 +152,5 @@ Hata kaydı için adım numarasını, tarayıcıyı, ekran boyutunu, girdi değe
 - [ ] Masaüstünde ana menüyü, Kat / Oda / Set panelini ve Özellikler panelini bağımsız kapat/aç. Çizim/3D alanı genişlemeli; seçili nesne ve uygulanmamış özellik alanları korunmalı. Mobilde ana menü geçici çekmece olarak açılmalı.
 
 - [ ] 3D görünümde su seviyesinin cam kenarından aşağıda olduğunu, üstte kapak olmadığını ve çift piponun arka ortada olduğunu kontrol et. Silver, Marble tül, Yunus, Sarı Prenses ve birden çok tür içeren akvaryumda doğru balık görünümü ve yüzme kontrolü; tanımsız türde temsili balık. Hareketi durdur ve yeniden başlat.
+
+- [ ] Pages test ortamında test girişi, yeni oda/set/tank, balık türü ve stok kaydı; yenileme sonrası kayıt korunmalı. Canlı sistemle bağlantı yoktur. Doğrudan #/layout bağlantısı, assetler, mobil görünüm kontrol edilir.

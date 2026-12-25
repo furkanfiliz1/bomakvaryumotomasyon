@@ -1,7 +1,7 @@
 import { Form, LoadingButton, fields, useNotice } from '@components';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { useAppDispatch } from '@hooks';
-import { Box, Typography, useTheme } from '@mui/material';
+import { Box, Button, Typography, useTheme } from '@mui/material';
 import { authRedux } from '@store';
 import yup from '@validation';
 import { useForm } from 'react-hook-form';
@@ -81,9 +81,45 @@ export default function Login() {
     }
   };
 
+  if (import.meta.env.MODE === 'pages') {
+    return (
+      <>
+        <img
+          src={import.meta.env.BASE_URL + 'assets/logos/bom.webp'}
+          alt="Bom Akvaryum"
+          width={72}
+          height={72}
+          style={{ borderRadius: 16 }}
+        />
+        <Typography variant="h2" component="h1" mt={2}>
+          Bom Akvaryum · Test
+        </Typography>
+        <Typography color="text.secondary" mb={3}>
+          Canlı Firebase bağlantısı yoktur. Test kayıtları yalnızca bu tarayıcıda saklanır. Gerçek müşteri veya şifre
+          bilgisi girmeyin.
+        </Typography>
+        <Button
+          fullWidth
+          variant="contained"
+          onClick={() => {
+            dispatch(authRedux.login({ token: 'local-preview', user: { userName: 'Test' } }));
+            navigate('/home');
+          }}
+        >
+          Test ortamına gir
+        </Button>
+      </>
+    );
+  }
   return (
     <>
-      <img src="/assets/logos/bom.webp" alt="Bom Akvaryum" width={72} height={72} style={{ borderRadius: 16 }} />
+      <img
+        src={import.meta.env.BASE_URL + 'assets/logos/bom.webp'}
+        alt="Bom Akvaryum"
+        width={72}
+        height={72}
+        style={{ borderRadius: 16 }}
+      />
       <Typography variant="h2" component="h1" color={theme.palette.dark[800]} mt={2} fontWeight={800}>
         Bom Akvaryum
       </Typography>

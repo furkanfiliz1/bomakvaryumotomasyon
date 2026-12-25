@@ -10,12 +10,14 @@ import * as breadcrumbsRedux from './slices/breadcrumbs';
 
 import { rtkQueryErrorHandler } from '../api/error-handler';
 
-export {  authRedux, breadcrumbsRedux };
+export { authRedux, breadcrumbsRedux };
 
 export const rootReducer = combineReducers({
-  auth: persistReducer({ key: 'auth', version: 1, storage }, authRedux.default),
+  auth: persistReducer(
+    { key: import.meta.env.MODE === 'pages' ? 'bom-pages-auth' : 'auth', version: 1, storage },
+    authRedux.default,
+  ),
   breadcrumbs: breadcrumbsRedux.default,
-
 });
 
 export const store = configureStore({
@@ -24,10 +26,7 @@ export const store = configureStore({
     getDefaultMiddleware({
       immutableCheck: false,
       serializableCheck: false,
-    }).concat([
-   
-      rtkQueryErrorHandler,
-    ]),
+    }).concat([rtkQueryErrorHandler]),
 });
 
 export const persistor = persistStore(store);

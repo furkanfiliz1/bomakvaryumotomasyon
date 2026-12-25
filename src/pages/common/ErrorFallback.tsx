@@ -25,7 +25,7 @@ function ErrorFallback() {
 
         <Box
           component="img"
-          src="/assets/error/opss.jpg"
+          src={import.meta.env.BASE_URL + 'assets/error/opss.jpg'}
           sx={{ borderRadius: 50, height: 360, mx: 'auto', my: { xs: 5, sm: 10 } }}
         />
         <RouterLink to="/home">

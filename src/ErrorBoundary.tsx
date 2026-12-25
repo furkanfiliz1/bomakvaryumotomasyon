@@ -27,7 +27,8 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 
     if (!token) redirectUrl = '/login-required';
 
-    window.location.href = redirectUrl;
+    window.location.href =
+      import.meta.env.MODE === 'pages' ? import.meta.env.BASE_URL + '#' + redirectUrl : redirectUrl;
   }
 
   render() {

@@ -1,7 +1,7 @@
 import { PeriodProvider } from '../components/Workspace';
 import './bom.css';
 import { useAppSelector, useResponsive } from '@hooks';
-import { Box } from '@mui/material';
+import { Alert, Box } from '@mui/material';
 import { useCallback, useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Navbar, { APPBAR_HEIGHT } from './partials/Navbar';
@@ -62,6 +62,11 @@ export default function AuthorizedLayout() {
           backgroundColor: '#f3f7fb',
         }}
       >
+        {import.meta.env.MODE === 'pages' && (
+          <Alert severity="info" sx={{ borderRadius: 0 }}>
+            TEST ORTAMI · Bu tarayıcıdaki kayıtlar canlı sisteme gönderilmez.
+          </Alert>
+        )}
         <PeriodProvider>
           <Outlet />
         </PeriodProvider>

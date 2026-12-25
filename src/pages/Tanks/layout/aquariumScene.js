@@ -400,7 +400,7 @@ export function mountScene(canvas, props) {
   const loader = new T.TextureLoader();
   for (const atlas of ['angelfish', 'cichlids']) {
     loader.load(
-      '/assets/fish/' + atlas + '.webp',
+      import.meta.env.BASE_URL + 'assets/fish/' + atlas + '.webp',
       (texture) => {
         if (disposed) {
           texture.dispose();

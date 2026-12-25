@@ -49,7 +49,7 @@ export default function Sidebar({ isOpenSidebar, onCloseSidebar, desktopCollapse
       PaperProps={{ className: 'bom-side', sx: { width: drawerWidth, maxWidth: '95vw' } }}
     >
       <div className="bom-brand">
-        <img src="/assets/logos/bom.webp" alt="" width="46" height="46" />
+        <img src={import.meta.env.BASE_URL + 'assets/logos/bom.webp'} alt="" width="46" height="46" />
         Bom Akvaryum
         {!desktop && (
           <IconButton aria-label="Menüyü kapat" color="inherit" onClick={onCloseSidebar}>

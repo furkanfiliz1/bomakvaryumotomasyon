@@ -123,3 +123,6 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 
 ## 3D görsel iyileştirme
 - B görünümü: üstü açık cam, çerçeveden aşağıda şeffaf dalgalı su yüzeyi, taban ve arka ortada çift pipo temsili. Paylaşımlı malzeme/geometri ve iki WebP atlasıyla 16 balık görünümü; tür adı/kategori eşleme, boyuta göre temsil ve mevcut yüzme hareketi. Tanımsız türde veya görsel yüklenemediğinde eski geometrik balık kullanılır. Stok miktarını değiştirmez.
+
+## İzole web test ortamı
+- develop-v2 GitHub Pages için ayrı Vite modu, HashRouter, alt yol asset çözümlemesi ve yalnızca test build'inde çalışan tarayıcı-local Firestore uyarlaması. Canlı Firebase SDK/yapılandırması paketlenmez; connect-src 'none' ile veri bağlantıları ayrıca engellenir. Test verileri tarayıcıya özeldir, gerçek Firebase kurallarını veya cihazlar arası senkronizasyonu doğrulamaz. Ayrı Firebase projesi daha sonra güvenli kimlik doğrulamasıyla eklenebilir.

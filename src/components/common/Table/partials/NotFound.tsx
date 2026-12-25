@@ -26,7 +26,7 @@ const NotFound = () => {
           left: '50%',
           transform: 'translate(-50%, -50%)',
         }}>
-        <img width={100} alt="not-found" src="/assets/icons/search.png" />
+        <img width={100} alt="not-found" src={import.meta.env.BASE_URL + 'assets/icons/search.png'} />
         <Typography variant="h5">{title || 'Veri Bulunamadı'}</Typography>
         {subTitle && (
           <Typography variant="body2" sx={{ textAlign: 'center' }}>
