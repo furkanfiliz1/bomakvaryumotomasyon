@@ -17,8 +17,7 @@ function harness() {
     },
   };
   const code = ts.transpileModule(fs.readFileSync('src/services/inventoryDocumentService.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
-  const partitions = {};
-  vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/utils/partitions.ts','utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:partitions});
+  const partitions = require('./helpers/store.cjs')().load('src/utils/partitions.ts');
   const exports = {}; vm.runInNewContext(code, { exports, require: name => name.includes('firebase/firestore') ? api : name.endsWith('/partitions') ? partitions : { db: {} } });
   return { state, save: exports.saveInventoryDocument };
 }

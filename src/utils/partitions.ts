@@ -1,3 +1,5 @@
+import { stockPurpose } from './stockPurpose';
+import type { StockPurpose } from '../types/tank';
 import type { Partition, Destination } from '../types/layout';
 import type { Tank, TankStock } from '../types/tank';
 
@@ -48,6 +50,7 @@ export function stockLabel(s: TankStock) {
     s.sectionName ? 'Bölme ' + s.sectionName : '',
     s.grade || { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium'],
     s.origin === 'purchase' || s.unitCost ? 'Alış' : 'Üretim',
+    stockPurpose(s) === 'breeding' ? 'Üretim damızlığı · satış değeri dışında' : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -89,8 +92,9 @@ export function stockKey(
   size: string,
   origin: string,
   precision: string,
+  purpose: StockPurpose = 'sale',
 ) {
-  return [tankId, slot, fish, grade, size, origin, precision]
+  return [tankId, slot, fish, grade, size, origin, precision, ...(purpose === 'breeding' ? ['breeding'] : [])]
     .map((x) => encodeURIComponent(x).replace(/~/g, '%7E'))
     .join('~');
 }
@@ -112,13 +116,19 @@ export function saleAmounts(q: number, g: number, price: number, cost: number) {
 // choose a different key when a future intake requires the original precision.
 export async function intakeKey(
   base: string,
-  item: { estimated?: boolean; unknown?: boolean },
-  lookup: (id: string) => Promise<{ estimated?: boolean; unknown?: boolean } | undefined>,
+  item: { estimated?: boolean; unknown?: boolean; purpose?: StockPurpose },
+  lookup: (id: string) => Promise<{ estimated?: boolean; unknown?: boolean; purpose?: StockPurpose } | undefined>,
 ) {
   for (let i = 0; i < 100; i++) {
     const id = i ? base + '~' + i : base;
     const row = await lookup(id);
-    if (!row || (!!row.estimated === !!item.estimated && !!row.unknown === !!item.unknown)) return id;
+    if (
+      !row ||
+      (!!row.estimated === !!item.estimated &&
+        !!row.unknown === !!item.unknown &&
+        stockPurpose(row) === stockPurpose(item))
+    )
+      return id;
   }
   throw Error('Stok sayımları için mutabakat gerekiyor.');
 }

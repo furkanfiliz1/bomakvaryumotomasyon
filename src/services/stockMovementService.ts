@@ -1,12 +1,19 @@
+import { mergeFryLineage } from '../utils/fryLineage';
+import { stockPurpose, validPurpose } from '../utils/stockPurpose';
 import { doc, runTransaction, Timestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { activeTank } from './layoutService';
 import { resolveSection, stockKey, intakeKey } from '../utils/partitions';
-import type { TankStock } from '../types/tank';
+import type { StockPurpose, TankStock } from '../types/tank';
 import type { Destination } from '../types/layout';
 
 export type Entry = Pick<
   TankStock,
+  | 'frySourceIds'
+  | 'fryAgeFrom'
+  | 'fryAgeThrough'
+  | 'ageUncertain'
+  | 'purpose'
   | 'fishTypeId'
   | 'fishTypeName'
   | 'categoryName'
@@ -38,6 +45,7 @@ function key(s: Entry) {
     s.size || 'medium',
     s.origin || 'own',
     s.unknown ? 'unknown' : s.estimated ? 'estimate' : 'exact',
+    stockPurpose(s),
   );
 }
 function unchanged(s: TankStock, before: TankStock) {
@@ -59,6 +67,7 @@ function credit(s: TankStock | undefined, item: Entry) {
       !!s.estimated !== !!item.estimated ||
       !!s.unknown !== !!item.unknown ||
       originOf(s) !== item.origin ||
+      stockPurpose(s) !== stockPurpose(item) ||
       (s.grade || '') !== (item.grade || ''))
   )
     throw Error('Stok niteliği değişti. Yeni grup seçin.');
@@ -78,6 +87,7 @@ export async function receive(input: Entry, op: string) {
     throw Error('Tür ve geçerli adet gerekli.');
   const item = {
     ...input,
+    purpose: validPurpose(input.purpose || 'sale'),
     origin: input.origin || 'own',
     size: input.size || 'medium',
     estimated: !!input.estimated,
@@ -100,11 +110,12 @@ export async function receive(input: Entry, op: string) {
       ...(old || {}),
       ...item,
       ...fields,
+      ...mergeFryLineage([...(old?.quantity ? [old] : []), item]),
       ...(t.inventoryId ? { inventoryId: t.inventoryId } : {}),
       tankName: t.name,
       fishTypeName: fish.name,
       categoryName: item.categoryName || '',
-      estimatedPrice: amount(item.estimatedPrice || old?.estimatedPrice || 0),
+      estimatedPrice: amount(item.estimatedPrice ?? old?.estimatedPrice ?? 0),
     });
     tx.set(history, {
       type: 'add',
@@ -163,7 +174,13 @@ export interface Output extends Destination {
   quantity: number;
   estimated: boolean;
 }
-export function validateDistribution(sources: TankStock[], outputs: Output[], loss: number, partial = false, note = '') {
+export function validateDistribution(
+  sources: TankStock[],
+  outputs: Output[],
+  loss: number,
+  partial = false,
+  note = '',
+) {
   if (!sources.length || !outputs.length || new Set(sources.map((s) => s.id)).size !== sources.length)
     throw Error('Kaynak ve hedef seçin.');
   if (
@@ -173,10 +190,11 @@ export function validateDistribution(sources: TankStock[], outputs: Output[], lo
         !natural(s.quantity) ||
         s.unknown ||
         s.fishTypeId !== sources[0].fishTypeId ||
+        stockPurpose(s) !== stockPurpose(sources[0]) ||
         originOf(s) !== originOf(sources[0]),
     )
   )
-    throw Error('Aynı tür ve kaynaktan sayılmış gruplar seçin.');
+    throw Error('Aynı tür, kaynak ve kullanım amacından sayılmış gruplar seçin.');
   const sent = outputs.reduce((v, o) => {
     if (!natural(o.quantity)) throw Error('Adet girin.');
     return v + o.quantity;
@@ -221,6 +239,8 @@ export async function distribute(
         throw Error('Farklı bir hedef seçin.');
       return {
         ...o,
+        purpose: stockPurpose(first),
+        ...mergeFryLineage(sources),
         origin,
         fishTypeId: first.fishTypeId,
         fishTypeName: first.fishTypeName || '',
@@ -265,6 +285,7 @@ export async function distribute(
         ...prev,
         ...o,
         ...credit(prev, o),
+        ...mergeFryLineage([...(prev?.quantity ? [prev] : []), o]),
         tankName: tank.name,
         ...(tank.inventoryId ? { inventoryId: tank.inventoryId } : {}),
       });
@@ -289,6 +310,37 @@ export async function distribute(
       loss,
       note,
       variance: partial ? 0 : variance,
+      at: Timestamp.now(),
+    });
+  });
+}
+
+export async function setStockPurpose(before: TankStock, value: StockPurpose, operationId: string) {
+  const purpose = validPurpose(value);
+  await runTransaction(db, async (tx) => {
+    const history = doc(db, 'tankMovements', operationId);
+    const previous = await tx.get(history);
+    if (previous.exists()) {
+      if (
+        previous.data().type !== 'purpose' ||
+        previous.data().stockId !== before.id ||
+        previous.data().purpose !== purpose
+      )
+        throw Error('İşlem kimliği başka bir işleme ait.');
+      return;
+    }
+    const target = doc(db, 'tankStocks', before.id!);
+    const snap = await tx.get(target);
+    const stock = snap.data() as TankStock;
+    unchanged(stock, before);
+    const tank = await activeTank(tx, stock.tankId, stock.sectionId || 'main');
+    if (tank.inventoryId !== stock.inventoryId) throw Error('Arşiv stokunun amacı değiştirilemez.');
+    tx.update(target, { purpose, version: (stock.version || 0) + 1, lastUpdated: Timestamp.now() });
+    tx.set(history, {
+      type: 'purpose',
+      stockId: before.id,
+      beforePurpose: stockPurpose(stock),
+      purpose,
       at: Timestamp.now(),
     });
   });

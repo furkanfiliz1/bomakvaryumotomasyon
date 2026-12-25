@@ -1,3 +1,4 @@
+import { estimatedSaleValue, includedInSaleValue } from '../../../utils/stockPurpose';
 import { categoryLabel as getCategoryLabel, categoryKey } from '../../../utils/expenseCategories';
 import { calendarMonth } from '../../../utils/reportPeriod';
 import { Sale } from '../../../types/sale';
@@ -196,12 +197,13 @@ export const calculateProfitLossReport = (
 export const calculateStockReport = (tankStocks: TankStock[]): StockReportData[] => {
   return tankStocks.map((stock) => {
     const totalCost = stock.quantity * (stock.unitCost || 0);
-    const estimatedValue = stock.quantity * (stock.estimatedPrice || 0);
-    const potentialProfit = estimatedValue - totalCost;
+    const estimatedValue = estimatedSaleValue(stock);
+    const potentialProfit = includedInSaleValue(stock) ? estimatedValue - totalCost : 0;
     const deathLoss = (stock.deathCount || 0) * (stock.unitCost || 0);
 
     return {
       estimated: stock.estimated,
+      purpose: stock.purpose,
       tankId: stock.tankId,
       tankName: stock.tankName || '',
       fishId: stock.fishTypeId,

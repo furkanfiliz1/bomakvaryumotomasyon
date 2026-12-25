@@ -62,6 +62,8 @@ export const doc = (ref, name, id) =>
     : { kind: 'document', name, id: id || crypto.randomUUID() };
 export const where = (key, op, value) => ({ kind: 'where', key, op, value });
 export const orderBy = (key, dir = 'asc') => ({ kind: 'order', key, dir });
+export const limit = (count) => ({ kind: 'limit', count });
+export const startAfter = (snapshot) => ({ kind: 'cursor', snapshot });
 export const query = (ref, ...constraints) => ({ ...ref, constraints });
 const field = (row, key) => key.split('.').reduce((o, k) => o?.[k], row);
 const scalar = (v) => (v instanceof Timestamp ? v.toMillis() : v);
@@ -99,15 +101,20 @@ function list(state, ref) {
   for (const c of constraints.filter((v) => v.kind === 'where')) rows = rows.filter((r) => matches(r.data(), c));
   const orders = constraints.filter((v) => v.kind === 'order');
   rows = rows.filter((r) => orders.every((c) => field(r.data(), c.key) !== undefined));
-  rows.sort((a, b) => {
+  const compare = (a, b) => {
     for (const c of orders) {
       const x = scalar(field(a.data(), c.key)),
         y = scalar(field(b.data(), c.key));
       const comparison = x < y ? -1 : x > y ? 1 : 0;
       if (comparison) return comparison * (c.dir === 'desc' ? -1 : 1);
     }
-    return a.id.localeCompare(b.id);
-  });
+    return a.id.localeCompare(b.id) * (orders[orders.length - 1]?.dir === 'desc' ? -1 : 1);
+  };
+  rows.sort(compare);
+  const cursor = constraints.find((v) => v.kind === 'cursor');
+  if (cursor) rows = rows.filter((r) => compare(r, cursor.snapshot) > 0);
+  const maximum = constraints.find((v) => v.kind === 'limit');
+  if (maximum) rows = rows.slice(0, maximum.count);
   return { docs: rows, empty: !rows.length, size: rows.length, forEach: (fn) => rows.forEach(fn) };
 }
 export const getDoc = async (ref) => snapshot(read(), ref);

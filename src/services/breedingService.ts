@@ -1,6 +1,23 @@
+import { batchLineage, mergeFryLineage } from '../utils/fryLineage';
+import { grades, stockKey, intakeKey } from '../utils/partitions';
+import type { TankStock } from '../types/tank';
+import { includedInSaleValue } from '../utils/stockPurpose';
 import { activeTank } from './layoutService';
 import { resolveSection } from '../utils/partitions';
-import { collection, doc, getDocs, runTransaction, Timestamp, onSnapshot, query, where } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDocs,
+  runTransaction,
+  Timestamp,
+  onSnapshot,
+  query,
+  where,
+  orderBy,
+  limit,
+  startAfter,
+  QueryDocumentSnapshot,
+} from 'firebase/firestore';
 import { db } from '../config/firebase';
 import {
   BreedingPair,
@@ -13,7 +30,7 @@ import {
   FryCheck,
   GrowoutCheckpoint,
 } from '../types/breeding';
-import { calendarDay } from '../utils/reportPeriod';
+import { calendarDay, periodBounds } from '../utils/reportPeriod';
 import { validDay, wholeQuantity } from '../utils/breeding';
 
 const ref = (name: string, id: string) => doc(db, name, id);
@@ -53,7 +70,9 @@ export type BatchAction =
   | 'stock'
   | 'merge'
   | 'check'
-  | 'growout';
+  | 'growout'
+  | 'correctCheck'
+  | 'correctGrowout';
 export interface MovementInput {
   type: BatchAction;
   date: string;
@@ -62,6 +81,8 @@ export interface MovementInput {
   sectionId?: string;
   tankId?: string;
   stockId?: string;
+  grade?: string;
+  price?: number;
   targetBatchId?: string;
   outcome?: FryCheck['outcome'];
   note: string;
@@ -84,6 +105,33 @@ export const breedingService = {
   },
   getPairs: () => list<BreedingPair>('breedingPairs'),
   getBatches: () => list<FryBatch>('fryBatches'),
+  async getBatchesPage(period = '', cursor?: QueryDocumentSnapshot, size = 50) {
+    if (!Number.isSafeInteger(size) || size < 1 || size > 100) throw Error('Geçersiz sayfa boyutu.');
+    const [from, through] = periodBounds(period);
+    const snapshot = await getDocs(
+      query(
+        collection(db, 'fryBatches'),
+        ...(from && through
+          ? [where('eggCollectedOn', '>=', calendarDay(from)), where('eggCollectedOn', '<=', calendarDay(through))]
+          : []),
+        orderBy('eggCollectedOn', 'desc'),
+        ...(cursor ? [startAfter(cursor)] : []),
+        limit(size + 1),
+      ),
+    );
+    const docs = snapshot.docs.slice(0, size);
+    return {
+      rows: docs.map((d) => ({ ...d.data(), id: d.id }) as FryBatch),
+      cursor: docs[docs.length - 1],
+      hasMore: snapshot.docs.length > size,
+    };
+  },
+  async getOpenBatches() {
+    const snapshot = await getDocs(
+      query(collection(db, 'fryBatches'), where('stage', 'in', ['eggs', 'growing', 'ready'])),
+    );
+    return snapshot.docs.map((d) => ({ ...d.data(), id: d.id }) as FryBatch);
+  },
   getEvents: () => list<SpawnEvent>('spawnEvents'),
   async getMovements(batchId: string) {
     const snapshot = await getDocs(query(collection(db, 'fryMovements'), where('batchId', '==', batchId)));
@@ -279,9 +327,21 @@ export const breedingService = {
   async move(batchId: string, operationId: string, input: MovementInput) {
     requireDay(input.date);
     if (
-      !['count', 'loss', 'transfer', 'swim', 'ready', 'close', 'split', 'stock', 'merge', 'check', 'growout'].includes(
-        input.type,
-      )
+      ![
+        'count',
+        'loss',
+        'transfer',
+        'swim',
+        'ready',
+        'close',
+        'split',
+        'stock',
+        'merge',
+        'check',
+        'growout',
+        'correctCheck',
+        'correctGrowout',
+      ].includes(input.type)
     )
       throw new Error('Geçersiz işlem.');
     await runTransaction(db, async (tx) => {
@@ -295,11 +355,37 @@ export const breedingService = {
       if (!snapshot.exists()) throw new Error('Yavru partisi bulunamadı.');
       const batch = snapshot.data() as FryBatch;
       if (batch.schemaVersion !== 1) throw new Error('Bu kayıt sürümü desteklenmiyor.');
-      if (batch.stage === 'closed') throw new Error('Kapalı partide işlem yapılamaz.');
+      const correcting = input.type === 'correctCheck' || input.type === 'correctGrowout';
+      if (batch.stage === 'closed' && !correcting) throw new Error('Kapalı partide işlem yapılamaz.');
       if (input.date < batch.eggCollectedOn) throw new Error('İşlem tarihi yumurta alma tarihinden önce olamaz.');
       if (!['swim', 'check'].includes(input.type) && input.date !== calendarDay(new Date()))
         throw new Error('Sayım ve stok hareketleri bugünün tarihiyle kaydedilir.');
+      let destinationStockId = input.stockId;
       const update: Partial<FryBatch> = { updatedAt: Timestamp.now() };
+      let previousCheckpoint: FryCheck | GrowoutCheckpoint | undefined;
+      let correctedCheckpoint: FryCheck | GrowoutCheckpoint | undefined;
+      if (correcting) {
+        if (!input.note.trim()) throw Error('Ölçüm düzeltmesi için açıklama gerekli.');
+        previousCheckpoint =
+          input.type === 'correctCheck'
+            ? batch.firstCheckCorrection || batch.firstCheck
+            : batch.growoutCorrection || batch.growoutCheckpoint;
+        if (
+          !previousCheckpoint ||
+          (input.type === 'correctCheck' && (batch.parentBatchId || batch.firstCheck?.outcome !== 'swimming'))
+        )
+          throw Error('Düzeltilecek kaynak sayım ölçümü bulunamadı.');
+        if (!['exact', 'estimated'].includes(input.countKind || '')) throw Error('Net veya tahmini sayım seçin.');
+        correctedCheckpoint = {
+          ...previousCheckpoint,
+          operationId,
+          quantity: wholeQuantity(input.quantity, true),
+          countKind: input.countKind!,
+          note: input.note.trim(),
+        };
+        if (input.type === 'correctCheck') update.firstCheckCorrection = correctedCheckpoint as FryCheck;
+        else update.growoutCorrection = correctedCheckpoint as GrowoutCheckpoint;
+      }
       if (input.type === 'check') {
         if (!['swimming', 'pending', 'failed'].includes(input.outcome || '')) throw Error('Kontrol sonucunu seçin.');
         if (batch.sourceBatchIds?.length || batch.parentBatchId || batch.growoutCheckpoint || batch.productionReleased)
@@ -484,28 +570,70 @@ export const breedingService = {
         update.stage = 'closed';
       }
       if (input.type === 'stock') {
-        if (batch.stage !== 'ready' || batch.countKind !== 'exact')
-          throw new Error('Satış stokuna aktarım için net sayım ve satışa hazır aşaması gerekli.');
-        if (!input.stockId) throw new Error('Hedef stok kaydını seçin.');
-        const stockRef = ref('tankStocks', input.stockId);
+        if (batch.stage !== 'ready' || !['exact', 'estimated'].includes(batch.countKind))
+          throw new Error('Satış stokuna aktarım için sayım ve satışa hazır aşaması gerekli.');
+        if (!destinationStockId) {
+          if (!input.tankId || !input.grade || !grades.includes(input.grade))
+            throw Error('Hedef tank/bölme ve boy seçin.');
+          await activeTank(tx, input.tankId, input.sectionId || 'main');
+          const item = { estimated: batch.countKind === 'estimated', unknown: false, purpose: 'sale' as const };
+          destinationStockId = await intakeKey(
+            stockKey(
+              input.tankId,
+              input.sectionId || 'main',
+              batch.fishTypeId,
+              input.grade,
+              'medium',
+              'own',
+              item.estimated ? 'estimate' : 'exact',
+            ),
+            item,
+            async (id) => (await tx.get(ref('tankStocks', id))).data(),
+          );
+        }
+        const stockRef = ref('tankStocks', destinationStockId);
         const stock = await tx.get(stockRef);
-        const s = stock.data();
+        const s = stock.data() as TankStock | undefined;
+        if (input.stockId && !s) throw Error('Seçilen hedef stok artık yok. Yeniden seçin.');
         if (
-          !s ||
-          s.fishTypeId !== batch.fishTypeId ||
-          s.estimated ||
-          s.unknown ||
-          s.origin === 'purchase' ||
-          Number(s.unitCost) !== 0
+          s &&
+          (s.fishTypeId !== batch.fishTypeId ||
+            !!s.estimated !== (batch.countKind === 'estimated') ||
+            s.unknown ||
+            s.origin === 'purchase' ||
+            !includedInSaleValue(s) ||
+            Number(s.unitCost) !== 0)
         )
-          throw new Error('Aynı türden, net sayımlı, kendi üretim stoku seçin.');
-        const dest = await activeTank(tx, s.tankId, s.sectionId || 'main');
-        if (s.inventoryId !== dest.inventoryId) throw Error('Arşiv stoku seçilemez.');
-        const q = wholeQuantity(s.quantity, true);
-        tx.update(stockRef, {
-          version: (s.version || 0) + 1,
-          quantity: wholeQuantity(q + n!, true),
+          throw new Error('Aynı tür ve sayım niteliğinde, satışa ayrılmış kendi üretim stoku seçin.');
+        if (!s && (!input.tankId || !input.grade || !grades.includes(input.grade)))
+          throw Error('Yeni stok için hedef tank ve boy seçin.');
+        const tankId = s?.tankId || input.tankId!;
+        const sectionId = s?.sectionId || input.sectionId || 'main';
+        const dest = await activeTank(tx, tankId, sectionId);
+        if (s && s.inventoryId !== dest.inventoryId) throw Error('Arşiv stoku seçilemez.');
+        const price = input.price ?? s?.estimatedPrice ?? 0;
+        if (!Number.isFinite(price) || price < 0) throw Error('Geçerli bir tahmini fiyat girin.');
+        tx.set(stockRef, {
+          ...(s || {
+            tankId,
+            sectionId,
+            tankName: dest.name,
+            fishTypeId: batch.fishTypeId,
+            fishTypeName: batch.fishTypeName,
+            grade: input.grade!,
+            size: 'medium',
+            origin: 'own',
+            purpose: 'sale',
+            estimated: batch.countKind === 'estimated',
+            unknown: false,
+            unitCost: 0,
+          }),
+          ...(dest.inventoryId ? { inventoryId: dest.inventoryId } : {}),
+          ...mergeFryLineage([...(s?.quantity ? [s] : []), batchLineage({ ...batch, id: batchId })]),
+          version: (s?.version || 0) + 1,
+          quantity: wholeQuantity(wholeQuantity(s?.quantity || 0, true) + n!, true),
           totalCost: 0,
+          estimatedPrice: price,
           lastUpdated: Timestamp.now(),
         });
       }
@@ -515,6 +643,7 @@ export const breedingService = {
         const childId = operationId;
         const child = { ...batch };
         delete child.growoutCheckpoint;
+        delete child.growoutCorrection;
         tx.set(ref('fryBatches', childId), {
           ...child,
           id: childId,
@@ -545,10 +674,11 @@ export const breedingService = {
         type: input.type,
         date: input.date,
         note: input.note,
+        ...(correcting ? { previousCheckpoint, correctedCheckpoint } : {}),
         ...(n !== undefined ? { quantity: n } : {}),
         ...(input.countKind ? { countKind: input.countKind } : {}),
         ...(input.tankId ? { tankId: input.tankId } : {}),
-        ...(input.stockId ? { stockId: input.stockId } : {}),
+        ...(destinationStockId && input.type === 'stock' ? { stockId: destinationStockId } : {}),
         ...(input.targetBatchId ? { targetBatchId: input.targetBatchId } : {}),
         ...(input.type === 'split' ? { childBatchId: operationId } : {}),
         ...(input.type === 'check' ? { checkpoint: update.latestCheck, outcome: input.outcome } : {}),

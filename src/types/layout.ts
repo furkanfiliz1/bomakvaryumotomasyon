@@ -31,6 +31,8 @@ export interface Rack extends Point {
   material: 'metal' | 'wood';
 }
 export interface Placement extends Point {
+  waterDepthCm?: number;
+  fishWarningLimit?: number;
   id: string;
   rackId: string;
   level: number;

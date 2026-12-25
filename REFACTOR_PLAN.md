@@ -206,3 +206,20 @@ Kod revizyonu `488dd900a41e08d7db75d6813e29b7307914a57a`, Pages iş akışı `51
 - [x] Satış önerisinden E3 Silver 22 × 35 TL seçildi. Sepette 10+2 hediye sonrası öneri 10, toplam 350 TL. Form iptal edildi; yeni satış kaydedilmedi.
 
 QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı. Bu ek tur, üstteki tüm manuel kabulün veya 3D/telefon/yük/eşzamanlılık testlerinin tamamlandığı anlamına gelmez. Ayrıntılar URETIM_GELISIM_PLANI.md içinde.
+
+## Üretim damızlığı · fiyat kapsamı
+
+- Boy grubu ile kullanım amacı ayrıldı. Çift/koloni için `purpose=breeding`, satışa ayrılan damızlık dahil stok için `purpose=sale`. Mevcut belgeler otomatik dönüştürülmedi.
+- Stok ekleme formlarında seçim ve Yerleşim/Stok Yönetimi'nde atomik kullanım amacı değişimi eklendi. Miktar, sayım niteliği, maliyet ve tarihsel stok kimlikleri korunur; amaç değişimi hareket olarak kaydedilir.
+- Dashboard/akvaryum özeti/stok raporu tahmini satış değeri ve potansiyel kârda üretim damızlıklarını dışlar. Hızlı satış önerilerine girmezler. Geçmiş finans belgeleri değişmez; satışlık damızlık fiyat hesabında kalır.
+- Taşıma amacını korur, yeni alım anahtarları farklı amaçları karıştırmaz. Farklı amaçlı grupların sessiz boylama birleşimi ve yavrudan üretim damızlığına satış stoku aktarımı engellendi.
+- 69 otomatik test geçti. TypeScript ve lint geçti. Yeni UI kabulü aşağıda ayrıca kaydedilecek; canlı kayıtlar değiştirilmedi.
+
+## Hacim uyarıları ve üretim takibinin devamı
+
+- Tank geometrisine isteğe bağlı su seviyesi ve kullanıcı adet eşiği; form/panel ve stok işlem ön kontrollerine brüt/geometrik su litresi ile tür/boy/sayım belirsizlik uyarıları eklendi. Evrensel litre/balık kapasitesi üretilmez. Ölçü/yerleşim verisi değiştirilmedi.
+- Boş tanka doğrudan yavru stok aktarımı, tahmini niteliği ve kaynak/yaş aralığını koruma; bilinmeyen yaşlı grupla karışımda belirsizlik işareti eklendi.
+- İş erteleme, inceleme tamamlama, yeniden açma ve gerekçeli durum geçmişi; eski ölçümün orijinalini koruyan sayım düzeltmesi eklendi.
+- Yavru listesinde 50 kayıtlık sunucu cursor sayfalaması ve kısmi analiz kapsam uyarısı var. Yerleşim yalnız açık yavru partilerini sorgular. Çift analizi/iş özetlerinde tüm ilgili kayıt okuması henüz sunucu özetine dönüşmedi; tüm projede sayfalama bitti diye değerlendirilmemeli.
+- Kabul listesi DEVELOP_V2_TEST_PLANI.md, biyolojik sınırlar TANK_WARNINGS.md içindedir. Bu turda canlı veriye ve diğer sohbetin ölçü krokisine yazılmaz. Yeni gerçek UI kabulü ve yayın sonucu doğrulanınca ayrıca kaydedilecek.
+- Son yerel doğrulama: 79/79 Node testi, TypeScript, lint, build-test ve build-pages-firebase geçti. Özel adet eşiği hiçbir yerde otomatik güvenli balık kapasitesi olarak sunulmaz. Büyük JS paket uyarısı sürer.

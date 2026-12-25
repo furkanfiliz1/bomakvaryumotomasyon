@@ -9,11 +9,16 @@ export const areas: Record<Zone, string> = {
 };
 // Firestore map property order is not meaningful when comparing recovered drafts.
 export function samePlan(a: Plan, b: Plan) {
-  const canonical = (p: Plan) => JSON.stringify(p, (_key, value) =>
-    value && typeof value === 'object' && !Array.isArray(value)
-      ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]]))
-      : value,
-  );
+  const canonical = (p: Plan) =>
+    JSON.stringify(p, (_key, value) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(
+            Object.keys(value)
+              .sort()
+              .map((key) => [key, value[key]]),
+          )
+        : value,
+    );
   return canonical(a) === canonical(b);
 }
 export const emptyPlan = (): Plan => ({ floors: [], rooms: [], racks: [], tanks: [], counters: {} });
@@ -173,6 +178,10 @@ export function validatePlan(plan: Plan) {
       throw Error('Setin odasını ve raflarını kontrol edin.');
   }
   for (const t of plan.tanks) {
+    if (t.waterDepthCm != null && (!Number.isFinite(t.waterDepthCm) || t.waterDepthCm <= 0 || t.waterDepthCm > t.h))
+      throw Error('Su seviyesi tank yüksekliğini aşamaz.');
+    if (t.fishWarningLimit != null && (!Number.isSafeInteger(t.fishWarningLimit) || t.fishWarningLimit < 1))
+      throw Error('Adet uyarı eşiğini kontrol edin.');
     const r = plan.racks.find((r) => r.id === t.rackId);
     if (
       !r ||
@@ -438,6 +447,8 @@ export function importGeometry(data: string, id: () => string, counters: Record<
       h: a.h,
       d: a.d,
       level: a.level,
+      ...(a.waterDepthCm != null ? { waterDepthCm: a.waterDepthCm } : {}),
+      ...(a.fishWarningLimit != null ? { fishWarningLimit: a.fishWarningLimit } : {}),
     });
   }
   validatePlan(p);

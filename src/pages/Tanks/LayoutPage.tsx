@@ -1,3 +1,5 @@
+import { TankRiskPanel } from './layout/TankRiskPanel';
+import { StockPurposeDialog } from './layout/StockPurposeDialog';
 import { useMemo, useRef, useState, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -100,6 +102,7 @@ export default function LayoutPage() {
     [carry, setCarry] = useState<TankStock>(),
     [confirming, setConfirming] = useState(false),
     [removal, setRemoval] = useState<{ kind: GeometryKind; id: string; name: string }>();
+  const [purposeStock, setPurposeStock] = useState<TankStock>();
   const [layoutMode, setLayoutMode] = useState(true);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -155,7 +158,7 @@ export default function LayoutPage() {
   useEffect(() => {
     inspectorPanel.current?.scrollTo({ top: 0 });
   }, [inspectorItem?.id]);
-  const editing = !!form || !!action || !!confirming || !!removal;
+  const editing = !!form || !!action || !!purposeStock || !!confirming || !!removal;
   const area = drawing === 'floor' ? floor : room;
   const report = (e: unknown) => setError(text(e));
   useEffect(() => {
@@ -203,7 +206,7 @@ export default function LayoutPage() {
       .catch(report);
     fishService.getAllFishes().then(setFish).catch(report);
     breedingService.getPairs().then(setPairs).catch(report);
-    breedingService.getBatches().then(setBatches).catch(report);
+    breedingService.getOpenBatches().then(setBatches).catch(report);
     return () => {
       disposed = true;
       stop();
@@ -1078,6 +1081,7 @@ export default function LayoutPage() {
                       {tank.w} × {tank.d} × {tank.h} cm · {+((tank.w * tank.d * tank.h) / 1000).toFixed(1)} L brüt
                     </small>
                     <h3>{tank.code} · Balıklar</h3>
+                    <TankRiskPanel geometry={tank} stocks={groupRows} share={section.share / 10000} />
                     {!ref ? (
                       <div className="aq-note">Taslak akvaryum. Bölme ve stok işlemleri için önce planı uygula.</div>
                     ) : (
@@ -1131,8 +1135,15 @@ export default function LayoutPage() {
                               {s.fishTypeName} · {portion(s)}
                             </strong>
                             <small>{stockLabel(s)}</small>
+                            {s.fryAgeFrom && (
+                              <small>
+                                Bilinen serbest yüzüş tarihleri: {s.fryAgeFrom} – {s.fryAgeThrough || s.fryAgeFrom}
+                                {s.ageUncertain ? ' · bazı kaynak yaşları bilinmiyor' : ''}
+                              </small>
+                            )}
                             <div className="aq-tools">
                               <button onClick={() => fishTask('count', s)}>Sayım</button>
+                              <button onClick={() => setPurposeStock(s)}>Kullanım amacı</button>
                               {!s.unknown && (
                                 <>
                                   <button onClick={() => setCarry(s)}>Taşı</button>
@@ -1190,9 +1201,20 @@ export default function LayoutPage() {
         </div>
       )}
       {form && layoutForm}
+      {purposeStock && (
+        <StockPurposeDialog
+          stock={purposeStock}
+          close={() => setPurposeStock(undefined)}
+          done={() => {
+            setPurposeStock(undefined);
+            setToast('Kullanım amacı kaydedildi.');
+          }}
+        />
+      )}
       {action && (
         <StockDialog
           task={action}
+          geometry={plan.tanks}
           author={author}
           stocks={data.stocks}
           tanks={active}

@@ -1,3 +1,4 @@
+import { includedInSaleValue } from './stockPurpose';
 import { Tank, TankStock } from '../types/tank';
 import { Fish } from '../types/fish';
 
@@ -15,6 +16,7 @@ export function saleSuggestions(
         s.id &&
         !s.unknown &&
         s.grade === 'Satış' &&
+        includedInSaleValue(s) &&
         s.quantity > 0 &&
         tanks.some((t) => t.id === s.tankId && t.isActive && !t.archived && t.inventoryId === s.inventoryId),
     )

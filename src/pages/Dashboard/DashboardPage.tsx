@@ -1,3 +1,4 @@
+import { estimatedSaleValue, includedInSaleValue } from '../../utils/stockPurpose';
 import {
   Box,
   CircularProgress,
@@ -524,10 +525,8 @@ const DashboardPage = () => {
                 <Grid item xs={6} md={3}>
                   <StatCard
                     title="Tahmini Satış Değeri"
-                    value={formatTurkishCurrency(
-                      exact.reduce((sum, s) => sum + s.quantity * (s.estimatedPrice || 0), 0),
-                    )}
-                    subtitle={`${exact.filter((s) => (s.estimatedPrice || 0) > 0).length} fiyatlı stok`}
+                    value={formatTurkishCurrency(exact.reduce((sum, s) => sum + estimatedSaleValue(s), 0))}
+                    subtitle={`${exact.filter((s) => includedInSaleValue(s) && (s.estimatedPrice || 0) > 0).length} fiyatlı stok`}
                     icon="revenue"
                     color="info"
                   />

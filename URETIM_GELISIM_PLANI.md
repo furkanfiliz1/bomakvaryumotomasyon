@@ -90,3 +90,22 @@ Durum: onaylanan ilk uygulama tamamlandı; aşağıdaki planın sonunda uygulana
 - Aynı türde erkek değişimiyle QA Üretim 25B açıldı. Eski eşleşme Erkek değişti olarak kapandı, tarihli olay ve sonraki çift bağlantısı göründü. ai6ILDaR partisi eski QA Üretim 25'e bağlı kaldı. Eski yumurta düğmesi kapalı, yeni çiftinki açıktı.
 - Satış önerisi E3 / QA Silver / 22 adet / 35 TL gösterdi. Sepete 10 ücretli + 2 hediye eklenince öneri 10 kaldı, tutar 350 TL oldu. Satış kaydedilmeden form iptal edildi.
 - Bu kontrol tüm manuel kabul kutularını tamamlamaz. Erteleme, tam sayfalama, ilk boş satış stokuna aktarım, gerçek ağ kesintisi, eşzamanlı istemci ve cihaz/WebGL testleri açık kalır.
+
+## Üretim damızlığı ile satışlık damızlık ayrımı
+
+Kullanıcı kararı: üretimde tutulacak çiftler ve yunus damızlık grupları tahmini satış değerine katılmayacak. Damızlık boyunda satışa ayrılmış balıklar ise katılacak. Bu nedenle boy veya tür adına göre otomatik eleme yapılmaz.
+
+- `tankStocks.purpose`: `breeding` (üretimde tutulacak damızlık) veya `sale` (satışa ayrılan stok). Yeni girişlerde seçim var; eski kayıtlarda eksik alan satış değeri davranışını korur. Otomatik veri dönüşümü yok.
+- Yerleşim balık paneli ve Stok Yönetimi'ndeki Kullanım amacı işlemi grubu tek tek işaretler. Üretim çift/kolonilerini kullanıcı açıkça seçmelidir; tankın tamamı veya bütün Damızlık boyu otomatik dışlanmaz.
+- Tahmini satış değeri, stok raporundaki potansiyel kâr ve hızlı satış önerileri üretim damızlıklarını dışlar. Gerçek alış maliyeti ve geçmiş satış/tahsilat hesapları korunur. Satışlık damızlık değer hesabında kalır.
+- Kullanım amacı değişikliği miktarı, net/tahmini/sayılmadı durumunu, maliyeti ve stok kimliğini değiştirmez. Hareket geçmişine yazılır ve sürüm kontrolü kullanır.
+- Taşıma amacı korur. Aynı tür/boyda farklı amaçlar tek gruba otomatik eklenmez. Farklı amaçlı kaynakların birlikte boylanması, amaç açıkça düzeltilene kadar reddedilir.
+- Yavruyu satış stokuna aktarma hedefi üretim damızlığı olamaz. Satışa ayrılmış uygun hedef gerekir.
+
+## Sonraki uygulama turu: hacim ve üretim takip araçları
+
+Önceki kalan maddelerden kullanım amacı/fiyat ayrımı, boş tanka doğrudan yavru stoku, kaynak/yaş metadata'sı, iş erteleme/yeniden açma, inceleme tamamlama ve gerekçeli ölçüm sayısı düzeltmesi uygulandı. Ölçüm düzeltmesi stok hareketi değildir; tarih/sonuç/soy bağı düzeltmesi bu turda yoktur. Tank hacmi ve stok işlemi uyarıları TANK_WARNINGS.md içinde açıklanır.
+
+Yavru listesinde gerçek Firestore cursor/limit ve dönem sınırları var. Tüm projede okuma optimizasyonu tamamlanmış değildir: çift analizleri/iş özeti hâlâ ilgili üretim kayıtlarını topluca okur. Sonraki geliştirme, kalıcı özetler ve diğer ana listelerin sayfalamasıdır; mevcut analizler eksik sayfa varsa açıkça kısmi olarak gösterilir.
+
+Yerel doğrulama: 79 Node testi, TypeScript, lint, build-test, build-pages-firebase geçti. Büyük JS paket uyarısı devam eder. Otomatik testler fiziksel iPhone, WebGL, 200 tank veya gerçek iki istemci rekabet kabulü değildir. Yayın sonrası yeni UI senaryoları ayrıca kaydedilecektir.

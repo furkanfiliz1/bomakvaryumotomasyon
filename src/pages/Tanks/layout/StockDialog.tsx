@@ -1,3 +1,7 @@
+import { TankRiskPanel } from './TankRiskPanel';
+import type { Placement } from '../../../types/layout';
+import { purposeLabels } from '../../../utils/stockPurpose';
+import type { StockPurpose } from '../../../types/tank';
 import { useState, FormEvent } from 'react';
 import { Dialog, DialogTitle, DialogActions, DialogContent, Button, Alert } from '@mui/material';
 import { newId, changeDivider } from '../../../services/layoutService';
@@ -33,6 +37,7 @@ const titles = {
 };
 export function StockDialog({
   task,
+  geometry,
   close,
   stocks,
   tanks,
@@ -41,6 +46,7 @@ export function StockDialog({
   done,
 }: {
   task: FishTask;
+  geometry: Placement[];
   close: () => void;
   stocks: TankStock[];
   tanks: Tank[];
@@ -59,11 +65,19 @@ export function StockDialog({
   const cm = (width * part.share) / 10000;
   const [left, setLeft] = useState(String(Math.round(cm * 50) / 100));
   const [keep, setKeep] = useState<'left' | 'right'>('left');
+  const [purpose, setPurpose] = useState<StockPurpose>('sale');
   const [count, setCount] = useState('estimated');
   const [sources, setSources] = useState<TankStock[]>([]);
   const [lines, setLines] = useState(
     [2, 3, 4, 7].map((n) => ({ grade: grades[n], key: '', qty: '', estimated: false })),
   );
+  const [preview, setPreview] = useState({
+    qty: '',
+    fishId: '',
+    grade: 'Satış',
+    loss: '0',
+    precision: source?.estimated ? 'estimated' : 'exact',
+  });
   const [key, setKey] = useState(target.id + '|' + slot);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -119,12 +133,13 @@ export function StockDialog({
             fishTypeId: fish.id,
             categoryName: fish.categoryName || '',
             grade: str('grade'),
+            purpose,
             estimated: count === 'estimated',
             unknown: count === 'unknown',
             quantity: num('qty'),
             origin: str('origin') === 'purchase' ? 'purchase' : 'own',
             unitCost: str('origin') === 'purchase' ? num('cost') : 0,
-            estimatedPrice: num('price') || fish.unitPrice || 0,
+            estimatedPrice: str('price') === '' ? fish.unitPrice || 0 : num('price'),
           },
           op,
         );
@@ -196,11 +211,71 @@ export function StockDialog({
       maxWidth={kind === 'grade' ? 'md' : 'sm'}
       onClose={busy ? undefined : close}
     >
-      <form onSubmit={save}>
+      <form
+        onSubmit={save}
+        onChange={(e) => {
+          const f = new FormData(e.currentTarget);
+          setPreview({
+            qty: String(f.get('qty') || ''),
+            fishId: String(f.get('fishId') || ''),
+            grade: String(f.get('grade') || 'Satış'),
+            loss: String(f.get('loss') || '0'),
+            precision: String(f.get('precision') || 'estimated'),
+          });
+        }}
+      >
         <DialogTitle>
           {titles[kind]} · {locationName(target, slot)}
         </DialogTitle>
         <DialogContent>
+          {['add', 'move', 'count'].includes(kind) &&
+            (() => {
+              const dest =
+                kind === 'count' && source
+                  ? { tankId: source.tankId, sectionId: source.sectionId || 'main' }
+                  : destination(key);
+              const tank = tanks.find((t) => t.id === dest.tankId);
+              const p = resolveSection(tank, dest.sectionId);
+              const rows = stocks
+                .filter((s) => s.tankId === dest.tankId && p?.slots.includes(s.sectionId || 'main'))
+                .map((s) => ({ ...s }));
+              const qty = Math.max(
+                0,
+                Number(preview.qty || (kind === 'count' ? source?.quantity : 0)) -
+                  (kind === 'count' ? Number(preview.loss) : 0),
+              );
+              if (kind === 'count' && source) {
+                const i = rows.findIndex((s) => s.id === source.id);
+                if (i >= 0)
+                  rows[i] = { ...rows[i], quantity: qty, estimated: preview.precision === 'estimated', unknown: false };
+              } else if (qty > 0 || (kind === 'add' && count === 'unknown' && preview.fishId)) {
+                if (kind === 'move' && source) {
+                  const i = rows.findIndex((s) => s.id === source.id);
+                  if (i >= 0) rows[i].quantity = Math.max(0, rows[i].quantity - qty);
+                }
+                const fish = fishes.find((f) => f.id === preview.fishId);
+                rows.push({
+                  ...(source || {
+                    fishTypeId: fish?.id || 'pending',
+                    fishTypeName: fish?.name || '',
+                    grade: preview.grade,
+                    purpose,
+                  }),
+                  tankId: dest.tankId,
+                  quantity: qty,
+                  estimated: kind === 'add' ? count === 'estimated' : !!source?.estimated,
+                  unknown: kind === 'add' && count === 'unknown',
+                });
+              }
+              return (
+                <TankRiskPanel
+                  title="İşlem sonrası yerleşim ön kontrolü"
+                  geometry={geometry.find((g) => g.id === dest.tankId)}
+                  stocks={rows}
+                  share={(p?.share || 10000) / 10000}
+                />
+              );
+            })()}
           <div className="aq-fields">
             {(kind === 'split' || kind === 'join') && (
               <>
@@ -284,6 +359,22 @@ export function StockDialog({
                     {gradeOptions}
                   </select>
                 </label>
+                <label className="span">
+                  Kullanım amacı
+                  <select value={purpose} onChange={(e) => setPurpose(e.target.value as StockPurpose)}>
+                    {Object.entries(purposeLabels).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {purpose === 'breeding' && (
+                  <small className="span">
+                    Çift ve damızlık kolonileri için: tahmini satış değerine dahil edilmez. Damızlık boyundaki satışlık
+                    balıklarda Satışa ayrılan stok seç.
+                  </small>
+                )}
                 <label>
                   Sayım
                   <select value={count} onChange={(e) => setCount(e.target.value)}>
@@ -311,7 +402,14 @@ export function StockDialog({
                 </label>
                 <label>
                   Tahmini fiyat · TL
-                  <input type="number" name="price" step=".01" min="0" placeholder="Tür fiyatı" />
+                  <input
+                    type="number"
+                    name="price"
+                    step=".01"
+                    min="0"
+                    placeholder="Tür fiyatı"
+                    disabled={purpose === 'breeding'}
+                  />
                 </label>
                 <small className="span">
                   Mevcut uyumlu gruba eklenir. Yeni faturalı girişler için Alışlar’ı kullan.
@@ -337,6 +435,22 @@ export function StockDialog({
                   Yeni kayıp
                   <input type="number" name="loss" min="0" defaultValue="0" required />
                 </label>
+                <label className="span">
+                  Kullanım amacı
+                  <select value={purpose} onChange={(e) => setPurpose(e.target.value as StockPurpose)}>
+                    {Object.entries(purposeLabels).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {purpose === 'breeding' && (
+                  <small className="span">
+                    Çift ve damızlık kolonileri için: tahmini satış değerine dahil edilmez. Damızlık boyundaki satışlık
+                    balıklarda Satışa ayrılan stok seç.
+                  </small>
+                )}
                 <label>
                   Sayım
                   <select name="precision" defaultValue={source.estimated ? 'estimated' : 'exact'}>
@@ -440,6 +554,39 @@ export function StockDialog({
                     </div>
                   );
                 })}
+                {sources.length > 0 &&
+                  [...new Set(lines.filter((l) => l.key && Number(l.qty) > 0).map((l) => l.key))].map((targetKey) => {
+                    const dest = destination(targetKey);
+                    const tank = tanks.find((t) => t.id === dest.tankId);
+                    const section = resolveSection(tank, dest.sectionId);
+                    const rows = stocks.filter(
+                      (s) =>
+                        s.tankId === dest.tankId &&
+                        section?.slots.includes(s.sectionId || 'main') &&
+                        !sources.some((v) => v.id === s.id),
+                    );
+                    const outputs = lines
+                      .filter((l) => l.key === targetKey && Number(l.qty) > 0)
+                      .map((l) => ({
+                        ...sources[0],
+                        id: undefined,
+                        ...dest,
+                        grade: l.grade,
+                        quantity: Number(l.qty),
+                        estimated: l.estimated || sources.some((s) => s.estimated),
+                        unknown: false,
+                      }));
+                    return (
+                      <div className="span" key={targetKey}>
+                        <TankRiskPanel
+                          title={locationName(tank, dest.sectionId) + ' · boylama sonrası'}
+                          geometry={geometry.find((g) => g.id === dest.tankId)}
+                          stocks={[...rows, ...outputs]}
+                          share={(section?.share || 10000) / 10000}
+                        />
+                      </div>
+                    );
+                  })}
                 <Button
                   type="button"
                   disabled={lines.length >= 12}

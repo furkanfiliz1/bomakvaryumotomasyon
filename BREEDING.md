@@ -100,3 +100,11 @@ flowchart TD
 ```
 
 Çiftin ilk kontrol/çıkış ölçümleri korunur. 500 → 400 otomatik ölüm değildir. Karışık grupta kaynaklar ve tarih aralığı saklanır; sonraki kayıp/satışlar çifte kesin oranla geri yazılmaz.
+
+## Takip devamı
+
+- Satışa hazır, sayılmış parti boş tank/bölmeye doğrudan satış stoku oluşturabilir. Tür, boy, sayım niteliği ve kullanım amacı stok anahtarında korunur. Mevcut stok seçimi de mümkündür. Tahmini adet nete dönüşmez; açık sıfır fiyat korunur.
+- Stok, kaynak parti kimliklerini ve bilinen serbest yüzüş tarih aralığını taşır. Yaşı bilinmeyen eski grupla karışırsa `ageUncertain` kalır. Sonraki taşıma/boylama bu aralığı korur; satış/kayıp çiftlere kesin oranla dağıtılmaz.
+- İşler gerekçe ile ertelenir; tarihte tekrar görünür. Çift incelemesi tamamlanıp yeniden açılabilir. Yavru kontrolü ölçüm girmeden tamamlanamaz. Durum ve işlem geçmişi ayrı belgelerde atomik yazılır.
+- İlk kontrol/ilk büyütmeye çıkışın sayım hatası gerekçe ile düzeltilebilir. Orijinal ölçüm silinmez, önce/sonra hareket geçmişinde kalır; analiz son düzeltmeyi kullanır. Bu işlem mevcut parti/stok adetlerini değiştirmez. Sonuç, tarih veya soy bağı düzeltmesi bu araca dahil değildir.
+- Yavru ana listesi seçilen dönemle Firestore'dan 50'şer yüklenir. Arama ve analiz yüklenen sayfaları kapsar, eksik kapsam üst uyarıda belirtilir. İş takibi ve çift verim analizi henüz tüm ilgili üretim kayıtlarını okur; tam sunucu özetleri ayrı optimizasyondur.

@@ -29,6 +29,9 @@ export const pairEndLabels = {
   retired: 'Emekli / kapatıldı',
 };
 
+export const effectiveFirstCheck = (b: FryBatch) => b.firstCheckCorrection || b.firstCheck;
+export const effectiveGrowout = (b: FryBatch) => b.growoutCorrection || b.growoutCheckpoint;
+
 export function pairPerformance(pairId: string, batches: FryBatch[], period = '') {
   const roots = batches.filter(
     (b) =>
@@ -40,16 +43,17 @@ export function pairPerformance(pairId: string, batches: FryBatch[], period = ''
   const measured = [
     ...new Map(
       batches
-        .filter((b) => b.growoutCheckpoint?.pairId === pairId && b.growoutCheckpoint.eggCollectedOn.startsWith(period))
-        .map((b) => [b.growoutCheckpoint!.operationId, b.growoutCheckpoint!]),
+        .map(effectiveGrowout)
+        .filter((c): c is NonNullable<typeof c> => !!c && c.pairId === pairId && c.eggCollectedOn.startsWith(period))
+        .map((c) => [c.operationId, c]),
     ).values(),
   ];
   const ages = measured.map((c) => daysSince(c.freeSwimmingOn, c.date)).filter((n): n is number => n != null && n >= 0);
   return {
     total: roots.length,
-    checked: roots.filter((b) => b.firstCheck).length,
-    swimming: roots.filter((b) => b.firstCheck?.outcome === 'swimming').length,
-    pending: roots.filter((b) => !b.firstCheck).length,
+    checked: roots.filter((b) => effectiveFirstCheck(b)).length,
+    swimming: roots.filter((b) => effectiveFirstCheck(b)?.outcome === 'swimming').length,
+    pending: roots.filter((b) => !effectiveFirstCheck(b)).length,
     exact: measured.filter((c) => c.countKind === 'exact').reduce((n, c) => n + (c.quantity || 0), 0),
     estimated: measured.filter((c) => c.countKind === 'estimated').reduce((n, c) => n + (c.quantity || 0), 0),
     growoutCount: measured.length,
@@ -111,4 +115,16 @@ export function productionTasks(
       });
   }
   return tasks.sort((a, b) => Number(b.overdue) - Number(a.overdue) || (b.age || 0) - (a.age || 0));
+}
+
+export function visibleProductionTasks(
+  tasks: ProductionTask[],
+  states: import('../types/breeding').ProductionTaskState[],
+  today = calendarDay(new Date()),
+) {
+  const byId = new Map(states.map((s) => [s.taskId, s]));
+  return tasks.filter((t) => {
+    const s = byId.get(t.id);
+    return !s || (s.status !== 'done' && (s.status !== 'snoozed' || !s.until || s.until <= today));
+  });
 }

@@ -12,6 +12,7 @@ test('sale suggestions select individual sale grade groups with remaining stock 
     { ...base, id: 'archived', inventoryId: 'old' },
     { ...base, id: 'empty', quantity: 0 },
     { ...base, id: 'approx', estimated: true },
+    { ...base, id: 'breeders', purpose: 'breeding' },
   ];
   const suggestions = saleSuggestions(
     stocks,

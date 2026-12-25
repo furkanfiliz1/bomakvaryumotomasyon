@@ -19,7 +19,14 @@ export interface TankFormData {
   code: string;
 }
 
+export type StockPurpose = 'sale' | 'breeding';
+
 export interface TankStock {
+  purpose?: StockPurpose;
+  frySourceIds?: string[];
+  fryAgeFrom?: string;
+  fryAgeThrough?: string;
+  ageUncertain?: boolean;
   estimated?: boolean;
   unknown?: boolean;
   inventoryId?: string;

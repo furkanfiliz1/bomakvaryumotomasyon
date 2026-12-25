@@ -17,7 +17,9 @@ function isolatedStore() {
   const api = {
     query: (name, ...clauses) => ({ name, clauses }),
     where: (field, op, value) => ({ field, op, value }),
-    orderBy: () => null,
+    orderBy: (field, direction = 'asc') => ({ kind: 'order', field, direction }),
+    limit: (count) => ({ kind: 'limit', count }),
+    startAfter: (snapshot) => ({ kind: 'cursor', snapshot }),
     collection: (_, n) => n,
     doc: (a, b, c) => (c ? a + '/' + b + '/' + c : b ? a + '/' + b : a + '/' + ++next),
     Timestamp: { now: () => new Date(), fromDate: (d) => d },
@@ -25,11 +27,40 @@ function isolatedStore() {
     getDocs: async (request) => {
       const name = typeof request === 'string' ? request : request.name;
       const clauses = typeof request === 'string' ? [] : request.clauses;
-      const docs = Object.keys(state)
+      let docs = Object.keys(state)
         .filter((p) => p.startsWith(name + '/'))
-        .filter((p) => clauses.every((c) => !c || (c.op === '==' && state[p][c.field] === c.value)))
+        .filter((p) =>
+          clauses.every(
+            (c) =>
+              !c ||
+              c.kind ||
+              (c.op === '=='
+                ? state[p][c.field] === c.value
+                : c.op === 'in'
+                  ? c.value.includes(state[p][c.field])
+                  : c.op === '>='
+                    ? state[p][c.field] >= c.value
+                    : c.op === '<='
+                      ? state[p][c.field] <= c.value
+                      : false),
+          ),
+        )
         .map(snapshot);
-      return { docs, forEach: (fn) => docs.forEach(fn) };
+      const orders = clauses.filter((c) => c?.kind === 'order');
+      const compare = (a, b) => {
+        for (const c of orders) {
+          const x = a.data()[c.field],
+            y = b.data()[c.field];
+          if (x !== y) return (x < y ? -1 : 1) * (c.direction === 'desc' ? -1 : 1);
+        }
+        return a.id.localeCompare(b.id) * (orders[orders.length - 1]?.direction === 'desc' ? -1 : 1);
+      };
+      docs = docs.filter((r) => orders.every((c) => r.data()[c.field] !== undefined)).sort(compare);
+      const cursor = clauses.find((c) => c?.kind === 'cursor');
+      if (cursor) docs = docs.filter((r) => compare(r, cursor.snapshot) > 0);
+      const max = clauses.find((c) => c?.kind === 'limit');
+      if (max) docs = docs.slice(0, max.count);
+      return { docs, size: docs.length, empty: !docs.length, forEach: (fn) => docs.forEach(fn) };
     },
     runTransaction: async (_, fn) => {
       let writes = [],

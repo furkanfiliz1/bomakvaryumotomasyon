@@ -1,3 +1,5 @@
+import { StockPurposeDialog } from './layout/StockPurposeDialog';
+import { includedInSaleValue, purposeLabels, stockPurpose } from '../../utils/stockPurpose';
 import { useRef } from 'react';
 import { newId } from '../../services/layoutService';
 import { receive, recount } from '../../services/stockMovementService';
@@ -25,7 +27,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import { fishService } from '../../services/fishService';
-import { Tank, TankStock } from '../../types/tank';
+import { Tank, TankStock, StockPurpose } from '../../types/tank';
 import { Fish, FishCategory } from '../../types/fish';
 import { useNotice, Form } from '@components';
 import { useForm } from 'react-hook-form';
@@ -56,6 +58,7 @@ const TankStocksPage = () => {
       ),
     [],
   );
+  const [purposeStock, setPurposeStock] = useState<TankStock>();
   // Form state for editing stock
   const [editingStock, setEditingStock] = useState<{
     tankId: string;
@@ -112,6 +115,7 @@ const TankStocksPage = () => {
       size: 'medium',
       quantity: 0,
       estimatedPrice: 0,
+      purpose: 'sale',
     },
   });
 
@@ -214,6 +218,7 @@ const TankStocksPage = () => {
       fishId: '',
       quantity: 0,
       estimatedPrice: 0,
+      purpose: 'sale',
     });
     setOpenAddDialog(true);
   };
@@ -244,6 +249,7 @@ const TankStocksPage = () => {
           quantity: Number(data.quantity),
           size: data.size as 'small' | 'medium' | 'large',
           estimatedPrice: data.estimatedPrice || 0,
+          purpose: data.purpose as StockPurpose,
           estimated,
         },
         op.current,
@@ -504,12 +510,34 @@ const TankStocksPage = () => {
             ],
             ['Birim maliyet', (x) => (x.unitCost === 0 ? 'Kendi üretim' : currency(x.unitCost)), (x) => x.unitCost],
             ['Toplam maliyet', (x) => currency(x.totalCost || x.quantity * (x.unitCost || 0)), (x) => x.totalCost],
-            ['Tahmini fiyat', (x) => currency(x.estimatedPrice), (x) => x.estimatedPrice],
+            ['Kullanım amacı', (x) => purposeLabels[stockPurpose(x)]],
+            [
+              'Tahmini fiyat',
+              (x) => (includedInSaleValue(x) ? currency(x.estimatedPrice) : 'Hesap dışı'),
+              (x) => (includedInSaleValue(x) ? x.estimatedPrice : 0),
+            ],
             ['Ölüm', (x) => x.deathCount || 0, (x) => x.deathCount],
             ['Zarar', (x) => currency(x.totalDeathLoss), (x) => x.totalDeathLoss],
           ]}
-          actions={(x) => <RecordActions edit={() => handleOpenEditDialog(x)} />}
+          actions={(x) => (
+            <>
+              <RecordActions edit={() => handleOpenEditDialog(x)} />
+              <Button size="small" onClick={() => setPurposeStock(x)}>
+                Kullanım amacı
+              </Button>
+            </>
+          )}
         />
+        {purposeStock && (
+          <StockPurposeDialog
+            stock={purposeStock}
+            close={() => setPurposeStock(undefined)}
+            done={() => {
+              setPurposeStock(undefined);
+              void loadData();
+            }}
+          />
+        )}
         <Dialog className="bom-editor" open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth>
           <DialogTitle>Stok Düzenle</DialogTitle>
           <DialogContent>

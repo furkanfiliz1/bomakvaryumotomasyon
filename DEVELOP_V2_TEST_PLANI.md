@@ -208,3 +208,25 @@ Kod revizyonu `488dd900a41e08d7db75d6813e29b7307914a57a`, Pages iş akışı `51
 - [x] Satış önerisinden E3 Silver 22 × 35 TL seçildi. Sepette 10+2 hediye sonrası öneri 10, toplam 350 TL. Form iptal edildi; yeni satış kaydedilmedi.
 
 QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı. Bu ek tur, üstteki tüm manuel kabulün veya 3D/telefon/yük/eşzamanlılık testlerinin tamamlandığı anlamına gelmez. Ayrıntılar URETIM_GELISIM_PLANI.md içinde.
+
+## Kullanım amacı · fiyat kapsamı kabulü
+
+- [ ] Aynı tür ve Damızlık boyunda iki grup oluştur: Üretimde tutulacak damızlık ve Satışa ayrılan stok. Miktarlar ayrı görünsün.
+- [ ] Üretim damızlığının tahmini satış değeri/potansiyel kâr katkısı sıfır olsun; satışlık damızlık fiyatı hesaba girsin. Stok maliyetleri ve fiziksel adetler korunmalı.
+- [ ] Kullanım amacı işlemiyle eski bir grubu işaretle; miktar, net/tahmini/sayılmadı niteliği, maliyet ve stok kimliği değişmesin. Satışa geri alındığında değeri geri gelsin.
+- [ ] Üretim damızlığını kısmi taşı; hedefteki satışlık grupla birleşmesin, amacı korunsun. Farklı amaçlı iki grubu birlikte boylamaya ret gelsin.
+- [ ] Eski satış ve tahsilat tutarı değişmesin. Eski stoklar boy/tür/tank adına bakılarak otomatik sınıflandırılmasın.
+
+## Hacim, üretim ve kullanım amacı kabulü
+
+- [ ] Tank eklerken 150×50×50 gir; brüt 375 L, su seviyesi 40 cm ile 300 L gör. 51 cm su seviyesi kaydedilememeli. Kaydetmeden iptal et.
+- [ ] Net/tahmini/sayılmamış stokla paneli aç. Tür/boy karışımı ve kullanıcı adet eşiği uyarılarını dene. Bölmede hacim payını ve tam tank eşiğinin paylaşılmadığı bilgisini kontrol et.
+- [ ] Ekle/taşı/sayım/boylama hedeflerinde işlem sonrası uyarı, adet ve tahmin niteliğini kontrol et. Hedef değişince panel de değişmeli.
+- [ ] Bir çifti veya yunus kolonisini üretim damızlığı olarak işaretle; stok/maliyet korunurken tahmini satış değerinden çıksın. Satışlık damızlık fiyat hesabında kalsın.
+- [ ] Hazır tahmini yavru partisini stok açmadan boş tanka aktar. İki kez gönderimde tek artış, kaynakta azalış, hedefte tahmini adet ve kaynak yaş aralığı gör.
+- [ ] Bilinmeyen yaşlı eski gruba ekle; bilinen aralıkla birlikte yaşın belirsiz kaldığı bilgisini gör.
+- [ ] İş ertele, ertelenenleri göster, gerekçeyi gör, yeniden aç. Yavru kontrolü sonuç girmeden tamamlanmamalı.
+- [ ] Kapalı partide çıkış sayısını gerekçeyle düzelt. Analiz düzelsin; mevcut stok adedi değişmesin. Geçmişte önce/sonra ve gerekçe görünsün.
+- [ ] 50'den fazla kayıtlı dönemde sonraki sayfayı yükle. Arama/analiz kapsam uyarısını kontrol et. Dönem değişince cursor sıfırlansın.
+
+Gerçek iPhone, WebGL, 200 akvaryum ve eşzamanlı iki istemci bu otomatik testlerin yerine geçmez; ayrıca denenmelidir.

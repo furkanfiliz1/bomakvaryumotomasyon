@@ -1,3 +1,4 @@
+import { TankRiskPanel } from './TankRiskPanel';
 import { FormEvent, useState } from 'react';
 import { Dialog, DialogActions, DialogContent, DialogTitle, Button, Alert } from '@mui/material';
 import type { Plan, Zone, Point } from '../../../types/layout';
@@ -71,6 +72,13 @@ export function LayoutForm({
   const [automatic, setAutomatic] = useState(!edit);
   const targetRack = plan.racks.find((q) => q.id === targetRackId) || rack;
   const remainingWidth = targetRack ? rackRemainingWidth(plan, targetRack, level, t?.id) : 0;
+  const [tankDims, setTankDims] = useState({
+    w: t?.w || Math.max(1, Math.min(60, remainingWidth)),
+    d: t?.d || Math.min(40, targetRack?.d || 40),
+    h: t?.h || 30,
+  });
+  const [waterDepth, setWaterDepth] = useState(t?.waterDepthCm == null ? '' : String(t.waterDepthCm));
+  const [warningLimit, setWarningLimit] = useState(t?.fishWarningLimit == null ? '' : String(t.fishWarningLimit));
   const [error, setError] = useState('');
   const [changed, setChanged] = useState(false);
   const [wall, setWall] = useState(door?.edge || 0);
@@ -94,6 +102,9 @@ export function LayoutForm({
           name={name}
           type={typeof value === 'number' ? 'number' : 'text'}
           defaultValue={value}
+          onChange={(e) => {
+            if (['w', 'd', 'h'].includes(name)) setTankDims((v) => ({ ...v, [name]: Number(e.target.value) }));
+          }}
           required
           step="any"
           min={min}
@@ -189,9 +200,29 @@ export function LayoutForm({
         select = target.id;
       } else if ((kind === 'tank' || kind === 'place') && b) {
         const placement = p.tanks.find((q) => q.id === t?.id);
-        const values = { rackId: str('rack') || b.id, w, h, d, level: num('level'), x, z, angle };
+        const values = {
+          rackId: str('rack') || b.id,
+          w,
+          h,
+          d,
+          level: num('level'),
+          x,
+          z,
+          angle,
+          ...(waterDepth !== '' ? { waterDepthCm: Number(waterDepth) } : {}),
+          ...(warningLimit !== '' ? { fishWarningLimit: Number(warningLimit) } : {}),
+        };
+        if (
+          waterDepth !== '' &&
+          (!Number.isFinite(Number(waterDepth)) || Number(waterDepth) <= 0 || Number(waterDepth) > h)
+        )
+          throw Error('Su seviyesi tank yüksekliğini aşamaz.');
+        if (warningLimit !== '' && (!Number.isSafeInteger(Number(warningLimit)) || Number(warningLimit) < 1))
+          throw Error('Adet uyarı eşiği pozitif tam sayı olmalı.');
         if (placement) {
           Object.assign(placement, values);
+          if (waterDepth === '') delete placement.waterDepthCm;
+          if (warningLimit === '') delete placement.fishWarningLimit;
           select = placement.id;
         } else {
           const existing = kind === 'place' ? free.find((t) => t.id === str('free')) : undefined;
@@ -477,6 +508,35 @@ export function LayoutForm({
               {input('w', 'En · cm', t?.w || Math.max(1, Math.min(60, remainingWidth)), 1, remainingWidth)}
               {input('d', 'Derinlik · cm', t?.d || Math.min(40, targetRack!.d), 1, targetRack!.d)}
               {input('h', 'Yükseklik · cm', t?.h || 30)}
+              <label>
+                Su seviyesi · cm (isteğe bağlı)
+                <input
+                  type="number"
+                  min="0.1"
+                  max={tankDims.h}
+                  step="any"
+                  value={waterDepth}
+                  onChange={(e) => setWaterDepth(e.target.value)}
+                />
+              </label>
+              <label>
+                Adet uyarı eşiğin (isteğe bağlı)
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={warningLimit}
+                  onChange={(e) => setWarningLimit(e.target.value)}
+                />
+              </label>
+              <small className="span">
+                Eşik senin hatırlatma sınırındır; biyolojik güvenli kapasite anlamına gelmez. Tür/boy değiştiğinde
+                yeniden değerlendir.
+              </small>
+              <TankRiskPanel
+                geometry={{ ...tankDims, ...(waterDepth !== '' ? { waterDepthCm: Number(waterDepth) } : {}) }}
+                geometryOnly
+              />
               {!edit && (
                 <label className="span">
                   <input type="checkbox" checked={automatic} onChange={(e) => setAutomatic(e.target.checked)} />{' '}

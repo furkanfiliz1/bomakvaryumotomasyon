@@ -1,3 +1,4 @@
+import { includedInSaleValue, purposeLabels, stockPurpose } from '../../../utils/stockPurpose';
 import { ResponsiveTable } from '../components/ResponsiveTable';
 import { Workspace, group, usePeriod, FilterBar, matchesSearch } from 'src/components/Workspace';
 import { inPeriod } from 'src/utils/reportPeriod';
@@ -83,6 +84,7 @@ const StockReportPage = () => {
       'Adet',
       'Birim Maliyet',
       'Toplam Maliyet',
+      'Kullanım amacı',
       'Tahmini Fiyat',
       'Tahmini Değer',
       'Potansiyel Kar',
@@ -97,7 +99,8 @@ const StockReportPage = () => {
       item.quantity,
       item.unitCost,
       item.totalCost,
-      item.estimatedPrice,
+      purposeLabels[stockPurpose(item)],
+      includedInSaleValue(item) ? item.estimatedPrice : '',
       item.estimatedValue,
       item.potentialProfit,
       item.deathCount,
@@ -166,7 +169,7 @@ const StockReportPage = () => {
             <ReportCard
               title="Net stok satış değeri"
               value={totalEstimatedValue}
-              subtitle={`+${formatTurkishCurrency(totalPotentialProfit)} kar`}
+              subtitle={`${formatTurkishCurrency(totalPotentialProfit)} potansiyel kâr · üretim damızlıkları hariç`}
               color="success"
             />
           </Grid>
@@ -285,7 +288,11 @@ const StockReportPage = () => {
                         </TableCell>
                         <TableCell align="right">{formatTurkishCurrency(item.unitCost)}</TableCell>
                         <TableCell align="right">{formatTurkishCurrency(item.totalCost)}</TableCell>
-                        <TableCell align="right">{formatTurkishCurrency(item.estimatedPrice)}</TableCell>
+                        <TableCell align="right">
+                          {includedInSaleValue(item)
+                            ? formatTurkishCurrency(item.estimatedPrice)
+                            : 'Üretim damızlığı · hesap dışı'}
+                        </TableCell>
                         <TableCell align="right">{formatTurkishCurrency(item.estimatedValue)}</TableCell>
                         <TableCell align="right">
                           <Typography

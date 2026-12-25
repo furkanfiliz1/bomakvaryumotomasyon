@@ -73,6 +73,8 @@ export interface FryBatch {
   firstCheck?: FryCheck;
   latestCheck?: FryCheck;
   growoutCheckpoint?: GrowoutCheckpoint;
+  firstCheckCorrection?: FryCheck;
+  growoutCorrection?: GrowoutCheckpoint;
   productionReleased?: boolean;
   countKind: CountKind;
   stage: FryStage;
@@ -89,6 +91,8 @@ export interface SpawnEvent {
   fryBatchId?: string;
 }
 export interface FryMovement {
+  previousCheckpoint?: FryCheckpoint;
+  correctedCheckpoint?: FryCheckpoint;
   id: string;
   batchId: string;
   type: string;
@@ -99,4 +103,14 @@ export interface FryMovement {
   note: string;
   date: string;
   createdAt?: Timestamp;
+}
+
+export interface ProductionTaskState {
+  id: string;
+  taskId: string;
+  kind: 'check' | 'review';
+  status: 'open' | 'snoozed' | 'done';
+  until: string | null;
+  note: string;
+  updatedAt?: Timestamp;
 }
