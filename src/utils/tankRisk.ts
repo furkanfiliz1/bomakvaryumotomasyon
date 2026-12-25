@@ -1,3 +1,4 @@
+import type { FryBatch } from '../types/breeding';
 import type { TankStock } from '../types/tank';
 export type TankGeometry = { w: number; d: number; h: number; waterDepthCm?: number; fishWarningLimit?: number };
 export type TankRiskNotice = { severity: 'info' | 'warning' | 'error'; code: string; text: string };
@@ -91,4 +92,22 @@ export function tankRisk(geometry: TankGeometry | undefined, stocks: TankStock[]
     text: 'Litre/adet hesabı güvenli kapasite onayı değildir. Tür, boy, yemleme, su değişimi, havalandırma ve filtre kapasitesi birlikte değerlendirilir; oksijen/amonyak/nitrit ölçümü bu ekranda yok.',
   });
   return { grossLitres, waterLitres, exact, estimated, unknown, notices };
+}
+
+// Fry stays outside sale stock until release, but still occupies the tank.
+export function fryOccupancy(batches: FryBatch[]): TankStock[] {
+  return batches
+    .filter((b) => b.stage !== 'closed' && b.freeSwimmingOn && b.tankId)
+    .map((b) => ({
+      id: 'fry:' + b.id,
+      tankId: b.tankId!,
+      sectionId: b.sectionId || 'main',
+      fishTypeId: b.fishTypeId,
+      fishTypeName: b.fishTypeName,
+      grade: 'Yavru',
+      quantity: b.quantity ?? 0,
+      estimated: b.countKind === 'estimated',
+      unknown: b.countKind === 'unknown' || b.quantity == null,
+      unitCost: 0,
+    }));
 }

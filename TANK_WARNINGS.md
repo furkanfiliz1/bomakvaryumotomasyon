@@ -15,3 +15,5 @@ Teknik dayanak: FAO, fish health / environmental conditions, stocking density an
 - Su seviyesi tank yüksekliğini aşarsa kayıt reddedilir.
 - Net 10 + tahmini 5 + sayılmamış bir grup tek bir net 15 diye sunulmaz.
 - Özel adet eşiği 12 ise tahmini toplam aşımı ve belirsiz sayım belirtilir; bölmede ana tank eşiği paylaşılmaz.
+
+Serbest yüzüşe geçmiş ve henüz satış stokuna çıkmamış açık yavru partileri de yerleşim yüküne dahildir. Yumurta sayısı balık adedi yapılmaz; stok çıkışı sonrası kapanan parti ayrıca sayılıp çift yük oluşturmaz. Yerleşim açık partileri canlı dinler. Genel bakım metni katlanır, risk uyarıları görünür kalır.

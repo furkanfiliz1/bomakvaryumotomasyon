@@ -1,3 +1,4 @@
+import { fryOccupancy } from '../../utils/tankRisk';
 import { TankRiskPanel } from './layout/TankRiskPanel';
 import { StockPurposeDialog } from './layout/StockPurposeDialog';
 import { useMemo, useRef, useState, useEffect, lazy, Suspense } from 'react';
@@ -206,10 +207,11 @@ export default function LayoutPage() {
       .catch(report);
     fishService.getAllFishes().then(setFish).catch(report);
     breedingService.getPairs().then(setPairs).catch(report);
-    breedingService.getOpenBatches().then(setBatches).catch(report);
+    const stopBatches = breedingService.watchOpenBatches(setBatches, report);
     return () => {
       disposed = true;
       stop();
+      stopBatches();
     };
   }, [author, key]);
   useEffect(() => {
@@ -1081,7 +1083,11 @@ export default function LayoutPage() {
                       {tank.w} × {tank.d} × {tank.h} cm · {+((tank.w * tank.d * tank.h) / 1000).toFixed(1)} L brüt
                     </small>
                     <h3>{tank.code} · Balıklar</h3>
-                    <TankRiskPanel geometry={tank} stocks={groupRows} share={section.share / 10000} />
+                    <TankRiskPanel
+                      geometry={tank}
+                      stocks={[...groupRows, ...fryOccupancy(batches).filter(inSection)]}
+                      share={section.share / 10000}
+                    />
                     {!ref ? (
                       <div className="aq-note">Taslak akvaryum. Bölme ve stok işlemleri için önce planı uygula.</div>
                     ) : (
@@ -1213,6 +1219,7 @@ export default function LayoutPage() {
       )}
       {action && (
         <StockDialog
+          occupancy={fryOccupancy(batches)}
           task={action}
           geometry={plan.tanks}
           author={author}

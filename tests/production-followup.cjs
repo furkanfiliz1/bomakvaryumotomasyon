@@ -179,3 +179,27 @@ test('fry server paging respects date bounds and equal-day cursors with no skipp
   assert.equal(new Set(ids).size, 102);
   assert.equal((await service.getBatchesPage('2026-11')).rows.length, 0);
 });
+
+test('tank load includes unreleased free-swimming fry, excludes eggs and closed released batches', () => {
+  const { load } = store();
+  const utils = load('src/utils/tankRisk.ts');
+  const base = {
+    id: 'b',
+    tankId: 't',
+    fishTypeId: 'f',
+    freeSwimmingOn: '2026-12-01',
+    stage: 'growing',
+    quantity: 400,
+    countKind: 'estimated',
+  };
+  const occupied = utils.fryOccupancy([
+    base,
+    { ...base, id: 'closed', stage: 'closed', quantity: 0 },
+    { ...base, id: 'eggs', freeSwimmingOn: null, stage: 'eggs' },
+    { ...base, id: 'unknown', quantity: null, countKind: 'unknown' },
+  ]);
+  assert.equal(occupied.length, 2);
+  const result = utils.tankRisk({ w: 100, d: 40, h: 40 }, occupied);
+  assert.equal(result.estimated, 400);
+  assert.equal(result.unknown, 1);
+});

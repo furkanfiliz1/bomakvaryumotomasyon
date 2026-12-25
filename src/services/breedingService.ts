@@ -96,6 +96,13 @@ export const breedingService = {
       error,
     );
   },
+  watchOpenBatches(next: (rows: FryBatch[]) => void, error: (e: Error) => void) {
+    return onSnapshot(
+      query(collection(db, 'fryBatches'), where('stage', 'in', ['eggs', 'growing', 'ready'])),
+      (snapshot) => next(snapshot.docs.map((d) => ({ ...d.data(), id: d.id }) as FryBatch)),
+      error,
+    );
+  },
   watchActivePairs(next: (rows: BreedingPair[]) => void, error: (e: Error) => void) {
     return onSnapshot(
       query(collection(db, 'breedingPairs'), where('isActive', '==', true)),

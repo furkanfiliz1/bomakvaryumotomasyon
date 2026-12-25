@@ -38,6 +38,7 @@ const titles = {
 export function StockDialog({
   task,
   geometry,
+  occupancy,
   close,
   stocks,
   tanks,
@@ -47,6 +48,7 @@ export function StockDialog({
 }: {
   task: FishTask;
   geometry: Placement[];
+  occupancy: TankStock[];
   close: () => void;
   stocks: TankStock[];
   tanks: Tank[];
@@ -236,7 +238,7 @@ export function StockDialog({
                   : destination(key);
               const tank = tanks.find((t) => t.id === dest.tankId);
               const p = resolveSection(tank, dest.sectionId);
-              const rows = stocks
+              const rows = [...stocks, ...occupancy]
                 .filter((s) => s.tankId === dest.tankId && p?.slots.includes(s.sectionId || 'main'))
                 .map((s) => ({ ...s }));
               const qty = Math.max(
@@ -559,7 +561,7 @@ export function StockDialog({
                     const dest = destination(targetKey);
                     const tank = tanks.find((t) => t.id === dest.tankId);
                     const section = resolveSection(tank, dest.sectionId);
-                    const rows = stocks.filter(
+                    const rows = [...stocks, ...occupancy].filter(
                       (s) =>
                         s.tankId === dest.tankId &&
                         section?.slots.includes(s.sectionId || 'main') &&
