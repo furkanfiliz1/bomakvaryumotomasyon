@@ -271,27 +271,6 @@ export function LayoutForm({
               </label>
             )}
             <div className="aq-fields span" key={zone}>
-              {t?.sourceCode && (
-                <small className="span">
-                  Dosya etiketi: {t.sourceCode} · Ölçü kaynağı: {t.measurementStatus || 'bilinmiyor'}
-                </small>
-              )}
-              {!!t?.provisionalDimensions?.length && (
-                <Alert severity="warning" className="span">
-                  Eksik ölçüler temsili: {t.provisionalDimensions.join(', ')}. Ölçüleri girip teyit etmeden litre
-                  hesaplanmaz.
-                </Alert>
-              )}
-              {t?.sourceCode && (
-                <label className="span">
-                  <input
-                    type="checkbox"
-                    checked={confirmMeasurements}
-                    onChange={(e) => setConfirmMeasurements(e.target.checked)}
-                  />{' '}
-                  Ölçüleri ölçtüm ve teyit ettim
-                </label>
-              )}
               {input('w', 'En · cm', size.w)}
               {input('d', 'Derinlik · cm', size.d)}
             </div>
@@ -531,6 +510,27 @@ export function LayoutForm({
               <strong className="span">
                 Raf eni: {targetRack?.w} cm · Kalan: {remainingWidth} cm
               </strong>
+              {t?.sourceCode && (
+                <small className="span">
+                  Dosya etiketi: {t.sourceCode} · Ölçü kaynağı: {t.measurementStatus || 'bilinmiyor'}
+                </small>
+              )}
+              {!!t?.provisionalDimensions?.length && (
+                <Alert severity="warning" className="span">
+                  Eksik ölçüler temsili: {t.provisionalDimensions.join(', ')}. Ölçüleri girip teyit etmeden litre
+                  hesaplanmaz.
+                </Alert>
+              )}
+              {t?.sourceCode && (
+                <label className="span">
+                  <input
+                    type="checkbox"
+                    checked={confirmMeasurements}
+                    onChange={(e) => setConfirmMeasurements(e.target.checked)}
+                  />{' '}
+                  Ölçüleri ölçtüm ve teyit ettim
+                </label>
+              )}
               {input('w', 'En · cm', t?.w || Math.max(1, Math.min(60, remainingWidth)), 1, remainingWidth)}
               {input('d', 'Derinlik · cm', t?.d || Math.min(40, targetRack!.d), 1, targetRack!.d)}
               {input('h', 'Yükseklik · cm', t?.h || 30)}
