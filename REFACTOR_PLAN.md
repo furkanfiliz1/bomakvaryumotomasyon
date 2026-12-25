@@ -224,3 +224,7 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Kabul listesi DEVELOP_V2_TEST_PLANI.md, biyolojik sınırlar TANK_WARNINGS.md içindedir. Bu turda canlı veriye ve diğer sohbetin ölçü krokisine yazılmaz. Yeni gerçek UI kabulü ve yayın sonucu doğrulanınca ayrıca kaydedilecek.
 - Son yerel doğrulama: 79/79 Node testi, TypeScript, lint, build-test ve build-pages-firebase geçti. Özel adet eşiği hiçbir yerde otomatik güvenli balık kapasitesi olarak sunulmaz. Büyük JS paket uyarısı sürer.
 - Ek doğrulama: açık serbest yüzen yavrular yerleşim yüküne katıldı, yumurta ve kapanmış parti dışarıda kaldı. 80/80 test, TypeScript, lint ve build-test geçti. İlk CI gönderiminde iki tip/form dosyası eksik olduğundan dağıtım yapılmadı; tamamlanıp kaynak dosyaları uzak ağaçla karşılaştırıldı.
+
+## Yayın ve ekran kabulü
+
+`cf234fc3c0ed1dd66c3d0dd25efee33abc9bc5af` / `51823721075` başarılı. 80 Node testi, TS, lint ve Pages-Firebase derleme/izolasyon GitHub CI'da geçti. Gerçek test UI'da QA Hacim 25 için ertele/yeniden aç, 500 kontrol → 400 büyütme → 100 satış stoku / 300 kalan doğrulandı. E4 paneli stok+yavru toplam 410; ekleme önizlemesi 435; 375 L brüt, 40 cm suyla 300 L ve 51 cm uyarısı görüldü. Geometri denemesi ve 25 balık önizlemesi iptal edildi; plan değiştirilmedi. Ayrıntılı kabul/sınırlar URETIM_GELISIM_PLANI.md içinde.

@@ -109,3 +109,19 @@ Kullanıcı kararı: üretimde tutulacak çiftler ve yunus damızlık grupları 
 Yavru listesinde gerçek Firestore cursor/limit ve dönem sınırları var. Tüm projede okuma optimizasyonu tamamlanmış değildir: çift analizleri/iş özeti hâlâ ilgili üretim kayıtlarını topluca okur. Sonraki geliştirme, kalıcı özetler ve diğer ana listelerin sayfalamasıdır; mevcut analizler eksik sayfa varsa açıkça kısmi olarak gösterilir.
 
 Yerel doğrulama: 79 Node testi, TypeScript, lint, build-test, build-pages-firebase geçti. Büyük JS paket uyarısı devam eder. Otomatik testler fiziksel iPhone, WebGL, 200 tank veya gerçek iki istemci rekabet kabulü değildir. Yayın sonrası yeni UI senaryoları ayrıca kaydedilecektir.
+
+## Yeni tur gerçek test ortamı kabulü
+
+Kod `cf234fc3c0ed1dd66c3d0dd25efee33abc9bc5af`, Pages run `51823721075`: build/deploy başarılı. GitHub CI'da 80 Node testi, TypeScript, lint ve Pages-Firebase izolasyon kontrolü geçti.
+
+Ekran butonlarıyla yalnız bomakvaryum-test üzerinde:
+- QA Hacim 25 / QA Silver eşleşmesi E2'de oluşturuldu; 21 Aralık yumurta tarihiyle 4 günlük iş oluştu.
+- İş 26 Aralık'a gerekçeyle ertelendi, bekleyenlerden çıktı; ertelenenleri gösterince tarih/not görüldü. Yeniden açma da kaydedilip doğrulandı.
+- İlk kontrol tahmini 500; ilk büyütmeye çıkış E4 / tahmini 400; hazır aşaması, ardından boş QA Silver stok grubuna 100 aktarım. Kaynak 300 kaldı; satış stokunda tahmini 100 ve bilinen serbest yüzüş aralığı göründü.
+- Yavru listesinde 4 kayıt ve kapsam uyarısı görüldü. Çok sayfalı 102 kayıt testi otomatik testte yapıldı; gerçek UI'ya yüzlerce örnek belge doldurulmadı.
+- E4 paneli 375 L brüt ve toplam tahmini 410 gösterdi: 300 açık yavru + 100 yeni stok + 10 mevcut Marble. Tür/boy/tahmini uyarıları görünür, bakım bilgisi katlanırdı.
+- Balık ekleme formunda tahmini 25 önizlemesi toplamı 435 yaptı. İptal edildi; bu 25 kayıt edilmedi.
+- Geometri formunda 40 cm su seviyesi 300 L; 51 cm sınır uyarısı. Vazgeçildi, Plan v2 güncel kaldı; taslak veya yayınlanmış plan değiştirilmedi.
+- Kullanım amacı modalı açıldı ve mevcut satış amacı doğrulandı; iptal edildi. Kalıcı amaç değişimi ve mali etki otomatik servis testlerinde doğrulandı.
+
+Gerekçeli ölçüm düzeltmesi ve inceleme tamamlamanın servis testleri geçti; bu tur bu iki işlemin yeni gerçek UI kabulü ayrıca yapılmadı. Cloud WebGL kapalı olduğundan 3D görsel performans, gerçek iPhone ve eşzamanlı iki istemci sınamaları açık kalır. Çift/iş analizi için sunucu özetleri ve diğer ana listelerin sayfalaması sonraki optimizasyondur. Canlıya yazılmadı.
