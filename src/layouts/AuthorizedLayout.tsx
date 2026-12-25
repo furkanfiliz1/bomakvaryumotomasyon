@@ -66,7 +66,7 @@ export default function AuthorizedLayout() {
       >
         {import.meta.env.MODE === 'pages-firebase' && (
           <Alert severity="info" sx={{ borderRadius: 0 }}>
-            TEST ORTAMI · Ortak Firebase: bomakvaryum-test. Canlı kayıt kullanılmaz.
+            TEST ORTAMI · bomakvaryum-test · Yalnız örnek veri girin.
           </Alert>
         )}
         {import.meta.env.MODE === 'pages' && (

@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useAppDispatch } from '@hooks';
 import { authRedux, persistor } from '@store';
 import { PersistGate } from 'redux-persist/integration/react';
-import { checkTestAccess, checkTestRules, signOutTest, testAuth } from './testAuth';
+import { checkTestAccess, signOutTest, testAuth } from './testAuth';
 
 function Gate({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();
@@ -20,35 +20,30 @@ function Gate({ children }: { children: ReactNode }) {
       setError(e instanceof Error ? e.message : 'Test Firebase bağlantısı doğrulanamadı.');
       setReady(true);
     };
-    checkTestRules()
-      .then(() => {
-        if (!active) return;
-        stop = onAuthStateChanged(
-          testAuth,
-          async (user) => {
-            const id = ++sequence;
-            setReady(false);
-            setError('');
-            try {
-              if (user) {
-                await checkTestAccess();
-                if (!active || id !== sequence) return;
-                dispatch(
-                  authRedux.login({
-                    token: 'firebase-test-session',
-                    user: { userName: user.email || 'Test', email: user.email || undefined },
-                  }),
-                );
-              } else dispatch(authRedux.logout());
-              if (active && id === sequence) setReady(true);
-            } catch (e) {
-              if (id === sequence) fail(e);
-            }
-          },
-          fail,
-        );
-      })
-      .catch(fail);
+    stop = onAuthStateChanged(
+      testAuth,
+      async (user) => {
+        const id = ++sequence;
+        setReady(false);
+        setError('');
+        try {
+          if (user) {
+            await checkTestAccess();
+            if (!active || id !== sequence) return;
+            dispatch(
+              authRedux.login({
+                token: 'firebase-test-session',
+                user: { userName: user.email || 'Test', email: user.email || undefined },
+              }),
+            );
+          } else dispatch(authRedux.logout());
+          if (active && id === sequence) setReady(true);
+        } catch (e) {
+          if (id === sequence) fail(e);
+        }
+      },
+      fail,
+    );
     return () => {
       active = false;
       stop();

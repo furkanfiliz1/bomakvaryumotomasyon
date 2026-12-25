@@ -141,3 +141,7 @@ Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yaz
 - `pages-firebase` modu ayrı `bomakvaryum-test` projesi için eklendi. HashRouter ve alt yol korunur. Canlı konfigürasyon alias dışında kalır, build doğrulaması canlı proje kimliğini reddeder. Yerel-only Pages yedeği korunur.
 - Cloud modunda Firebase Authentication oturumu Redux kaynağıdır; sahte token veya URL parametresi ile oturum açılamaz. Oturumsuz erişim kontrolü ve giriş sonrası sunucu erişim kontrolü eklendi. İşlem kullanıcısı ile giriş hesabı ayrıdır; yeni test operatörü parola saklamaz.
 - `TEST_FIREBASE.md` kurulum, UID bazlı kural ve etkinleştirme adımlarını içerir. Gerçek Firebase hesabı ve Rules doğrulanmadan ortak mod etkinleştirilmez. Gerçek Firebase yazma ve uçtan uca ortak test henüz yapılmadı.
+
+## Paylaşımlı testin etkinleştirilmesi
+- Kullanıcı mevcut açık test kurallarıyla ilerlemeyi seçti. Cloud girişinde gerçek Authentication korunur; oturumsuz okuma nedeniyle uygulamayı durduran ön kontrol kaldırıldı. Bu, veritabanı yetkilendirmesi sağlamaz. Yalnız sentetik test verileri kullanılacak. Canlı kurallar değiştirilmedi.
+- Bağlantı kontrolünde ayrılmış belge adı yerine qa-access-probe kullanıldı. Pages varsayılanı ortak test modudur; BOM_TEST_FIREBASE_ENABLED=false ile yerel yedek açılabilir.

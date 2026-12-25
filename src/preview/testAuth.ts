@@ -26,7 +26,7 @@ export async function checkTestRules() {
     const probeDb = getFirestore(probe);
     for (const name of ['sales', 'users']) {
       try {
-        await withTimeout(getDocFromServer(doc(probeDb, name, '__qa_access_probe__')));
+        await withTimeout(getDocFromServer(doc(probeDb, name, 'qa-access-probe')));
       } catch (e) {
         if ((e as { code?: string }).code === 'permission-denied') continue;
         throw e;
@@ -38,6 +38,6 @@ export async function checkTestRules() {
   }
 }
 export async function checkTestAccess() {
-  await withTimeout(getDocFromServer(doc(db, 'sales', '__qa_access_probe__')));
-  await withTimeout(getDocFromServer(doc(db, 'users', '__qa_access_probe__')));
+  await withTimeout(getDocFromServer(doc(db, 'sales', 'qa-access-probe')));
+  await withTimeout(getDocFromServer(doc(db, 'users', 'qa-access-probe')));
 }

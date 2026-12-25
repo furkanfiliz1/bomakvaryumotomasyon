@@ -26,12 +26,12 @@ jobs:
       - run: npm run lint
       - name: Build local or shared test
         env:
-          CLOUD_TEST: ${{ vars.BOM_TEST_FIREBASE_ENABLED }}
+          CLOUD_TEST: ${{ vars.BOM_TEST_FIREBASE_ENABLED || 'true' }}
         run: |
           if [ "$CLOUD_TEST" = "true" ]; then npm run build-pages-firebase; else npm run build-pages; fi
       - name: Verify isolated build
         env:
-          CLOUD_TEST: ${{ vars.BOM_TEST_FIREBASE_ENABLED }}
+          CLOUD_TEST: ${{ vars.BOM_TEST_FIREBASE_ENABLED || 'true' }}
         run: |
           test -f dist-pages/index.html
           if grep -R -lF 'bomakvaryum-d98d2' dist-pages/assets --include='*.js'; then echo 'Production Firebase in test bundle'; exit 1; fi

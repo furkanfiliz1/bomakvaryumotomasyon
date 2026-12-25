@@ -21,7 +21,7 @@ service cloud.firestore {
 
 - Authentication Settings → Authorized domains: gerekiyorsa `furkanfiliz1.github.io` ekle.
 - `npm run build-pages-firebase` ayrı paylaşımlı Firebase bundle üretir. `npm run build-pages` önceki tarayıcı-local yedek moddur. Her ikisinin çıktısı `dist-pages` olduğundan aynı anda derleme yapma.
-- Pages workflow değişkeni `BOM_TEST_FIREBASE_ENABLED=true` yalnız güvenli kurallar ve test hesabı hazır olunca etkinleştirilir. GitHub Settings → Secrets and variables → Actions → Variables. Varsayılan local yedek mod.
-- Cloud modunda oturum açılmadan sayfalara girilemez; Firebase Auth gerçek oturum kaynağıdır. Rules için iki koleksiyonda oturumsuz okuma kontrolü ve giriş sonrası sunucu okuma kontrolü vardır. Bu kontroller tüm kural yüzeyini veya yazma güvenliğini tek başına ispatlamaz.
+- Pages workflow değişkeni `BOM_TEST_FIREBASE_ENABLED=true` yalnız güvenli kurallar ve test hesabı hazır olunca etkinleştirilir. GitHub Settings → Secrets and variables → Actions → Variables. Varsayılan ortak mod. `false` değeri yerel yedek modu açar.
+- Cloud modunda Firebase Auth giriş sonrası sunucu erişimini kontrol eder. Kullanıcının talebiyle açık test kuralları uygulamayı engellemez. Giriş ekranı açık veritabanına erişimi kısıtlamaz. Bu test projesinde yalnız sentetik kayıt kullanılır. Yukarıdaki UID kuralı sonraki güvenlik çalışması için önerilen yapılandırmadır.
 - Testteki İşlem kullanıcıları ekranı işletme operatör kaydıdır, kimlik doğrulama parolası saklamaz. Canlı kullanıcı altyapısı değiştirilmez.
 - Test projesi boşsa gerçek UI kayıtlarıyla önce test işletme operatörü, balık kategorisi/türü, müşteri, tedarikçi, gider kategorileri, kat/oda ve stok oluştur. Ardından DEVELOP_V2_TEST_PLANI.md senaryolarını yürüt. Test hesabı parolası kişisel paroladan farklı olmalıdır.
