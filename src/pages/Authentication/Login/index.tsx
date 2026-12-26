@@ -1,7 +1,7 @@
 import { Form, LoadingButton, fields, useNotice } from '@components';
 import { yupResolver } from '@hookform/resolvers/yup';
-import { useAppDispatch, useResponsive } from '@hooks';
-import { Box, Typography, useTheme } from '@mui/material';
+import { useAppDispatch } from '@hooks';
+import { Box, Button, Typography, useTheme } from '@mui/material';
 import { authRedux } from '@store';
 import yup from '@validation';
 import { useForm } from 'react-hook-form';
@@ -16,13 +16,14 @@ const initialValues = {
 export default function Login() {
   const notice = useNotice();
   const theme = useTheme();
-  const smDown = useResponsive('down', 'sm');
+
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const [isLoading, setIsLoading] = useState(false);
 
+  const cloud = import.meta.env.MODE === 'pages-firebase';
   const schema = yup.object({
-    UserName: fields.text.required('Bu alan zorunludur').label('Kullanıcı Adı'),
+    UserName: fields.text.required('Bu alan zorunludur').label(cloud ? 'E-posta' : 'Kullanıcı Adı'),
     Password: fields.password.required('Bu alan zorunludur').label('Şifre'),
   });
 
@@ -34,6 +35,11 @@ export default function Login() {
   const onSubmit = async (values: { UserName: string; Password: string }) => {
     setIsLoading(true);
     try {
+      if (import.meta.env.MODE === 'pages-firebase') {
+        const { signInTest } = await import('../../../preview/testAuth');
+        await signInTest(values.UserName, values.Password);
+        return; // Firebase auth observer owns Redux and navigation.
+      }
       // Firebase'den kullanıcı kontrolü
       const { userService } = await import('../../../services/userService');
       const user = await userService.validateUser(values.UserName, values.Password);
@@ -73,7 +79,7 @@ export default function Login() {
       notice({
         variant: 'error',
         title: 'Hata',
-        message: 'Giriş işlemi sırasında hata oluştu',
+        message: cloud ? 'Test e-postası veya şifresi doğrulanamadı.' : 'Giriş işlemi sırasında hata oluştu',
         buttonTitle: 'Tamam',
       });
     } finally {
@@ -81,110 +87,66 @@ export default function Login() {
     }
   };
 
+  if (import.meta.env.MODE === 'pages') {
+    return (
+      <>
+        <img
+          src={import.meta.env.BASE_URL + 'assets/logos/bom.webp'}
+          alt="Bom Akvaryum"
+          width={72}
+          height={72}
+          style={{ borderRadius: 16 }}
+        />
+        <Typography variant="h2" component="h1" mt={2}>
+          Bom Akvaryum · Test
+        </Typography>
+        <Typography color="text.secondary" mb={3}>
+          Canlı Firebase bağlantısı yoktur. Test kayıtları yalnızca bu tarayıcıda saklanır. Gerçek müşteri veya şifre
+          bilgisi girmeyin.
+        </Typography>
+        <Button
+          fullWidth
+          variant="contained"
+          onClick={() => {
+            dispatch(authRedux.login({ token: 'local-preview', user: { userName: 'Test' } }));
+            navigate('/home');
+          }}
+        >
+          Test ortamına gir
+        </Button>
+      </>
+    );
+  }
   return (
     <>
-      <Box
-        sx={{
-          position: 'relative',
-          padding: 3,
-          pb: 0,
-          width: '100%',
-          display: 'flex',
-          justifyContent: 'center',
-        }}>
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 1.5,
-            py: 1,
-          }}>
-          {/* Logo Container */}
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              p: 1.5,
-              borderRadius: 2,
-              background: 'white',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-              border: `1px solid ${theme.palette.grey[100]}`,
-              transition: 'all 0.3s ease',
-              '&:hover': {
-                boxShadow: '0 6px 16px rgba(0,0,0,0.12)',
-                transform: 'translateY(-1px)',
-              },
-            }}>
-            <img
-              src="/assets/logos/logo-dark.svg"
-              alt="Bom Akvaryum | Logo"
-              height={32}
-              style={{ filter: 'brightness(1.1)' }}
-            />
-          </Box>
-
-          {/* Portal Title */}
-          <Box sx={{ textAlign: 'center' }}>
-            <Typography
-              variant="h6"
-              sx={{
-                color: theme.palette.grey[700],
-                fontWeight: 500,
-                fontSize: '1rem',
-                letterSpacing: '0.5px',
-                position: 'relative',
-                '&::after': {
-                  content: '""',
-                  position: 'absolute',
-                  bottom: -4,
-                  left: '50%',
-                  transform: 'translateX(-50%)',
-                  width: '60%',
-                  height: '2px',
-                  background: `linear-gradient(90deg, transparent, #EB5146, transparent)`,
-                  borderRadius: '1px',
-                },
-              }}>
-              Operasyonel Portal
-            </Typography>
-          </Box>
-        </Box>
-      </Box>
-
-      <Box sx={{ maxWidth: smDown ? '90%' : '80%', mt: smDown ? 2 : 0, flex: 1, paddingBlock: 4 }}>
-        <Box sx={{ textAlign: 'center', mb: 3 }}>
-          <Typography variant="h2" component="div" sx={{ mb: 1 }} color={theme.palette.dark[800]} fontWeight={600}>
-            Giriş Yap
-          </Typography>
-          <Typography variant="body2" color={theme.palette.grey[600]}>
-            Hesabınıza giriş yapın
-          </Typography>
-        </Box>
+      <img
+        src={import.meta.env.BASE_URL + 'assets/logos/bom.webp'}
+        alt="Bom Akvaryum"
+        width={72}
+        height={72}
+        style={{ borderRadius: 16 }}
+      />
+      <Typography variant="h2" component="h1" color={theme.palette.dark[800]} mt={2} fontWeight={800}>
+        {cloud ? 'Bom Akvaryum · Test' : 'Bom Akvaryum'}
+      </Typography>
+      <Typography color="text.secondary" variant="body2" mb={3}>
+        {cloud ? 'Ortak test Firebase ortamı. Canlı veriler kullanılmaz.' : 'Yönetim paneline giriş yapın'}
+      </Typography>
+      <Box width="100%">
         <Form onSubmit={form.handleSubmit(onSubmit)} form={form} schema={schema}>
           <LoadingButton
             id="LOGIN"
             fullWidth
             size="large"
             type="submit"
-            sx={{
-              mt: 4,
-              background: theme.palette.error[700],
-              '&:hover': { background: theme.palette.error[800] },
-              '&:disabled': {
-                borderColor: theme.palette.error[400],
-                backgroundColor: theme.palette.error[400],
-                color: '#fff',
-              },
-            }}
+            sx={{ mt: 2, borderRadius: '9px', textTransform: 'none', boxShadow: 'none' }}
             variant="contained"
-            loading={isLoading}>
-            Giriş Yap
+            loading={isLoading}
+          >
+            Giriş yap
           </LoadingButton>
         </Form>
       </Box>
-      <Box></Box>
     </>
   );
 }

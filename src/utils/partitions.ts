@@ -1,0 +1,144 @@
+import { stockPurpose } from './stockPurpose';
+import type { StockPurpose } from '../types/tank';
+import type { Partition, Destination } from '../types/layout';
+import type { Tank, TankStock } from '../types/tank';
+
+export const grades = [
+  'Damızlık',
+  'Damızlık altı',
+  'Satış üstü',
+  'Satış',
+  'Satış altı',
+  'Satış altının altı',
+  'Piç üstü',
+  'Piç',
+  'Karışık boy',
+];
+export const portion = (s: Pick<TankStock, 'quantity' | 'unknown' | 'estimated'>) =>
+  s.unknown ? 'Sayılmadı' : (s.estimated ? '≈ ' : '') + s.quantity.toLocaleString('tr-TR');
+export const partitions = (t?: Pick<Tank, 'partitions'>): Partition[] =>
+  t?.partitions?.length ? t.partitions : [{ id: 'main', slots: ['main'], share: 10000 }];
+export function initialPartitions(count = 1): Partition[] {
+  if (!Number.isSafeInteger(count) || count < 1 || count > 20) throw Error('Başlangıç bölme adedi 1–20 olmalı.');
+  if (count === 1) return partitions();
+  const share = Math.floor(10000 / count);
+  return Array.from({ length: count }, (_, i) => ({
+    id: 'section-' + (i + 1),
+    slots: ['section-' + (i + 1)],
+    share: i === count - 1 ? 10000 - share * (count - 1) : share,
+  }));
+}
+export function resolveSection(t: Pick<Tank, 'partitions'> | undefined, slot = 'main') {
+  return partitions(t).find((p) => p.slots.includes(slot || 'main'));
+}
+export function sectionName(t: Tank | undefined, slot = 'main') {
+  const parts = partitions(t),
+    index = parts.findIndex((p) => p.slots.includes(slot || 'main'));
+  return index < 0 ? 'Bölme bulunamadı' : parts.length === 1 ? '' : String.fromCharCode(65 + index);
+}
+export const locationName = (tank: Tank | undefined, slot = 'main') =>
+  [tank?.name || 'Tank', sectionName(tank, slot)].filter(Boolean).join(' / ');
+export function locations(tanks: Tank[]) {
+  return tanks
+    .filter((t) => t.isActive)
+    .flatMap((t) =>
+      partitions(t).map((p) => ({
+        id: t.id! + '|' + p.id,
+        name: locationName(t, p.id) + (t.name === t.code ? '' : ' · ' + t.code),
+      })),
+    );
+}
+export function destination(key: string): Destination {
+  const [tankId, sectionId = 'main'] = key.split('|');
+  return { tankId, sectionId };
+}
+export function locationKey(t: Tank | undefined, slot?: string) {
+  return t?.id ? t.id + '|' + (resolveSection(t, slot)?.id || 'main') : '';
+}
+export function stockLabel(s: TankStock) {
+  return [
+    s.sectionName ? 'Bölme ' + s.sectionName : '',
+    s.grade || { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium'],
+    s.origin === 'purchase' || s.unitCost ? 'Alış' : 'Üretim',
+    stockPurpose(s) === 'breeding' ? 'Üretim damızlığı · satış değeri dışında' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+// A physical divider changes where an immutable stock slot appears. Historical keys never move.
+export type DividerAction =
+  | { type: 'split'; id: string; leftPercent: number; keep: 'left' | 'right'; newId: string }
+  | { type: 'join'; id: string };
+export function divide(parts: Partition[], act: DividerAction): Partition[] {
+  const i = parts.findIndex((p) => p.id === act.id),
+    part = parts[i];
+  if (!part) throw Error('Bölme değişti. Tekrar seçin.');
+  const out = parts.slice();
+  if (act.type === 'join') {
+    const next = parts[i + 1];
+    if (!next) throw Error('Kaldırılacak ayırıcı yok.');
+    out.splice(i, 2, { id: part.id, slots: [...part.slots, ...next.slots], share: part.share + next.share });
+  } else {
+    if (parts.length >= 12 || !act.newId || parts.some((p) => p.slots.includes(act.newId)))
+      throw Error('En fazla 12 farklı bölme kullanılabilir.');
+    const a = Math.round((part.share * act.leftPercent) / 100),
+      b = part.share - a;
+    if (!Number.isFinite(a) || Math.min(a, b) < 1) throw Error('Geçerli iki farklı genişlik girin.');
+    const fresh = { id: act.newId, slots: [act.newId] };
+    out.splice(
+      i,
+      1,
+      { ...(act.keep === 'left' ? part : fresh), share: a },
+      { ...(act.keep === 'right' ? part : fresh), share: b },
+    );
+  }
+  return out;
+}
+export function stockKey(
+  tankId: string,
+  slot: string,
+  fish: string,
+  grade: string,
+  size: string,
+  origin: string,
+  precision: string,
+  purpose: StockPurpose = 'sale',
+) {
+  return [tankId, slot, fish, grade, size, origin, precision, ...(purpose === 'breeding' ? ['breeding'] : [])]
+    .map((x) => encodeURIComponent(x).replace(/~/g, '%7E'))
+    .join('~');
+}
+export function saleAmounts(q: number, g: number, price: number, cost: number) {
+  if (
+    !Number.isSafeInteger(q) ||
+    !Number.isSafeInteger(g) ||
+    q < 1 ||
+    g < 0 ||
+    ![price, cost].every((x) => Number.isFinite(x) && x >= 0)
+  )
+    throw Error('Geçerli satış adedi, hediye ve fiyat girin.');
+  const total = Math.round(q * price * 100) / 100,
+    profit = Math.round((total - (q + g) * cost) * 100) / 100;
+  return { total, profit, profitMargin: total ? (profit / total) * 100 : 0, soldQuantity: q };
+}
+
+// Recounts can change a group's precision. Keep its immutable sale references and
+// choose a different key when a future intake requires the original precision.
+export async function intakeKey(
+  base: string,
+  item: { estimated?: boolean; unknown?: boolean; purpose?: StockPurpose },
+  lookup: (id: string) => Promise<{ estimated?: boolean; unknown?: boolean; purpose?: StockPurpose } | undefined>,
+) {
+  for (let i = 0; i < 100; i++) {
+    const id = i ? base + '~' + i : base;
+    const row = await lookup(id);
+    if (
+      !row ||
+      (!!row.estimated === !!item.estimated &&
+        !!row.unknown === !!item.unknown &&
+        stockPurpose(row) === stockPurpose(item))
+    )
+      return id;
+  }
+  throw Error('Stok sayımları için mutabakat gerekiyor.');
+}

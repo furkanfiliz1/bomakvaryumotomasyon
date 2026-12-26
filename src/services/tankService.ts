@@ -1,316 +1,182 @@
 import { db } from '../config/firebase';
-import {
-  collection,
-  addDoc,
-  getDocs,
-  deleteDoc,
-  doc,
-  updateDoc,
-  Timestamp,
-  query,
-  orderBy,
-  where,
-} from 'firebase/firestore';
-import { Tank, TankFormData, TankStock } from '../types/tank';
+import { collection, doc, getDocs, onSnapshot, runTransaction, Timestamp, DocumentData } from 'firebase/firestore';
+import type { Tank, TankFormData, TankStock } from '../types/tank';
+import { currentRef, newId } from './layoutService';
+import { sectionName } from '../utils/partitions';
+import type { Published } from '../types/layout';
 
-const TANKS_COLLECTION = 'tanks';
-const TANK_STOCKS_COLLECTION = 'tankStocks';
-
+type Row = { id: string; data: () => DocumentData };
+function tanksFrom(rows: Row[], inventory?: string) {
+  return rows
+    .map((row) => {
+      const d = row.data(),
+        archived = d.inventoryId !== inventory;
+      return {
+        ...d,
+        id: row.id,
+        code: d.code || '',
+        name: d.name || '',
+        isActive: !archived && d.isActive !== false,
+        archived,
+      } as Tank;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
+}
+function stocksFrom(rows: Row[], tanks: Tank[], fishes: Row[] = [], categories: Row[] = []) {
+  const fishCatalog = new Map(fishes.map((r) => [r.id, r.data()]));
+  const categoryCatalog = new Map(categories.map((r) => [r.id, r.data()]));
+  const active = new Map(tanks.filter((t) => t.isActive).map((t) => [t.id, t]));
+  return rows
+    .flatMap((row) => {
+      const s = row.data(),
+        tank = active.get(s.tankId);
+      if (!tank || tank.inventoryId !== s.inventoryId) return [];
+      return [
+        {
+          ...s,
+          id: row.id,
+          fishTypeName: s.fishTypeName || fishCatalog.get(s.fishTypeId)?.name || '',
+          categoryName:
+            s.categoryName ||
+            categoryCatalog.get(fishCatalog.get(s.fishTypeId)?.categoryId)?.name ||
+            fishCatalog.get(s.fishTypeId)?.categoryName ||
+            '',
+          estimated: !!s.estimated,
+          unknown: !!s.unknown,
+          tankName: tank.name,
+          sectionName: sectionName(tank, s.sectionId),
+          quantity: Number(s.quantity || 0),
+          unitCost: Number(s.unitCost || 0),
+          totalCost: Number(s.totalCost || 0),
+          estimatedPrice: Number(s.estimatedPrice || 0),
+          deathCount: Number(s.deathCount || 0),
+          totalDeathLoss: Number(s.totalDeathLoss || 0),
+          size: s.size || 'medium',
+        } as TankStock,
+      ];
+    })
+    .sort((a, b) => a.tankName!.localeCompare(b.tankName!, 'tr', { numeric: true }));
+}
+export type InventoryView = { published?: Published; tanks: Tank[]; stocks: TankStock[] };
+export function watchInventory(ready: (value: InventoryView) => void, failed: (e: Error) => void) {
+  let layout: Published | undefined,
+    loaded = false,
+    t: Row[] | undefined,
+    s: Row[] | undefined,
+    fishes: Row[] | undefined,
+    categories: Row[] | undefined;
+  function update() {
+    if (!t || !s || !fishes || !categories || !loaded) return;
+    const tanks = tanksFrom(t, layout?.inventoryId);
+    ready({ tanks, stocks: stocksFrom(s, tanks, fishes, categories), published: layout });
+  }
+  const stop = [
+    onSnapshot(
+      collection(db, 'fishes'),
+      (snap) => {
+        fishes = snap.docs;
+        update();
+      },
+      failed,
+    ),
+    onSnapshot(
+      collection(db, 'fishCategories'),
+      (snap) => {
+        categories = snap.docs;
+        update();
+      },
+      failed,
+    ),
+    onSnapshot(
+      currentRef(),
+      (snap) => {
+        layout = snap.data() as Published | undefined;
+        loaded = true;
+        update();
+      },
+      failed,
+    ),
+    onSnapshot(
+      collection(db, 'tanks'),
+      (snap) => {
+        t = snap.docs;
+        update();
+      },
+      failed,
+    ),
+    onSnapshot(
+      collection(db, 'tankStocks'),
+      (snap) => {
+        s = snap.docs;
+        update();
+      },
+      failed,
+    ),
+  ];
+  return () => stop.forEach((f) => f());
+}
 export const tankService = {
-  // Tank CRUD Operations
-  
-  async addTank(tankData: TankFormData): Promise<string> {
-    const docRef = await addDoc(collection(db, TANKS_COLLECTION), {
-      ...tankData,
-      createdAt: Timestamp.now(),
-      updatedAt: Timestamp.now(),
+  async getAllTanks() {
+    const [list, settings] = await Promise.all([
+      getDocs(collection(db, 'tanks')),
+      getDocs(collection(db, 'aquariumLayouts')),
+    ]);
+    return tanksFrom(list.docs, settings.docs.find((d) => d.id === 'current')?.data().inventoryId);
+  },
+  async getActiveTanks() {
+    return (await this.getAllTanks()).filter((t) => t.isActive);
+  },
+  async getTankStocks(tankId?: string) {
+    const [tanks, rows, fishes, categories] = await Promise.all([
+      this.getAllTanks(),
+      getDocs(collection(db, 'tankStocks')),
+      getDocs(collection(db, 'fishes')),
+      getDocs(collection(db, 'fishCategories')),
+    ]);
+    return stocksFrom(rows.docs, tanks, fishes.docs, categories.docs).filter((s) => !tankId || s.tankId === tankId);
+  },
+  getAllTankStocks() {
+    return this.getTankStocks();
+  },
+  async addTank(data: TankFormData) {
+    const id = newId();
+    await runTransaction(db, async (tx) => {
+      if ((await tx.get(currentRef())).exists()) throw Error('Yeni akvaryumu Yerleşim ekranından ekleyin.');
+      const now = Timestamp.now();
+      tx.set(doc(db, 'tanks', id), { ...data, isActive: true, createdAt: now, updatedAt: now });
     });
-    return docRef.id;
+    return id;
   },
-
-  async updateTank(id: string, tankData: Partial<TankFormData>): Promise<void> {
-    const tankRef = doc(db, TANKS_COLLECTION, id);
-    await updateDoc(tankRef, {
-      ...tankData,
-      updatedAt: Timestamp.now(),
+  async updateTank(id: string, data: Partial<TankFormData>) {
+    await runTransaction(db, async (tx) => {
+      const r = doc(db, 'tanks', id),
+        s = (await tx.get(r)).data();
+      if (!s || (await tx.get(currentRef())).exists() || s.inventoryId)
+        throw Error('Bu tank yalnızca yerleşimden yönetilebilir.');
+      tx.update(r, { ...data, updatedAt: Timestamp.now() });
     });
   },
-
-  async deleteTank(id: string): Promise<void> {
-    const tankRef = doc(db, TANKS_COLLECTION, id);
-    await deleteDoc(tankRef);
-  },
-
-  async deactivateTank(id: string): Promise<void> {
-    const tankRef = doc(db, TANKS_COLLECTION, id);
-    await updateDoc(tankRef, {
-      isActive: false,
-      updatedAt: Timestamp.now(),
-    });
-  },
-
-  async getAllTanks(): Promise<Tank[]> {
-    const q = query(collection(db, TANKS_COLLECTION), orderBy('name'));
-    const querySnapshot = await getDocs(q);
-
-    const tanks: Tank[] = [];
-    querySnapshot.forEach((doc) => {
-      const data = doc.data();
-      tanks.push({
-        id: doc.id,
-        name: data.name || '',
-        code: data.code || '',
-        isActive: data.isActive ?? true,
-        createdAt: data.createdAt,
-        updatedAt: data.updatedAt,
-      });
-    });
-
-    return tanks;
-  },
-
-  async getActiveTanks(): Promise<Tank[]> {
-    const q = query(
-      collection(db, TANKS_COLLECTION),
-      where('isActive', '==', true),
-      orderBy('name')
+  async deactivateTank(id: string) {
+    const rows = await Promise.all(
+      ['tankStocks', 'breedingPairs', 'fryBatches'].map((n) => getDocs(collection(db, n))),
     );
-    const querySnapshot = await getDocs(q);
-
-    const tanks: Tank[] = [];
-    querySnapshot.forEach((doc) => {
-      const data = doc.data();
-      tanks.push({
-        id: doc.id,
-        name: data.name || '',
-        code: data.code || '',
-        isActive: data.isActive ?? true,
-        createdAt: data.createdAt,
-        updatedAt: data.updatedAt,
-      });
+    if (
+      rows.some((r, i) =>
+        r.docs.some((d) => {
+          const v = d.data();
+          return (
+            v.tankId === id && (i === 0 ? v.quantity > 0 || v.unknown : i === 1 ? v.isActive : v.stage !== 'closed')
+          );
+        }),
+      )
+    )
+      throw Error('Önce balıkları, çiftleri ve açık partileri taşıyın.');
+    await runTransaction(db, async (tx) => {
+      const r = doc(db, 'tanks', id),
+        s = (await tx.get(r)).data();
+      if (!s || (await tx.get(currentRef())).exists() || s.inventoryId)
+        throw Error('Bu tank yalnızca yerleşimden yönetilebilir.');
+      tx.update(r, { isActive: false, updatedAt: Timestamp.now() });
     });
-
-    return tanks;
-  },
-
-  // Tank Stock Operations
-
-  async getTankStocks(tankId?: string): Promise<TankStock[]> {
-    let q;
-    if (tankId) {
-      q = query(
-        collection(db, TANK_STOCKS_COLLECTION),
-        where('tankId', '==', tankId),
-        orderBy('fishTypeName')
-      );
-    } else {
-      q = query(collection(db, TANK_STOCKS_COLLECTION), orderBy('tankName'));
-    }
-
-    const querySnapshot = await getDocs(q);
-
-    const stocks: TankStock[] = [];
-    querySnapshot.forEach((doc) => {
-      const data = doc.data();
-      stocks.push({
-        id: doc.id,
-        tankId: data.tankId || '',
-        tankName: data.tankName,
-        fishTypeId: data.fishTypeId || '',
-        fishTypeName: data.fishTypeName,
-        categoryName: data.categoryName,
-        size: data.size || 'medium',
-        quantity: Number(data.quantity) || 0,
-        unitCost: Number(data.unitCost) || 0,
-        totalCost: Number(data.totalCost) || 0,
-        estimatedPrice: Number(data.estimatedPrice) || 0,
-        lastUpdated: data.lastUpdated,
-      });
-    });
-
-    return stocks;
-  },
-
-  async updateTankStock(
-    tankId: string,
-    tankName: string,
-    fishTypeId: string,
-    fishTypeName: string,
-    categoryName: string,
-    quantityChange: number,
-    unitCost: number = 0,
-    size: 'small' | 'medium' | 'large' = 'medium',
-    estimatedPrice: number = 0
-  ): Promise<void> {
-    // Find existing stock record with size
-    const q = query(
-      collection(db, TANK_STOCKS_COLLECTION),
-      where('tankId', '==', tankId),
-      where('fishTypeId', '==', fishTypeId),
-      where('size', '==', size)
-    );
-
-    const querySnapshot = await getDocs(q);
-
-    if (querySnapshot.empty) {
-      // Create new stock record
-      if (quantityChange > 0) {
-        await addDoc(collection(db, TANK_STOCKS_COLLECTION), {
-          tankId,
-          tankName,
-          fishTypeId,
-          fishTypeName,
-          categoryName,
-          size,
-          quantity: Number(quantityChange),
-          unitCost: Number(unitCost),
-          totalCost: Number(quantityChange) * Number(unitCost),
-          estimatedPrice: Number(estimatedPrice) || 0,
-          lastUpdated: Timestamp.now(),
-        });
-      }
-    } else {
-      // Update existing stock record
-      const stockDoc = querySnapshot.docs[0];
-      const currentQuantity = Number(stockDoc.data().quantity) || 0;
-      const currentUnitCost = Number(stockDoc.data().unitCost) || 0;
-      const newQuantity = currentQuantity + Number(quantityChange);
-
-      if (newQuantity > 0) {
-        // Ağırlıklı ortalama maliyet hesaplama (Weighted Average Cost)
-        const currentTotalCost = currentQuantity * currentUnitCost;
-        const newPurchaseCost = Number(quantityChange) > 0 ? Number(quantityChange) * Number(unitCost) : 0;
-        const newUnitCost = Number(quantityChange) > 0 
-          ? (currentTotalCost + newPurchaseCost) / newQuantity
-          : currentUnitCost;
-        
-        await updateDoc(doc(db, TANK_STOCKS_COLLECTION, stockDoc.id), {
-          quantity: Number(newQuantity),
-          unitCost: Number(newUnitCost),
-          totalCost: Number(newQuantity) * Number(newUnitCost),
-          estimatedPrice: Number(estimatedPrice) || Number(stockDoc.data().estimatedPrice) || 0,
-          tankName,
-          fishTypeName,
-          categoryName,
-          lastUpdated: Timestamp.now(),
-        });
-      } else if (newQuantity === 0) {
-        // Delete if quantity reaches zero
-        await deleteDoc(doc(db, TANK_STOCKS_COLLECTION, stockDoc.id));
-      } else {
-        throw new Error('Stok miktarı negatif olamaz');
-      }
-    }
-  },
-
-  async setTankStock(
-    tankId: string,
-    tankName: string,
-    fishTypeId: string,
-    fishTypeName: string,
-    categoryName: string,
-    quantity: number,
-    unitCost: number = 0,
-    deathCount: number = 0,
-    size: 'small' | 'medium' | 'large' = 'medium',
-    estimatedPrice: number = 0
-  ): Promise<void> {
-    // Find existing stock record with size
-    const q = query(
-      collection(db, TANK_STOCKS_COLLECTION),
-      where('tankId', '==', tankId),
-      where('fishTypeId', '==', fishTypeId),
-      where('size', '==', size)
-    );
-
-    const querySnapshot = await getDocs(q);
-    const totalDeathLoss = Number(deathCount) * Number(unitCost);
-
-    if (querySnapshot.empty) {
-      // Create new stock record
-      if (Number(quantity) > 0) {
-        await addDoc(collection(db, TANK_STOCKS_COLLECTION), {
-          tankId,
-          tankName,
-          fishTypeId,
-          fishTypeName,
-          categoryName,
-          size,
-          quantity: Number(quantity),
-          unitCost: Number(unitCost),
-          totalCost: Number(quantity) * Number(unitCost),
-          estimatedPrice: Number(estimatedPrice) || 0,
-          deathCount: Number(deathCount),
-          totalDeathLoss: Number(totalDeathLoss),
-          lastUpdated: Timestamp.now(),
-        });
-      }
-    } else {
-      // Update existing stock record
-      const stockDoc = querySnapshot.docs[0];
-
-      if (Number(quantity) >= 0) {
-        // Keep the record even if quantity is 0 (when deaths equal initial quantity)
-        await updateDoc(doc(db, TANK_STOCKS_COLLECTION, stockDoc.id), {
-          quantity: Number(quantity),
-          unitCost: Number(unitCost),
-          totalCost: Number(quantity) * Number(unitCost),
-          estimatedPrice: Number(estimatedPrice) || Number(stockDoc.data().estimatedPrice) || 0,
-          deathCount: Number(deathCount),
-          totalDeathLoss: Number(totalDeathLoss),
-          tankName,
-          fishTypeName,
-          categoryName,
-          lastUpdated: Timestamp.now(),
-        });
-      } else {
-        throw new Error('Stok miktarı negatif olamaz');
-      }
-    }
-  },
-
-  async checkTankStock(tankId: string, fishTypeId: string, size: 'small' | 'medium' | 'large' = 'medium'): Promise<number> {
-    const q = query(
-      collection(db, TANK_STOCKS_COLLECTION),
-      where('tankId', '==', tankId),
-      where('fishTypeId', '==', fishTypeId),
-      where('size', '==', size)
-    );
-
-    const querySnapshot = await getDocs(q);
-
-    if (querySnapshot.empty) {
-      return 0;
-    }
-
-    return Number(querySnapshot.docs[0].data().quantity) || 0;
-  },
-
-  async getAllTankStocks(): Promise<TankStock[]> {
-    const q = query(collection(db, TANK_STOCKS_COLLECTION), orderBy('tankName'));
-    const querySnapshot = await getDocs(q);
-
-    const stocks: TankStock[] = [];
-    querySnapshot.forEach((doc) => {
-      const data = doc.data();
-      stocks.push({
-        id: doc.id,
-        tankId: data.tankId || '',
-        tankName: data.tankName,
-        fishTypeId: data.fishTypeId || '',
-        fishTypeName: data.fishTypeName,
-        categoryName: data.categoryName,
-        size: data.size || 'medium',
-        quantity: Number(data.quantity) || 0,
-        unitCost: Number(data.unitCost) || 0,
-        totalCost: Number(data.totalCost) || 0,
-        estimatedPrice: Number(data.estimatedPrice) || 0,
-        deathCount: Number(data.deathCount) || 0,
-        totalDeathLoss: Number(data.totalDeathLoss) || 0,
-        lastUpdated: data.lastUpdated,
-      });
-    });
-
-    return stocks;
   },
 };

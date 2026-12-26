@@ -1,13 +1,14 @@
+import { ResponsiveTable } from '../components/ResponsiveTable';
+import { Workspace, group, usePeriod, FilterBar, matchesSearch } from 'src/components/Workspace';
+import { periodBounds } from 'src/utils/reportPeriod';
 import {
   Box,
   CircularProgress,
   Typography,
-  useTheme,
   Grid,
   Card,
   CardContent,
   Button,
-  Table,
   TableBody,
   TableCell,
   TableContainer,
@@ -29,16 +30,19 @@ import { ReportCard } from '../components/ReportCard';
 import { Download } from '@mui/icons-material';
 
 const RegionSalesReportPage = () => {
-  const theme = useTheme();
   const notice = useNotice();
 
   const [loading, setLoading] = useState(false);
   const [sales, setSales] = useState<Sale[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [reportData, setReportData] = useState<RegionSalesData[]>([]);
+  const [sourceData, setReportData] = useState<RegionSalesData[]>([]);
 
-  const [startDate, setStartDate] = useState<Date | null>(new Date(new Date().getFullYear(), 0, 1));
-  const [endDate, setEndDate] = useState<Date | null>(new Date());
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState('');
+  const reportData = sourceData.filter((x) => (!selected || x.city === selected) && matchesSearch(query, x.city));
+  const { period } = usePeriod();
+  const [startDate, setStartDate] = useState<Date | null>(() => periodBounds(period)[0]);
+  const [endDate, setEndDate] = useState<Date | null>(() => periodBounds(period)[1]);
 
   const loadData = async () => {
     setLoading(true);
@@ -106,115 +110,155 @@ const RegionSalesReportPage = () => {
 
   return (
     <Box sx={{ p: 3 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, color: theme.palette.dark?.[800] || '#000', mb: 0.5 }}>
-            Bölge Satış Raporu
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Şehir bazında satış dağılımı
-          </Typography>
-        </Box>
-        <Button variant="outlined" startIcon={<Download />} onClick={handleExport} disabled={reportData.length === 0}>
-          CSV İndir
-        </Button>
-      </Box>
-
-      <Card sx={{ mb: 3 }}>
-        <CardContent>
-          <DateRangeFilter
-            startDate={startDate}
-            endDate={endDate}
-            onStartDateChange={setStartDate}
-            onEndDateChange={setEndDate}
-          />
-        </CardContent>
-      </Card>
-
-      <Grid container spacing={3} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={6} md={4}>
-          <ReportCard
-            title="Toplam Gelir"
-            value={totalRevenue}
-            subtitle={`${reportData.length} şehir`}
-            color="success"
-          />
+      <Workspace
+        title="Bölge Satış Raporu"
+        action={
+          <Button variant="outlined" startIcon={<Download />} onClick={handleExport} disabled={reportData.length === 0}>
+            CSV İndir
+          </Button>
+        }
+        filters={
+          <FilterBar
+            query={query}
+            setQuery={setQuery}
+            clear={() => {
+              setSelected('');
+              setStartDate(null);
+              setEndDate(null);
+            }}
+            active={Number(!!selected) + Number(!!startDate) + Number(!!endDate)}
+          >
+            <select aria-label="Şehir" value={selected} onChange={(e) => setSelected(e.target.value)}>
+              <option value="">Şehir</option>
+              {selected && !sourceData.some((x) => x.city === selected) && (
+                <option value={selected}>Bu dönemde kayıt yok</option>
+              )}
+              {sourceData.map((x) => (
+                <option key={x.city} value={x.city}>
+                  {x.city}
+                </option>
+              ))}
+            </select>
+            <DateRangeFilter
+              startDate={startDate}
+              endDate={endDate}
+              onStartDateChange={setStartDate}
+              onEndDateChange={setEndDate}
+            />
+          </FilterBar>
+        }
+        label="Dönem"
+        count={reportData.length}
+        loading={loading}
+        series={[
+          group(
+            'Şehre göre satış',
+            reportData,
+            (x) => x.city,
+            (x) => x.totalRevenue,
+          ),
+          group(
+            'Müşteri sayısı',
+            reportData,
+            (x) => x.city,
+            (x) => x.customerCount,
+            false,
+          ),
+        ]}
+        onPeriod={(p) => {
+          const [start, end] = periodBounds(p);
+          setStartDate(start);
+          setEndDate(end);
+        }}
+      >
+        <Grid container spacing={2} sx={{ mb: 3 }}>
+          <Grid item xs={12} sm={6} md={4}>
+            <ReportCard
+              title="Toplam Gelir"
+              value={totalRevenue}
+              subtitle={`${reportData.length} şehir`}
+              color="success"
+            />
+          </Grid>
+          <Grid item xs={12} sm={6} md={4}>
+            <ReportCard title="Toplam Satış" value={`${totalSales} adet`} subtitle="Tüm bölgeler" color="info" />
+          </Grid>
+          <Grid item xs={12} sm={6} md={4}>
+            <ReportCard
+              title="Toplam Müşteri"
+              value={`${totalCustomers} müşteri`}
+              subtitle="Aktif müşteriler"
+              color="primary"
+            />
+          </Grid>
         </Grid>
-        <Grid item xs={12} sm={6} md={4}>
-          <ReportCard title="Toplam Satış" value={`${totalSales} adet`} subtitle="Tüm bölgeler" color="info" />
-        </Grid>
-        <Grid item xs={12} sm={6} md={4}>
-          <ReportCard
-            title="Toplam Müşteri"
-            value={`${totalCustomers} müşteri`}
-            subtitle="Aktif müşteriler"
-            color="primary"
-          />
-        </Grid>
-      </Grid>
 
-      <Card>
-        <CardContent>
-          <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
-            Şehir Bazlı Satış Listesi
-          </Typography>
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small">
-              <TableHead>
-                <TableRow sx={{ bgcolor: 'grey.100' }}>
-                  <TableCell sx={{ fontWeight: 600 }}>Şehir</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    Toplam Satış
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    Toplam Gelir
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="center">
-                    Müşteri Sayısı
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    Müşteri Başı Ort.
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    Gelir Payı
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {reportData.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} align="center" sx={{ py: 3 }}>
-                      <Typography color="text.secondary">Seçilen tarih aralığında satış bulunamadı</Typography>
+        <Card>
+          <CardContent>
+            <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
+              Şehir Bazlı Satış Listesi
+            </Typography>
+            <TableContainer component={Paper} variant="outlined">
+              <ResponsiveTable size="small">
+                <TableHead>
+                  <TableRow sx={{ bgcolor: 'grey.100' }}>
+                    <TableCell sx={{ fontWeight: 600 }}>Şehir</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      Toplam Satış
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      Toplam Gelir
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="center">
+                      Müşteri Sayısı
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      Müşteri Başı Ort.
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      Gelir Payı
                     </TableCell>
                   </TableRow>
-                ) : (
-                  reportData.map((item, index) => {
-                    const percentage = totalRevenue > 0 ? (item.totalRevenue / totalRevenue) * 100 : 0;
-                    return (
-                      <TableRow key={index} hover>
-                        <TableCell>
-                          <Typography fontWeight={600}>{item.city}</Typography>
-                        </TableCell>
-                        <TableCell align="right">{item.totalSales} adet</TableCell>
-                        <TableCell align="right">{formatTurkishCurrency(item.totalRevenue)}</TableCell>
-                        <TableCell align="center">{item.customerCount}</TableCell>
-                        <TableCell align="right">{formatTurkishCurrency(item.avgRevenuePerCustomer)}</TableCell>
-                        <TableCell align="right">
-                          <Typography
-                            fontWeight={600}
-                            color={percentage > 20 ? 'success.main' : percentage > 10 ? 'info.main' : 'text.secondary'}>
-                            %{percentage.toFixed(1)}
-                          </Typography>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </CardContent>
-      </Card>
+                </TableHead>
+                <TableBody>
+                  {reportData.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={6} align="center" sx={{ py: 3 }}>
+                        <Typography color="text.secondary">Seçilen tarih aralığında satış bulunamadı</Typography>
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    reportData.map((item, index) => {
+                      const percentage = totalRevenue > 0 ? (item.totalRevenue / totalRevenue) * 100 : 0;
+                      return (
+                        <TableRow key={index} hover>
+                          <TableCell>
+                            <Typography fontWeight={600}>{item.city}</Typography>
+                          </TableCell>
+                          <TableCell align="right">{item.totalSales} adet</TableCell>
+                          <TableCell align="right">{formatTurkishCurrency(item.totalRevenue)}</TableCell>
+                          <TableCell align="center">{item.customerCount}</TableCell>
+                          <TableCell align="right">{formatTurkishCurrency(item.avgRevenuePerCustomer)}</TableCell>
+                          <TableCell align="right">
+                            <Typography
+                              fontWeight={600}
+                              color={
+                                percentage > 20 ? 'success.main' : percentage > 10 ? 'info.main' : 'text.secondary'
+                              }
+                            >
+                              %{percentage.toFixed(1)}
+                            </Typography>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </ResponsiveTable>
+            </TableContainer>
+          </CardContent>
+        </Card>
+      </Workspace>
     </Box>
   );
 };

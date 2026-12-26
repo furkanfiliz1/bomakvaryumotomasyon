@@ -1,0 +1,268 @@
+# Web V2 çalışma kaydı
+
+- [x] origin/main ile develop-v2 arasındaki üç commit, P0, dönem, V4 kaynak ve tarayıcı incelemesi
+- [x] Tema, menü, başlık, ortak filtreler, tablolar ve modallar
+- [x] Dashboard, finans hesapları ve stok özeti
+- [x] Satışlar, alışlar ve ödeme geçmişi
+- [x] Tahsilatlar, giderler ve kasa
+- [x] Tanklar ve stok yönetimi
+- [x] Müşteriler ve tedarikçiler
+- [x] Kategoriler, türler, kullanıcılar ve giriş
+- [x] Raporlar ve sekiz detay
+- [x] Responsive ilk kontrol, testler ve dashboard görsel karşılaştırması (izole örnek veri)
+- [ ] İzole Firebase üzerinde P0_TESTING.md kabul senaryoları
+
+
+## Son doğrulama
+
+GitHub üzerindeki 110cba2 commit'i esas alındı. V4 tasarım referansı ve mevcut dosya düzeni korundu.
+
+- 18 otomatik test geçti.
+- npm run ts-check, npm run lint ve npm run build-test başarılı.
+- Build, 500 kB üzerindeki paketler için uyarı veriyor. Paketleri bölmek ayrıca değerlendirilecek.
+- Canlı Firebase bağlantısı bulunmayan, servis işlemlerini bellekte tutan geçici önizlemede 14 ana ekran ve 8 rapor detayı 1440 ve 390 px genişlikte açıldı.
+- Liste ve Analiz sekmeleri, dashboard sekmeleri ve satış, alış, gider, tank ve stok ekleme pencerelerinin açılması kontrol edildi.
+- 1920, 1366, 768 ve 320 px genişliklerde dashboard, satış, alış, gider, kasa, stok, raporlar ve satış raporunda yatay sayfa taşması bulunmadı.
+- Dashboard masaüstü ve mobil görüntüleri incelendi. Bu kontrol tüm sayfaların V4 ile piksel düzeyinde eşleştiği anlamına gelmez.
+- Gerçek cihaz ve Firestore emülatörü üzerinde test yapılmadı. Transfer, eşzamanlı stok değişimi, gerçek yazma izinleri ve tam form gönderimleri için P0_TESTING.md senaryoları açık.
+- Commit, push ve deploy yapılmadı. Bu doğrulama uygulama kaynak kodunu değiştirmedi.
+
+## Devam sırası
+
+- [ ] İzole Firebase ortamında P0 kabul senaryolarını tamamla.
+- [ ] Kullanıcının yerel inceleme notlarına göre ekran ayrıntılarını düzelt.
+- [ ] Eski spawnEvents alanları veya önceki yerel kod ulaştığında geçmiş olayları yeni yapıyla eşleştir.
+
+
+## Çift ve yavru modülü
+
+- [x] Son işlevsel kontrolde tank bazlı stok okumada eksik ölüm sayısı ve ölüm zararı alanlarını düzelt.
+- [x] Pasif tankı düzenlerken aktif duruma dönmesini engelle.
+- [x] Mevcut form bileşenlerinde metin/seçim etiketlerini girişlerle ilişkilendir. Tarih ve sayı giriş türlerini uygula.
+- [x] Mevcut breedingPairs alanlarını koruyan çift listesi, ekleme/düzenleme ve pasife alma.
+- [x] + ile yumurta alma günü, isteğe bağlı yumurta sayısı ve hedef tank.
+- [x] Yumurta sayımını yavru adedinden ayır, yavru yaşını serbest yüzüşten hesapla.
+- [x] Net/tahmini/sayılmadı ayrımı, sayım, kayıp, tank değişimi ve kapatma.
+- [x] Atomik boylama, birleştirme, kaynak bağlantıları ve hareket geçmişi.
+- [x] Net sayımlı, satışa hazır yavrudan mevcut kendi üretim satış stokuna atomik aktarım.
+- [x] Liste ve Analiz, filtre, dönem seçimi ve mobil kart görünümü.
+- [x] Dashboard üretim sekmesinden çift ve yavru ekranlarına erişim.
+- [x] BREEDING.md veri modeli ve kabul senaryoları.
+- [x] AQUARIUM_3D_PLAN.md oda/set/tank eşlemesi ve entegrasyon aşamaları.
+- [ ] Yeni koleksiyonlar için gerçek Firestore erişim kurallarını doğrula.
+- [ ] İzole Firestore üzerinde eşzamanlı işlem, yetki ve ağ kesintisi kabul testleri.
+- [ ] Eski spawnEvents kayıtlarını doğrulanmış alan eşlemesiyle bağla. Henüz toplu migrasyon yok.
+- [ ] Genel yerleşim editörüyle yeni fiziksel envanterin taslağını oluştur. 3D henüz uygulamaya gömülmedi.
+
+### Bu aşamanın kontrolleri
+
+26 otomatik test geçti. TypeScript, lint ve build başarılı, büyük paket uyarısı devam ediyor. İzole bellek verisiyle çift oluşturma, yalnızca yumurta günüyle parti başlatma, serbest yüzüş ve sayım gönderimleri tarayıcıda tamamlandı. Yeni iki ekran 1920, 1440, 1366, 768, 390 ve 320 px genişlikte açıldı, Liste/Analiz geçişi ve sayfa taşması kontrol edildi. Ortak form değişikliğinden sonra kira ekleme regresyonu geçti.
+
+Atomik aktarım testleri bellek taklidiyle yapılmıştır. Gerçek Firebase yazması ve kural dağıtımı yapılmadı. Commit, push, merge ve deploy yapılmadı. Kaynak değişiklikleri mevcut develop-v2 çalışma kopyasındadır.
+
+## 24 Aralık 2026 · Yerleşim ön incelemesi
+
+- [x] V3'te hızlı balık ekleme sonrasında set ekleme sorunu 1440 ve 390 px genişlikte incelendi. Balık işlemleri aktif kalıyor. Masaüstünde sol düğme yanıt vermiyor, üst düğme her iki genişlikte de kapalı. Yerleşimi düzenle ile yenilemeden devam edilebildi.
+- [x] İzole web önizlemesinde pasif tankın satış seçimine girdiği ve 10 ücretli + 2 hediye için birim fiyat 25 TL iken toplamın 200 TL kaydedildiği doğrulandı. Başlangıçtaki tahmini 100 adet, işlem sonrasında tahmini 88. Kalemde stockId eksik.
+- [x] AQUARIUM_3D_PLAN.md içinde eski tankları arşivde bırakma, sıfırdan fiziksel tank oluşturma, sürümlü plan, birden fazla kapı ve ortak işlem kuralları tanımlandı.
+- [x] Satış hesabı, stok kimliği, aktif envanter kapsamı ve işlem tekrarı testleri izole ortamda geçti.
+- [x] İki kapılı oda, üç yeni tank, tekrar açılabilen plan, sağ panel ve ortak satış akışı izole ortamda doğrulandı.
+- [x] 2D editör, setin ön görünümü ve 3D oda aynı plan ile stoklara bağlandı.
+
+## 24 Aralık 2026 · Yerleşim, düzenli gider ve filtre çalışması
+
+- [x] Mevcut akvaryumu bölme, ayırıcıyı kaldırma ve aynı tankın farklı bölmeleri arasında taşıma. Eski tank kimliklerine ve ödeme belgelerine toplu yazma yapılmaz.
+- [x] Kopyalama, kod devamı, klavye, hareketli balıklar, çok türlü stok, çok kaynaklı boylama, plan sürüm kontrolü ve stok yenilemesi.
+- [x] Satışta 10 ücretli ve 2 hediye, 25 TL üzerinden 250 TL gelir ve 12 adet çıkış yapar. Tahmini bakiye tahmini kalır. Birleştirilmiş stokta işlem eski satır kimliğini korur.
+- [x] Dashboard Özet ve Finans sekmeleri İstanbul’daki güncel ay için kira, Artemia, yem, doğalgaz, elektrik ve su kaydını denetler. Düzenli giderler dönem filtresinden bağımsızdır. Kira 13.000 TL ile açılır, kaydetmeden değiştirilebilir. Otomatik ödeme veya arka plan görevi yoktur. Eski Yem veya Diğer kayıtlarında açıklamada Artemia geçen satırlar yalnız Artemia gereksinimini karşılar.
+- [x] Hızlı kayıtlar için `expenseMonths/{ay}-{kategori}` altında son belgeye işaretçi tutulur. Bir gider silindiğinde veya değiştiğinde bağlı belge yeniden kontrol edilir. Normal gider formu birden fazla yem alımını destekler. Yeni nakit gider ile bağlantılı `cash_transactions` kaydı tek işlemde yazılır. Eski bağlantısız nakit hareketleri otomatik eşleştirilmez.
+- [x] Giderler formunda isteğe bağlı müşteri ve `relatedPartyId` filtresi, tahsilat müşteri seçimi, müşteri/şehir, tedarikçi, balık ve tank seçicileri. İlgili raporlarda kayıt seçimi ve dönem daraltma bir arada çalışır.
+- [x] 35 izole otomatik test, TypeScript, lint ve test derlemesi geçti. 25 web rotası 1440 ve 390 pikselde açıldı. 22 sayfanın Liste ve Analiz geçişi denendi. Sayfa genişlikleri ekrana sığdı. Gerçek Firebase yazması yapılmadı.
+- [ ] Yetki, kural, iki istemcide eşzamanlılık, eski mobil istemci uyumluluğu ve kesinti senaryolarını test Firestore üzerinde çalıştırın. Üretim bağlantısı test modunda da kullanılabilir.
+- [ ] Fiziksel cihazlarda Safari ve 200 tanklık oda performansını ölçün. Giriş paketinin yaklaşık 4,15 MB, sonradan yüklenen 3D paketinin yaklaşık 530 kB olması derleme uyarısı üretir.
+- [ ] Pilot öncesinde geçmişteki açık çift, yavru ve bağlantısız nakit kayıtlarını gözden geçirin. Eski stokların yeni tanklara otomatik aktarımı yoktur.
+- [ ] Uygulama kabulü için `DEVELOP_V2_TEST_PLANI.md` içindeki adımları test ortamında işaretleyin.
+
+## Gider kategorileri
+
+- Yönetim menüsünde mevcut `expenseCategories` koleksiyonu kullanılmaktadır. Ad, açıklama ve aktiflik düzenlenebilir. Pasif kategoriler yeni girişlerde listelenmez. Eski giderlerdeki kategori yazısı korunur. Yeni giderler kategori adını metin olarak saklar.
+- Düzenli giderler aktif katalog adını büyük/küçük harf ve Türkçe karakter eşleştirmesiyle bulur. Eksik kategori için yönetim ekranını açar. Kategori otomatik oluşturulmaz. Eski/yeni aynı adlı giderler aynı filtre ve rapor altında toplanır.
+
+## Yerleşim editörü: oda ve köşe düzeltmeleri
+
+- Oda/kat kaldırma işlemi görünür bir etiket ve açık onay penceresi ile çalışır. Alt set ve tankların yalnızca geometrisi kaldırılır; stok belgeleri ve sıra sayaçları korunur. Geri al desteklenir.
+- Köşe düzenleme üst araç çubuğunda da erişilebilir. Seçilen köşe ve takip eden kenar vurgulanır; sürükleme, sayısal giriş, oklar (1/10 cm), ekleme ve silme desteklenir. Kapı bağlı duvarın topolojisi değiştirilmeden önce kapı taşınmalıdır.
+- Boş katın çizim alanı açılır; kat sınırları ve yeni oda ekleme erişilebilir. Komşu oda görünümü korunur.
+
+## Yerleşim editörü: set kopyalama ve ölçüler
+
+- Ctrl/Cmd+C ve Ctrl/Cmd+V, ayrıca görünür Kopyala/Yapıştır düğmeleri seçili setin geometrisini yeni oda/katta yeni tank kimlikleri ve devam eden önek numaralarıyla oluşturur. Canlı stoklar kopyalanmaz; Ctrl+D mevcut çoğaltma kısayolu olarak kalır.
+- Set ve akvaryum düzenleme formları çizim görünürken sağ panelde açılır. Ekleme formları modal kalır. Kaydet ya da iptal etmeden başka nesneye geçilmez.
+- Set eni, derinliği ve raf başına toplam tank eni denetlenir; tank girişinde kalan en gösterilir. Eski fazla ölçülü taslaklar açılabilir ve düzeltilebilir, geçersiz plan uygulanamaz.
+
+## Yerleşim editörü: doğrudan özellikler
+
+- Kat, oda, set ve akvaryum seçildiğinde sağ panelde özellikleri doğrudan düzenlenebilir. Düzenle düğmesi veya modal gerekmez. Değişiklikleri Taslağa uygula ile kaydet; yeni nesneye geçilebilir, çizim kilitlenmez.
+- Ekleme modallarında kaydırılabilir içerik ile İptal/Kaydet eylemleri ayrıldı; kısa ekranlarda da eylemler görünür.
+
+## Raf bazında akvaryum yerleşimi
+
+- Set ön görünümünde ve sağ panelde her raf için bağımsız Akvaryum ekle, tank listesi ve kalan en. Aynı rafta farklı en/derinlik/yükseklik girilebilir. Raf bazında ekleme sonrasında set seçili kalır.
+- Mevcut setin raf adedi/yükseklikleri değiştirilirken mevcut tanklar yeniden şablonlanmaz. Yeni raflar boş açılır; tank bulunan rafı kaldırmak engellenir. İlk kurulumdaki eş ölçülü hızlı şablon korunur.
+- Yeni tankın varsayılan otomatik konumu uygun boşluğu kullanır; alan parçalıysa sadece hedef raftaki tankları hizalar. Kimlikler, numaralar ve diğer raflar değişmez.
+
+- Yeni set varsayılanları: 150 × 50 cm, metal, 3 raf, ilk raf 0 cm, aralık 70 cm, dönüş 270°, raf başına 1 tank. Konum odaya göre hesaplanır. Set eni/derinliği ve tank adedi değiştiğinde otomatik tank ölçüleri güncellenir; ardından kullanıcı kendi ölçüsünü girebilir.
+
+## 25 Aralık 2026 · 3D gezinme
+
+- Genel bakış (orbit) korunur; gezinme modunda WASD/oklar, sürükleyerek bakış, Q/E kamera yüksekliği, Shift hızlı hareket ve Esc ile genel bakış. Mobil webde basılı tutulan yön/yükseklik butonları var. Gezinmede geometri kısayolları devre dışıdır.
+- Gerçek oda konturunda, döndürülmüş setlerin ayak izinde ve 15 cm kamera yarıçapıyla çarpışma denetimi. Dar/kapalı noktaya geçiş engellenir. Mini harita oda içi geçiş ve set önüne güvenli hızlı konumlanma sağlar. Odalar arası geçiş şu aşamada oda seçicisinden yapılır.
+- Akvaryum seçimi ve canlı stok işlemleri korunur. Balık animasyonu durdurulabilir; WebGL açılmazsa önden görünüm kullanılabilir.
+
+- Ana uygulama menüsü üst çubuktan masaüstünde de açılıp kapatılabilir. Yerleşimde Kat / Oda / Set ve Özellikler panelleri bağımsız gizlenebilir; çizim alanı genişler, paneldeki taslak form korunur.
+
+## 3D görsel iyileştirme
+- B görünümü: üstü açık cam, çerçeveden aşağıda şeffaf dalgalı su yüzeyi, taban ve arka ortada çift pipo temsili. Paylaşımlı malzeme/geometri ve iki WebP atlasıyla 16 balık görünümü; tür adı/kategori eşleme, boyuta göre temsil ve mevcut yüzme hareketi. Tanımsız türde veya görsel yüklenemediğinde eski geometrik balık kullanılır. Stok miktarını değiştirmez.
+
+## İzole web test ortamı
+- develop-v2 GitHub Pages için ayrı Vite modu, HashRouter, alt yol asset çözümlemesi ve yalnızca test build'inde çalışan tarayıcı-local Firestore uyarlaması. Canlı Firebase SDK/yapılandırması paketlenmez; connect-src 'none' ile veri bağlantıları ayrıca engellenir. Test verileri tarayıcıya özeldir, gerçek Firebase kurallarını veya cihazlar arası senkronizasyonu doğrulamaz. Ayrı Firebase projesi daha sonra güvenli kimlik doğrulamasıyla eklenebilir.
+
+## 25 Aralık 2026 · Uçtan uca kontrol / finans veri bütünlüğü
+
+- Pages izole derlemesindeki 26 iş rotası, boş ve sentetik finans kayıtlarıyla 1440 px ve 390 px tarayıcıda açıldı. Dış bağlantı ve sayfa istisnası gözlenmedi.
+- Tedarikçi → 100 adet × 20 TL alış → 800 TL ödeme → 10 ücretli + 2 hediye × 35 TL satış (350 TL, stok 88) → kısmi tahsilat → kasa → kira ve kartlı su gideri senaryosu gerçek servisler ve Pages bellek uyarlamasıyla test edildi.
+- Tahsilat/alış ödeme ve bağlı kasa belgesi aynı transaction içinde kaydedilir. İşlem kimliğiyle tekrar kaydetme tekilleşir, belge bakiyesi doğrulanır, eşzamanlı yeni istemciler belge revizyonu üzerinden çakışır. Tahsilatı silmek yeni bağlı kasa hareketini atomik kaldırır; eski bağlantısız veride ters hareket korunur.
+- Ödemesi olan satış ve alış belge servisi seviyesinde düzenlenemez/silinemez. Bağlı yeni kasa kayıtları doğrudan kasa sayfasından silinemez. Kısmi ödeme/tahsilat formu tekrar gönderime karşı korunur.
+- Ayrı Firebase kurulmadığından gerçek güvenlik kuralları, gerçek ağ kesintisi, eski mobil istemci eşzamanlılığı ve Firestore sorgu/index gereksinimleri henüz doğrulanmadı. Fiziksel iPhone/Safari, 200 tank yükü ve bütün 47 manuel kabul senaryosu ayrı aşamadır.
+- Form düzeyinde yeni 20 balık alış ve satış, kısmi alış ödemesi ve kısmi tahsilat ile kasa ekranı da doğrulandı. 47 Node testi, TypeScript, lint, test build ve Pages build geçti; büyük paket uyarısı sürüyor.
+
+## Ortak Firebase test modu
+
+- `pages-firebase` modu ayrı `bomakvaryum-test` projesi için eklendi. HashRouter ve alt yol korunur. Canlı konfigürasyon alias dışında kalır, build doğrulaması canlı proje kimliğini reddeder. Yerel-only Pages yedeği korunur.
+- Cloud modunda Firebase Authentication oturumu Redux kaynağıdır; sahte token veya URL parametresi ile oturum açılamaz. Oturumsuz erişim kontrolü ve giriş sonrası sunucu erişim kontrolü eklendi. İşlem kullanıcısı ile giriş hesabı ayrıdır; yeni test operatörü parola saklamaz.
+- `TEST_FIREBASE.md` kurulum, UID bazlı kural ve etkinleştirme adımlarını içerir. Gerçek Firebase hesabı ve Rules doğrulanmadan ortak mod etkinleştirilmez. Gerçek Firebase yazma ve uçtan uca ortak test henüz yapılmadı.
+
+## Paylaşımlı testin etkinleştirilmesi
+- Kullanıcı mevcut açık test kurallarıyla ilerlemeyi seçti. Cloud girişinde gerçek Authentication korunur; oturumsuz okuma nedeniyle uygulamayı durduran ön kontrol kaldırıldı. Bu, veritabanı yetkilendirmesi sağlamaz. Yalnız sentetik test verileri kullanılacak. Canlı kurallar değiştirilmedi.
+- Bağlantı kontrolünde ayrılmış belge adı yerine qa-access-probe kullanıldı. Pages varsayılanı ortak test modudur; BOM_TEST_FIREBASE_ENABLED=false ile yerel yedek açılabilir.
+
+## 25 Aralık · Ortak Firebase üzerinde gerçek arayüz turu
+- Pages cloud sürümünde giriş yapılarak QA Ekran Pet müşteri eklendi; arama 3→1 kayıt, şehir Ankara→İzmir düzenlendi; müşteri filtresi temizlendi.
+- Ekrandan QA Alt kat / QA Üretim odası / QA E seti (E1–E3) oluşturuldu, taslak kaydedildi, yeni envanter uygulandı. 150 cm sete 151 cm tank HTML doğrulamasınca reddedildi.
+- Alış formu: QA Tedarikçi, E1, 100 Silver × 20 TL = 2.000 TL. Kısmi ödeme 800 TL; kalan 1.200 TL. Ödemeli belgenin düzenle/sil düğmeleri kapandı.
+- Satış formu: QA Ekran Pet, 10 ücretli + 2 hediye × 35 TL = 350 TL; maliyet 240 TL, brüt kâr 110 TL. Tahsil et kısayolu üzerinden 100 TL alındı; kalan 250 TL. Stok sayfası 88 adet / 1.760 TL. Kasa −700 TL; iki bağlı hareket.
+- İşlem kullanıcısı QA Operatör eklenip Dashboard kira formunda 13.000 TL nakit kaydedildi. Uyarı 6→5. Giderler listesi ve analiz 13.000 TL. Müşteri filtresinde 0 kayıt, temizleyince 1. Kasa akış raporu toplam −13.700 TL (QA Operatör gideri dahil tüm kullanıcılar).
+- Sekiz rapor kartı açıldı; satış/kâr/stok/müşteri/tedarikçi/gider/kasa/bölge örnek rakamları karşılaştırıldı. Müşteri raporunda 2025 filtresi sıfır; tüm dönemlere dönüş denendi.
+- QA18 çift oluşturuldu, + ile yalnız yumurta tarihi girildi, yavru sayılmadı olarak göründü. Serbest yüzüş ve net 100 sayım formları tamamlandı. Satış stoku ayrı kaldı.
+- QA Ekran Tedarikçi ve QA Ekran Tropikal kategori eklendi. QA Ekran Lepistes türü kategori + Medium ile eklendi, bağlantısız test türü arayüzden silindi. QA Bakım gider kategorisi eklendi ve pasife alındı.
+- Bulunan eksik: alış kaleminde kategori adı stok kaydına taşınmıyordu. Yeni alışta kategori metni saklanır; eski boş stok etiketleri katalogdan yalnız okuma sırasında tamamlanır. Tarihçe yeniden yazılmaz.
+- Sınırlar: cloud tarayıcı WebGL Disabled hatası verdi; 3D gezinme testi yapılamadı, fallback mesajı görüldü. Aynı plan başka oturumda değişince Günceli aç uyarısı çıktı; başka oturumun çizimi ezilmedi. Fiziksel iPhone, 200 tank, tüm taşıma/boylama/bölme ve ağ kesintisi senaryoları bu UI turunda tamamlanmadı. Bütün sayfa/işlem kombinasyonları bitmiş sayılmaz.
+
+## 25 Aralık · Fahris test maskotu
+- Kullanıcının paylaştığı fotoğraftan şeffaf PNG balık maskotu üretildi. Pages/Pages-Firebase sahnesinde yalnız tam “Fahris” tür adıyla eşleşir; diğer modlarda normal balık fallback'i korunur. Paylaşımlı doku ve mevcut instanced yüzme animasyonu kullanılır.
+- Tür kaydı ve E3'e 3 net adet stok, ortak test Firebase ortamında gerçek arayüz formlarından eklendi ve başarı mesajları/listedeki kayıt doğrulandı. Canlı kayıt yazılmadı.
+- 49 Node testi, TypeScript, lint, test ve Pages-Firebase derlemesi kontrol edildi. Cloud tarayıcının WebGL kısıtı nedeniyle sahnedeki görsel/yüzme doğrulaması kullanıcının cihazında yapılmalı; bu ekleme kalan uçtan uca senaryoları tamamlamış sayılmaz.
+
+## 25 Aralık · Yavru / fiziksel bölme / boylama UI kabul turu
+- Ortak Firebase testinde QA18 net 100: 40 E3'e ayrıldı (60+40), E2'ye taşındı. Farklı tankta birleştirme reddedildi; aynı tankta 60+40=100 oldu, kaynak parti kapandı.
+- Satışa hazır partiden 70, E3'te ekrandan oluşturulan net 1 kendi üretim Silver hedefine aktarıldı. Parti 30, stok 71. Tekrar 70 aktarımı yetersiz adet hatasıyla reddedildi.
+- E3 fiziksel olarak 75/75 cm bölündü. Fahris 3 ve Silver 71 solda kaldı, sağ boştu. Silver 20 sağa taşındı: 51+20. Ayırıcı kaldırılınca 3+51+20 tek fiziksel alanda ve ayrı geçmiş anahtarlarında korundu.
+- İki Silver kaynak grubu (51+20), 10 Satış üstü / 20 Satış / 30 Satış altı / 11 Piç olarak dağıtıldı; son grup E1'e gitti. 70/71 eksik net dağıtım reddedildi; tam dağıtım toplamı korudu. Bu tur dört kaynak tank senaryosunun birebir tekrarı değildir.
+- Yerleşimden 2 net Silver eklenince Satış grubu 20→22 oldu; ardından Set ekle formu açıldı, eski panel kilitlenmesi tekrarlanmadı.
+- Set kopyala/yapıştır düğmeleri E7–E9 kodlu stok taşımayan taslak kopya oluşturdu. Sağ ok X=310→311; Delete silme onayını açtı. Kopya kaldırıldı, üç geometri işlemi geri alındı; kayıtlı plan uygulanmadı. Ctrl+V bulut aracının sanal pano kısıtından doğrulanamadı.
+- Düzeltmeler: yavru birleştirme hedefleri yalnız aynı aktif tank/bölmedeki sayılmış açık partiler; işlem değişince eski hedef seçimleri temizlenir. Boylama ortak doğrulaması hem serviste hem onaydan önce çalışır.
+- Konuşulacak akışlar AKIS_NOTLARI.md içinde. Fiziksel telefon, WebGL/3D, 200 tank, ağ kesintisi ve iki bağımsız istemcide eşzamanlı yazma bu turda doğrulanmadı. Açık test kuralları sebebiyle yetki kabulü yapılmış sayılmaz.
+- Geri alma etiketi düzeltmesi: yayımlanmış planla sıralamadan bağımsız içerik karşılaştırılır. Tüm değişiklikler geri alınca plan güncel görünür; temiz yerel kurtarma kopyası da yazılır. Gerçek geometri ve kod sayacı değişiklikleri hâlâ değişiklik sayılır.
+
+## Üretim geçmişi ve kullanım akışı · planlama
+
+- Görüşmede kararlaştırılan çift yaşam döngüsü, 4–7. gün kontrolü, ilk büyütmeye çıkış ölçümü, karışım sonrası analiz sınırı, İş takibi, sade yerleşim modları ve hızlı satış URETIM_GELISIM_PLANI.md içine yazıldı.
+- Kod incelemesi: çift kimlikleri tür kataloğunu gösteriyor; eş değişimi geçmişi yok. Transferde bağımsız ilk çıkış ölçümü yok. Koleksiyonlar tümüyle çekiliyor. estimatedPrice alanı ve satış önerisi zaten mevcut.
+- Bu aşamada yalnız dokümantasyon oluşturuldu; yeni özellik uygulanmadı, Firebase kaydı değiştirilmedi, commit/push/deploy ve uygulama testi yapılmadı.
+
+## Onay sonrası · üretim geçmişi ve hızlı kullanım
+
+- Çiftte tarihli ölüm/satış/emeklilik kapatması ve aynı türde de çalışabilen eş değişimi eklendi. Eski çift kapanır, farklı kodlu yeni çift açılır; yumurta kayıtları eski eşleşmede kalır. Normal düzenleme eş/durum geçmişini değiştiremez.
+- Yeni partiler takip sürümü taşır. İlk kontrol bekliyor/serbest yüzüş/başarısız olarak kaydedilir; sonradan sayım ilk ölçümü değiştirmez. Mevcut adet biliniyorsa ilk kontrol girişi güncel miktarı sıfırlamaz. İlk büyütmeye çıkış net/tahmini miktarı ve kaynak çift/gün/hedefi sabitler. Net toplam farklıysa önce açık sayım düzeltmesi gerekir.
+- Bölme öncesi/sonrası ilk çıkış ve birleştirmede çift sayım engellendi. Karışım tarih aralığı ve kaynak ölçümleri korunur; sonradan kayıp/satış çiftlere kesin oranla dağıtılmaz.
+- İş takibi rotası ve dashboard özeti eklendi. 4–7. gün kontrolü, ertesi güne bırakılan belirsiz sonuç ve üç açık olumsuz sonuca tek inceleme satırı var. Eski belgeler otomatik dönüştürülmez veya uyarı üretmez. Görev erteleme/tamamlama geçmişi ayrı aşama.
+- Yerleşimi düzenle / Balıkları yönet ayrıldı. Balık modunda sürükleme kamera kaydırır, seçim/çift tık korunur; geometri kısayolları ve ekleme araçları gizlenir. Balık paneli tank seçilince açılır, daha geniştir. Temiz uygulanmış planda balık modu, yeni/kirli taslakta düzenleme modu açılır.
+- Satış boyundaki stok grupları kalan adet ve önerilen fiyatla üstte sunulur. Hediye dahil sepetteki miktar öneriden düşer. Mevcut estimatedPrice kullanılır; açık sıfır fiyat korunur.
+- Hareketler ve eşleşme olayları yalnız açılan detayın kimliğiyle sorgulanır. Ana listelerin tam sayfalaması ve özetler henüz yapılmadı.
+- 62 Node testi geçti; bunlardan biri DOM simülasyonunda balık modunda seçim/çift tık, sürükleyerek kaydırma ve geometriyi değiştirmemeyi doğrular. Servis testleri çift yaşam döngüsü, iki ölçüm, belirsiz sonuçlar, karışık yaş ve çift sayım sınırlarını kapsar.
+- Yeni manuel kabul kutuları DEVELOP_V2_TEST_PLANI.md içinde; uygulanan/kalan ayrımı URETIM_GELISIM_PLANI.md içinde. Bu turdaki testler gerçek Firebase/UI/ağ/iki istemci/iPhone/WebGL kabulü değildir. Canlı veriye yazılmadı.
+- Son kontroller: 62/62 Node testi, TypeScript, lint, build-test ve build-pages-firebase geçti. Büyük paket/dinamik import uyarıları sürüyor. Yayın sonrası arayüz kabulü aşağıda ayrıca kaydedilecek.
+
+
+## Yeni üretim sürümü · Pages ve ortak Firebase UI sonucu
+
+Kod revizyonu `488dd900a41e08d7db75d6813e29b7307914a57a`, Pages iş akışı `51813658473`: build ve deploy başarılı. 62 Node testi, TypeScript, lint ve Pages-Firebase izolasyon kontrolü GitHub'da da geçti.
+
+- [x] Temiz yerleşimin balık modunda açılması, set/tank seçimiyle stok paneli; düzenleme modunda geometri formu. Plan değiştirilmedi.
+- [x] QA Üretim 25 (Silver/Silver, E2) → 21 Aralık yumurta → 25 Aralık 4 günlük kontrol işi.
+- [x] İşten serbest yüzüş ve tahmini 500 girişi; bekleyen kontrolün kapanması.
+- [x] İlk büyütmeye tahmini 400 / E3: ilk kontrol 500 ve çıkış 400 ayrı kaldı; otomatik kayıp oluşmadı. Parti geçmişi açılarak okundu.
+- [x] Aynı tür erkek değişimi → QA Üretim 25B. Eski çift kapandı, tarihli geçmiş/sonraki çift bağlantısı korundu. Yavru eski QA Üretim 25'e bağlı kaldı. Yeni yumurta düğmesi yalnız yeni eşleşmede açık.
+- [x] Satış önerisinden E3 Silver 22 × 35 TL seçildi. Sepette 10+2 hediye sonrası öneri 10, toplam 350 TL. Form iptal edildi; yeni satış kaydedilmedi.
+
+QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı. Bu ek tur, üstteki tüm manuel kabulün veya 3D/telefon/yük/eşzamanlılık testlerinin tamamlandığı anlamına gelmez. Ayrıntılar URETIM_GELISIM_PLANI.md içinde.
+
+## Üretim damızlığı · fiyat kapsamı
+
+- Boy grubu ile kullanım amacı ayrıldı. Çift/koloni için `purpose=breeding`, satışa ayrılan damızlık dahil stok için `purpose=sale`. Mevcut belgeler otomatik dönüştürülmedi.
+- Stok ekleme formlarında seçim ve Yerleşim/Stok Yönetimi'nde atomik kullanım amacı değişimi eklendi. Miktar, sayım niteliği, maliyet ve tarihsel stok kimlikleri korunur; amaç değişimi hareket olarak kaydedilir.
+- Dashboard/akvaryum özeti/stok raporu tahmini satış değeri ve potansiyel kârda üretim damızlıklarını dışlar. Hızlı satış önerilerine girmezler. Geçmiş finans belgeleri değişmez; satışlık damızlık fiyat hesabında kalır.
+- Taşıma amacını korur, yeni alım anahtarları farklı amaçları karıştırmaz. Farklı amaçlı grupların sessiz boylama birleşimi ve yavrudan üretim damızlığına satış stoku aktarımı engellendi.
+- 69 otomatik test geçti. TypeScript ve lint geçti. Yeni UI kabulü aşağıda ayrıca kaydedilecek; canlı kayıtlar değiştirilmedi.
+
+## Hacim uyarıları ve üretim takibinin devamı
+
+- Tank geometrisine isteğe bağlı su seviyesi ve kullanıcı adet eşiği; form/panel ve stok işlem ön kontrollerine brüt/geometrik su litresi ile tür/boy/sayım belirsizlik uyarıları eklendi. Evrensel litre/balık kapasitesi üretilmez. Ölçü/yerleşim verisi değiştirilmedi.
+- Boş tanka doğrudan yavru stok aktarımı, tahmini niteliği ve kaynak/yaş aralığını koruma; bilinmeyen yaşlı grupla karışımda belirsizlik işareti eklendi.
+- İş erteleme, inceleme tamamlama, yeniden açma ve gerekçeli durum geçmişi; eski ölçümün orijinalini koruyan sayım düzeltmesi eklendi.
+- Yavru listesinde 50 kayıtlık sunucu cursor sayfalaması ve kısmi analiz kapsam uyarısı var. Yerleşim yalnız açık yavru partilerini sorgular. Çift analizi/iş özetlerinde tüm ilgili kayıt okuması henüz sunucu özetine dönüşmedi; tüm projede sayfalama bitti diye değerlendirilmemeli.
+- Kabul listesi DEVELOP_V2_TEST_PLANI.md, biyolojik sınırlar TANK_WARNINGS.md içindedir. Bu turda canlı veriye ve diğer sohbetin ölçü krokisine yazılmaz. Yeni gerçek UI kabulü ve yayın sonucu doğrulanınca ayrıca kaydedilecek.
+- Son yerel doğrulama: 79/79 Node testi, TypeScript, lint, build-test ve build-pages-firebase geçti. Özel adet eşiği hiçbir yerde otomatik güvenli balık kapasitesi olarak sunulmaz. Büyük JS paket uyarısı sürer.
+- Ek doğrulama: açık serbest yüzen yavrular yerleşim yüküne katıldı, yumurta ve kapanmış parti dışarıda kaldı. 80/80 test, TypeScript, lint ve build-test geçti. İlk CI gönderiminde iki tip/form dosyası eksik olduğundan dağıtım yapılmadı; tamamlanıp kaynak dosyaları uzak ağaçla karşılaştırıldı.
+
+## Yayın ve ekran kabulü
+
+`cf234fc3c0ed1dd66c3d0dd25efee33abc9bc5af` / `51823721075` başarılı. 80 Node testi, TS, lint ve Pages-Firebase derleme/izolasyon GitHub CI'da geçti. Gerçek test UI'da QA Hacim 25 için ertele/yeniden aç, 500 kontrol → 400 büyütme → 100 satış stoku / 300 kalan doğrulandı. E4 paneli stok+yavru toplam 410; ekleme önizlemesi 435; 375 L brüt, 40 cm suyla 300 L ve 51 cm uyarısı görüldü. Geometri denemesi ve 25 balık önizlemesi iptal edildi; plan değiştirilmedi. Ayrıntılı kabul/sınırlar URETIM_GELISIM_PLANI.md içinde.
+
+## Kroki JSON yükleme düzeltmesi
+
+- Ölçü envanteri (kat → oda → bölge → set → raf → tank) ile düz çizim JSON formatı ayrıldı. İkisi de Kroki aç ile alınır; bozuk/uyumsuz dosya açık hata penceresi gösterir. Tarayıcının native confirm penceresi yerine dosya adı, adetler ve belirsizlikleri gösteren uygulama içi önizleme var. Taslakta aç onayına kadar çizim değişmez.
+- Kullanıcının tercihiyle koordinatsız odalar/setler geçici düzende oluşturulur. Bilinen ölçüler ve kaynak etiketleri korunur. Eksik boyutlar yalnız çizimde temsili 60×40×30 ile doldurulur, işaretlenir; litre hesabı ölçü teyidine kadar kapalıdır. Başlangıç bölme sayıları yeni tanklarda korunur; eski stok/bölmeler değişmez.
+- Mevcut ölçü dosyası yerelde 2 kat, 5 alan, 43 set, 202 fiziksel tank ve 12 eksik ölçülü tank olarak doğrulandı. 43 setin kapasite kontrolü geçti. Kullanıcının kaynak JSON'u repoya eklenmedi. 84 Node testi, TS ve lint geçti; Pages sonucu ayrıca doğrulanacak. Kayıtlı ortak plan bu düzeltmeyi hazırlarken değiştirilmedi.
+
+## Raf hesabı
+- Otomatik setlerde tank tabanı yüksekliği ayak, tahta, üst boşluk ve raftaki en yüksek tanktan hesaplanır. Başlangıç ölçüleri 5, 10 ve 20 cm. Boş rafın tank yüksekliği düzenlenebilir.
+- Kayıtlı manuel raflar kendiliğinden değişmez. Yeni yavru odası setlerinde manuel giriş varsayılandır. JSON ayarları içe aktarma ve kopyalamada korunur.
+- Tarayıcıda 390 ve 1366 piksel genişlikte izole form ile FF9 düzenleme, yavru raflarının korunması ve yeni set hesabı denendi.
+
+## 26 Aralık 2026 · Yerleşim editörü ve Kroki 40
+
+- Katı çoğalt ile oda, kapı, set ve tank geometrisi yeni kimliklerle kopyalanıyor. Raf ekleme ve üstte raf çoğaltma ayrı işlemler. Stok ilişkileri kopyalanmıyor.
+- Kat, oda, set ve akvaryum araması, tıklanabilir konum yolu, görünüm değiştirirken tankı geri seçme ve 2D ön yüz işareti eklendi. Yeni tank ve sette başlangıç bölmeleri seçilebiliyor. Üst çubuktaki Akvaryumu böl taslakta eşit bölmeleri, uygulanmış tankta mevcut stok bağlantılı işlemi açıyor.
+- Kroki 40 temelindeki dosyada FF4–FF16 ve O1–O2 çevrildi. FY9 üç rafa çıkarıldı. Yeni iki tank için 200 × 40 × 40 cm ve yedişer göz varsayımıyla 43 set, 201 tank, 231 alan. 39 otomatik ve 4 manuel set doğrulandı.
+- 88 Node testi, TypeScript, lint, test ve Pages derlemeleri geçti. İzole Pages ortamında 1440 ve 390 pikselde içe/dışa aktarma, kat ve raf işlemleri, bölmeli tank ekleme, kaydetme ve yeniden yükleme, uygulama, bölme, arama ve 2D/3D geçişleri denendi.
+- Saha kontrolü bekleyen ölçüler cm cinsinden FF13–FY4 270 (bildirilen en çok 170), K5–kapı 249 (bildirilen 79), FF15–FF17 130, FF10–FF7 115, FF4–FF1 105, FY6–FY2 195, FY7–FY1 180. FF9 yanı kolon ve havuz temsili.
+
+## Test envanterini yeniden başlatma
+- Yerel Pages ve bomakvaryum-test ortamlarında Yeni test envanteri başlat ile yüklenen plan ayrı bir envanterde açılır. Eski tanklar arşivlenir. Kodlar bölge öneki, dosyadaki set sırası, raf ve soldan sağa konuma göre yeniden üretilir. Aktif stok veya üretim bağlantısı varsa uyarı gösterilir; kullanıcı “Anladım, yine de başlat” kutusunu işaretlerse başlatılır. Eski kayıtlar silinmez.
+- Kullanıcı onayı öncesinde eski ve yeni adetler gösterilir. Güncel stok ya da aktif üretim bağlantısı varsa ek onay kutusu işaretlenmeden işlem başlamaz. Normal Kroki aç mevcut sayaçlardan devam eder.
+- İzole tarayıcıda 1440 ve 390 px genişliklerde 403 aktif tank, iptal, 201 tanklı yeni envanter, yeniden yükleme ve tekrarlı işlem denendi. Y1–Y48 dahil bütün kodlar ve geometri karşılaştırıldı. Ortak Firebase ortamına yazılmadı.
+
+## Plan uygulandıktan sonra çalışma modu
+- İlk kurulum, plan güncellemesi ve yeni test envanteri başarıyla tamamlandığında Balıkları yönet açılır. Taslağı kaydet, Vazgeç ve başarısız yazma durumlarında düzenleme sürer.
+- İzole tarayıcıda 1440 ve 390 pikselde ilk uygulama, güncelleme, iptal, taslak kaydı, yazma hatası ve tekrar deneme kontrol edildi.
+
+## Listelerde silme ve toplu silme
+- Tanklar, tank stokları, çiftler, yavru partileri, balıklar, balık kategorileri, satışlar, alışlar, müşteriler, tedarikçiler, giderler, gider kategorileri, tahsilat geçmişi ve kasa hareketlerinde satır silme, onay kutusu, Tümünü seç ve Seçilenleri sil var.
+- Kullanımdaki kayıtlar silinmez ve nedeni gösterilir. Stok yalnız 0 adet, sayılmış, ölümsüz ve satış/alışta geçmiyorsa silinir. Ödemeli, mutabakat bekleyen ve bağlı kasa kısıtları korunur.
+- `tests/delete.cjs` ve yerel Pages modunda stok sayfası kontrol edildi. Diğer sayfalar tarayıcıda tek tek denenmedi. Ortak Firebase ortamında silme izinleri doğrulanmadı.
+- Not: Aynı klasörde ikinci bir Vite sunucusu açmak ortak `node_modules/.vite` önbelleğini bozar; çalışan sunucuda 3D görünüm `504` verir.
+
+## Modal işlem düğmeleri
+- Form ile sarılı modallarda (balık ekle/taşı/sat, gider kategorisi, aylık gider) alttaki düğmeler kırpılıyordu. Ortak `bom-editor` stilinde düzeltildi.
+- Yerel Pages statik derlemesinde 390 ve 1280 px genişlikte balık ekle ile diğer ekleme modalları denendi. Tahsilat, kısmi ödeme ve düzenleme modalları ayrıca açılmadı; bunlarda düğmeler formun içinde değil.

@@ -16,12 +16,16 @@ export interface SaleItem {
   total: number;
   profit?: number; // Kar (total - (soldQuantity * unitCost))
   profitMargin?: number; // Kar marjı yüzdesi
+  stockId?: string;
+  sectionId?: string;
+  grade?: string;
   tankId?: string; // NEW: tank where fish come from
   tankName?: string; // NEW: tank name for display
 }
 
 export interface Sale {
   id?: string;
+  inventoryVersion?: number;
   customerId: string;
   customerName: string;
   date: Timestamp;
@@ -32,7 +36,7 @@ export interface Sale {
   notes?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
-  
+
   // NEW: Payment tracking fields
   paidAmount?: number;
   remainingAmount?: number;

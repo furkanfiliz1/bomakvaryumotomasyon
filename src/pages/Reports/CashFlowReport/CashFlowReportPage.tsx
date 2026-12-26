@@ -1,13 +1,14 @@
+import { ResponsiveTable } from '../components/ResponsiveTable';
+import { Workspace, group, usePeriod, FilterBar, matchesSearch } from 'src/components/Workspace';
+import { inPeriod } from 'src/utils/reportPeriod';
 import {
   Box,
   CircularProgress,
   Typography,
-  useTheme,
   Grid,
   Card,
   CardContent,
   Button,
-  Table,
   TableBody,
   TableCell,
   TableContainer,
@@ -26,6 +27,7 @@ import { Download } from '@mui/icons-material';
 
 const formatDateTime = (date: Date): string => {
   return new Date(date).toLocaleString('tr-TR', {
+    timeZone: 'Europe/Istanbul',
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -35,11 +37,10 @@ const formatDateTime = (date: Date): string => {
 };
 
 const CashFlowReportPage = () => {
-  const theme = useTheme();
   const notice = useNotice();
 
   const [loading, setLoading] = useState(false);
-  const [transactions, setTransactions] = useState<CashTransaction[]>([]);
+  const [allTransactions, setTransactions] = useState<CashTransaction[]>([]);
 
   const loadData = async () => {
     setLoading(true);
@@ -65,6 +66,13 @@ const CashFlowReportPage = () => {
   }, []);
 
   // İşlemleri tarihe göre sırala
+  const [query, setQuery] = useState('');
+  const { period } = usePeriod();
+  const transactions = allTransactions.filter(
+    (x) =>
+      inPeriod(x.createdAt, period) &&
+      matchesSearch(query, x.username, x.description, x.type === 'income' ? 'Gelir' : 'Gider'),
+  );
   const sortedTransactions = [...transactions].sort((a, b) => {
     const dateA = new Date(a.createdAt || 0);
     const dateB = new Date(b.createdAt || 0);
@@ -119,115 +127,127 @@ const CashFlowReportPage = () => {
 
   return (
     <Box sx={{ p: 3 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, color: theme.palette.dark?.[800] || '#000', mb: 0.5 }}>
-            Kasa Raporu
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Nakit akışı ve kasa bakiye geçmişi
-          </Typography>
-        </Box>
-        <Button variant="outlined" startIcon={<Download />} onClick={handleExport} disabled={transactions.length === 0}>
-          CSV İndir
-        </Button>
-      </Box>
+      <Workspace
+        title="Kasa Raporu"
+        action={
+          <Button
+            variant="outlined"
+            startIcon={<Download />}
+            onClick={handleExport}
+            disabled={transactions.length === 0}
+          >
+            CSV İndir
+          </Button>
+        }
+        filters={<FilterBar query={query} setQuery={setQuery} />}
+        label="Dönem"
+        count={transactions.length}
+        loading={loading}
+        series={[
+          group(
+            'Kullanıcı bazında net akış',
+            transactions,
+            (x) => x.username,
+            (x) => (x.type === 'income' ? x.amount : -x.amount),
+          ),
+        ]}
+      >
+        <Grid container spacing={2} sx={{ mb: 3 }}>
+          <Grid item xs={12} sm={6} md={3}>
+            <ReportCard
+              title="Dönem farkı"
+              value={currentBalance}
+              subtitle={`${transactions.length} işlem`}
+              color={currentBalance >= 0 ? 'success' : 'error'}
+            />
+          </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <ReportCard
+              title="Toplam Gelir"
+              value={totalIncome}
+              subtitle={`${transactions.filter((t) => t.type === 'income').length} işlem`}
+              color="info"
+            />
+          </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <ReportCard
+              title="Toplam Gider"
+              value={totalExpense}
+              subtitle={`${transactions.filter((t) => t.type === 'expense').length} işlem`}
+              color="warning"
+            />
+          </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <ReportCard
+              title="Net Akış"
+              value={totalIncome - totalExpense}
+              subtitle="Gelir - Gider"
+              color={totalIncome - totalExpense >= 0 ? 'success' : 'error'}
+            />
+          </Grid>
+        </Grid>
 
-      <Grid container spacing={3} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={6} md={3}>
-          <ReportCard
-            title="Mevcut Bakiye"
-            value={currentBalance}
-            subtitle={`${transactions.length} işlem`}
-            color={currentBalance >= 0 ? 'success' : 'error'}
-          />
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <ReportCard
-            title="Toplam Gelir"
-            value={totalIncome}
-            subtitle={`${transactions.filter((t) => t.type === 'income').length} işlem`}
-            color="info"
-          />
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <ReportCard
-            title="Toplam Gider"
-            value={totalExpense}
-            subtitle={`${transactions.filter((t) => t.type === 'expense').length} işlem`}
-            color="warning"
-          />
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <ReportCard
-            title="Net Akış"
-            value={totalIncome - totalExpense}
-            subtitle="Gelir - Gider"
-            color={totalIncome - totalExpense >= 0 ? 'success' : 'error'}
-          />
-        </Grid>
-      </Grid>
-
-      <Card>
-        <CardContent>
-          <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
-            Kasa Hareketleri
-          </Typography>
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small">
-              <TableHead>
-                <TableRow sx={{ bgcolor: 'grey.100' }}>
-                  <TableCell sx={{ fontWeight: 600 }}>Tarih</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="center">
-                    Tip
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    Tutar
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Açıklama</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    Bakiye
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {transactionsWithBalance.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} align="center" sx={{ py: 3 }}>
-                      <Typography color="text.secondary">Kasa hareketi bulunamadı</Typography>
+        <Card>
+          <CardContent>
+            <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
+              Kasa Hareketleri
+            </Typography>
+            <TableContainer component={Paper} variant="outlined">
+              <ResponsiveTable size="small">
+                <TableHead>
+                  <TableRow sx={{ bgcolor: 'grey.100' }}>
+                    <TableCell sx={{ fontWeight: 600 }}>Tarih</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="center">
+                      Tip
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      Tutar
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>Açıklama</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      Bakiye
                     </TableCell>
                   </TableRow>
-                ) : (
-                  transactionsWithBalance.map((item, index) => (
-                    <TableRow key={index} hover>
-                      <TableCell>{formatDateTime(new Date(item.createdAt || 0))}</TableCell>
-                      <TableCell align="center">
-                        <Chip
-                          label={item.type === 'income' ? 'Gelir' : 'Gider'}
-                          size="small"
-                          color={item.type === 'income' ? 'success' : 'error'}
-                        />
-                      </TableCell>
-                      <TableCell align="right">
-                        <Typography color={item.type === 'income' ? 'success.main' : 'error.main'} fontWeight={600}>
-                          {item.type === 'income' ? '+' : '-'}
-                          {formatTurkishCurrency(item.amount)}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>{item.description || '-'}</TableCell>
-                      <TableCell align="right">
-                        <Typography color={item.balance >= 0 ? 'text.primary' : 'error.main'} fontWeight={600}>
-                          {formatTurkishCurrency(item.balance)}
-                        </Typography>
+                </TableHead>
+                <TableBody>
+                  {transactionsWithBalance.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={5} align="center" sx={{ py: 3 }}>
+                        <Typography color="text.secondary">Kasa hareketi bulunamadı</Typography>
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </CardContent>
-      </Card>
+                  ) : (
+                    transactionsWithBalance.map((item, index) => (
+                      <TableRow key={index} hover>
+                        <TableCell>{formatDateTime(new Date(item.createdAt || 0))}</TableCell>
+                        <TableCell align="center">
+                          <Chip
+                            label={item.type === 'income' ? 'Gelir' : 'Gider'}
+                            size="small"
+                            color={item.type === 'income' ? 'success' : 'error'}
+                          />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Typography color={item.type === 'income' ? 'success.main' : 'error.main'} fontWeight={600}>
+                            {item.type === 'income' ? '+' : '-'}
+                            {formatTurkishCurrency(item.amount)}
+                          </Typography>
+                        </TableCell>
+                        <TableCell>{item.description || '-'}</TableCell>
+                        <TableCell align="right">
+                          <Typography color={item.balance >= 0 ? 'text.primary' : 'error.main'} fontWeight={600}>
+                            {formatTurkishCurrency(item.balance)}
+                          </Typography>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </ResponsiveTable>
+            </TableContainer>
+          </CardContent>
+        </Card>
+      </Workspace>
     </Box>
   );
 };

@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Icon } from '@components';
 import { Box, MenuItem, Select, Tooltip, Typography, alpha, styled } from '@mui/material';
 import get from 'lodash/get';
@@ -38,6 +39,7 @@ export const CustomSelect = styled(Select)(({ theme, error, size }) => ({
 }));
 
 export default function InputSelect(props: IInputSelect) {
+  const inputId = useId();
   const {
     name,
     form,
@@ -91,11 +93,12 @@ export default function InputSelect(props: IInputSelect) {
                   </Box>
                 </Tooltip>
               )}
-              <CustomInputLabel label={label} />
+              <CustomInputLabel htmlFor={inputId} id={inputId + '-label'} label={label} />
             </Box>
             <CustomSelect
               style={{ marginTop: '-4px' }}
-              id={name}
+              id={inputId}
+              labelId={inputId + '-label'}
               inputRef={ref}
               size={size}
               sx={{ width: '100%' }}
@@ -146,13 +149,15 @@ export default function InputSelect(props: IInputSelect) {
               }}
               disabled={disabled || readonly}
               inputProps={{ readOnly: readonly }}
-              variant="outlined">
+              variant="outlined"
+            >
               {showSelectOption && (
                 <MenuItem
                   title={showSelectOptionText}
                   id="select-placeholder"
                   key="select-placeholder"
-                  value={PLACEHOLDER_VALUE}>
+                  value={PLACEHOLDER_VALUE}
+                >
                   <Box
                     component="div"
                     sx={{
@@ -161,7 +166,8 @@ export default function InputSelect(props: IInputSelect) {
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap',
                       ...PLACEHOLDER_TEXT_STYLES,
-                    }}>
+                    }}
+                  >
                     {showSelectOptionText}
                   </Box>
                 </MenuItem>
@@ -172,10 +178,12 @@ export default function InputSelect(props: IInputSelect) {
                   title={getLabel(option)}
                   id={getValue(option)}
                   key={getValue(option)}
-                  value={getValue(option)}>
+                  value={getValue(option)}
+                >
                   <Box
                     component="div"
-                    sx={{ width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    sx={{ width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                  >
                     {getLabel(option)}
                   </Box>
                 </MenuItem>

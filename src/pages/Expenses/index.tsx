@@ -1,89 +1,103 @@
-import {
-  Box,
-  Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  Typography,
-  useTheme,
-  CircularProgress,
-  IconButton,
-  Chip,
-  Drawer,
-  Badge,
-  Stack,
-  Card,
-  CardContent,
-  Grid,
-  Divider,
-} from '@mui/material';
-import EditIcon from '@mui/icons-material/Edit';
-import DeleteIcon from '@mui/icons-material/Delete';
-import FilterListIcon from '@mui/icons-material/FilterList';
+import { useExpenseCategories } from '../../hooks/useExpenseCategories';
+import { categoryKey, categoryLabel as labelCategory, categoryFilters } from '../../utils/expenseCategories';
+import { oneByOne, useBulkDelete } from '../../hooks/useDelete';
+import { Link } from 'react-router-dom';
+import { Alert } from '@mui/material';
+import { customerService } from '../../services/customerService';
+import { Customer } from '../../types/customer';
+import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
+import { displayDate, calendarMonth, calendarDay } from 'src/utils/reportPeriod';
+import { Workspace, FilterBar, matchesSearch, usePeriod, group } from 'src/components/Workspace';
+import { inPeriod } from 'src/utils/reportPeriod';
+import { useQuickEntry } from '../../hooks/useQuickEntry';
+import { dayNumber } from '../../utils/reportPeriod';
+import { formatTurkishCurrency as currency } from '../../utils/currency';
+import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, useTheme } from '@mui/material';
 import { useState, useEffect, useMemo } from 'react';
 import { Form, useNotice } from '@components';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
-import { createExpenseSchema, createExpenseFilterSchema, ExpenseFormData } from './expenses.validation';
+import {
+  paymentTypeOptions,
+  createExpenseSchema,
+  createExpenseFilterSchema,
+  ExpenseFormData,
+} from './expenses.validation';
 import { expenseService } from '../../services/expenseService';
 import { Expense } from '../../types/expense';
 import { userService } from '../../services/userService';
 import { User } from '../../types/user';
-import useResponsive from '../../hooks/useResponsive';
 
 const ExpensesPage = () => {
   const theme = useTheme();
   const notice = useNotice();
-  const isMobile = useResponsive('down', 'sm') ?? false;
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
-  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
+  const catalog = useExpenseCategories();
+  const activeOptions = useMemo(
+    () => catalog.categories.filter((c) => c.isActive).map((c) => ({ id: c.name, name: c.name })),
+    [catalog.categories],
+  );
+  const filterOptions = useMemo(
+    () =>
+      categoryFilters(
+        activeOptions,
+        expenses.map((e) => e.category),
+      ),
+    [activeOptions, expenses],
+  );
+  const editOptions = useMemo(() => {
+    const current = expenses.find((e) => e.id === editingExpenseId)?.category;
+    return current && !activeOptions.some((c) => c.id === current)
+      ? [...activeOptions, { id: current, name: labelCategory(current) + ' (eski kayıt)' }]
+      : activeOptions;
+  }, [activeOptions, expenses, editingExpenseId]);
   // Load users
   useEffect(() => {
     const loadUsers = async () => {
       try {
         const data = await userService.getAllUsers();
-        console.log('✅ Loaded users:', data);
         setUsers(data);
       } catch (error) {
         console.error('❌ Users loading error:', error);
       }
     };
     loadUsers();
+    customerService
+      .getAllCustomers()
+      .then(setCustomers)
+      .catch((e) => console.error('Müşteri listesi alınamadı', e));
   }, []);
 
   // Create dynamic schema with user options
   const expenseSchema = useMemo(() => {
     const userOptions = users.map((user) => ({ id: user.id, name: user.username }));
-    console.log('📝 User options for schema:', userOptions);
-    return createExpenseSchema(userOptions);
-  }, [users]);
+    return createExpenseSchema(
+      userOptions,
+      customers.filter((c) => c.id).map((c) => ({ id: c.id!, name: c.name })),
+      editOptions,
+    );
+  }, [users, customers, editOptions]);
 
   // Create filter schema with user options
   const expenseFilterSchema = useMemo(() => {
     const userOptions = users.map((user) => ({ id: user.id, name: user.username }));
-    return createExpenseFilterSchema(userOptions);
-  }, [users]);
+    return createExpenseFilterSchema(userOptions, filterOptions);
+  }, [users, filterOptions]);
 
   // Filter Form
   const filterForm = useForm({
-    defaultValues: { category: '', paymentType: '', userId: '', startDate: '', endDate: '' },
+    defaultValues: { relatedPartyId: '', category: '', paymentType: '', userId: '', startDate: '', endDate: '' },
     resolver: yupResolver(expenseFilterSchema),
   });
 
+  const relatedPartyId = filterForm.watch('relatedPartyId');
   const filterCategory = filterForm.watch('category');
   const filterPaymentType = filterForm.watch('paymentType');
   const filterUserId = filterForm.watch('userId');
@@ -94,20 +108,24 @@ const ExpensesPage = () => {
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (filterCategory) count++;
+    if (relatedPartyId) count++;
     if (filterPaymentType) count++;
     if (filterUserId) count++;
     if (filterStartDate) count++;
     if (filterEndDate) count++;
     return count;
-  }, [filterCategory, filterPaymentType, filterUserId, filterStartDate, filterEndDate]);
+  }, [relatedPartyId, filterCategory, filterPaymentType, filterUserId, filterStartDate, filterEndDate]);
 
   // Filtered expenses based on form filters
-  const filteredExpenses = useMemo(() => {
+  const [query, setQuery] = useState('');
+  const { period } = usePeriod();
+  const matchedRows = useMemo(() => {
     let filtered = [...expenses];
 
+    if (relatedPartyId) filtered = filtered.filter((x) => x.relatedPartyId === relatedPartyId);
     // Filter by category
     if (filterCategory) {
-      filtered = filtered.filter((expense) => expense.category === filterCategory);
+      filtered = filtered.filter((expense) => categoryKey(expense.category) === filterCategory);
     }
 
     // Filter by payment type
@@ -127,7 +145,7 @@ const ExpensesPage = () => {
           expense.date && typeof expense.date === 'object' && 'toDate' in expense.date
             ? (expense.date as { toDate: () => Date }).toDate()
             : new Date(expense.date as unknown as string);
-        return expenseDate >= new Date(filterStartDate);
+        return dayNumber(expenseDate) >= dayNumber(filterStartDate);
       });
     }
 
@@ -138,17 +156,34 @@ const ExpensesPage = () => {
           expense.date && typeof expense.date === 'object' && 'toDate' in expense.date
             ? (expense.date as { toDate: () => Date }).toDate()
             : new Date(expense.date as unknown as string);
-        return expenseDate <= new Date(filterEndDate);
+        return dayNumber(expenseDate) <= dayNumber(filterEndDate);
       });
     }
 
     return filtered;
-  }, [expenses, filterCategory, filterPaymentType, filterUserId, filterStartDate, filterEndDate]);
+  }, [expenses, relatedPartyId, filterCategory, filterPaymentType, filterUserId, filterStartDate, filterEndDate]);
+  const filteredExpenses = useMemo(
+    () =>
+      matchedRows.filter(
+        (r) =>
+          inPeriod(r.date, period) &&
+          matchesSearch(
+            query,
+            r.description,
+            r.category,
+            r.userName,
+            r.paymentType,
+            customers.find((c) => c.id === r.relatedPartyId)?.name,
+          ),
+      ),
+    [matchedRows, period, query, customers],
+  );
 
   // Add Form
   const addForm = useForm<ExpenseFormData>({
     defaultValues: {
-      date: new Date().toISOString().split('T')[0],
+      date: calendarDay(new Date()),
+      relatedPartyId: '',
       category: '',
       amount: 0,
       paymentType: '',
@@ -161,7 +196,8 @@ const ExpensesPage = () => {
   // Edit Form
   const editForm = useForm<ExpenseFormData>({
     defaultValues: {
-      date: new Date().toISOString().split('T')[0],
+      date: calendarDay(new Date()),
+      relatedPartyId: '',
       category: '',
       amount: 0,
       paymentType: '',
@@ -201,39 +237,22 @@ const ExpensesPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleDeleteExpense = async (id: string) => {
-    try {
-      setLoading(true);
-      await expenseService.deleteExpense(id);
-
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Gider silindi',
-        buttonTitle: 'Tamam',
-      });
-
-      await loadExpenses();
-    } catch (error) {
-      console.error('❌ Expense delete error:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Gider silinirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const bulkDelete = useBulkDelete<Expense>(
+    (x) => x.description || x.category,
+    oneByOne((id) => expenseService.deleteExpense(id)),
+    loadExpenses,
+  );
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleAddExpense = async (values: any) => {
     try {
+      if (catalog.error || catalog.loading || !activeOptions.some((c) => c.id === values.category))
+        throw Error('Aktif gider kategorisi seçin.');
       setLoading(true);
       const selectedUser = users.find((u) => u.id === values.userId);
       await expenseService.addExpense({
         date: new Date(values.date),
+        relatedPartyId: values.relatedPartyId || '',
         category: values.category,
         amount: Number(values.amount),
         description: values.description || '',
@@ -269,7 +288,8 @@ const ExpensesPage = () => {
     setEditingExpenseId(expense.id || null);
     const date = expense.date?.toDate ? expense.date.toDate() : new Date();
     editForm.reset({
-      date: date.toISOString().split('T')[0],
+      date: calendarDay(date),
+      relatedPartyId: expense.relatedPartyId || '',
       category: expense.category,
       amount: expense.amount,
       paymentType: expense.paymentType || '',
@@ -288,6 +308,7 @@ const ExpensesPage = () => {
       const selectedUser = users.find((u) => u.id === values.userId);
       await expenseService.updateExpense(editingExpenseId, {
         date: new Date(values.date),
+        relatedPartyId: values.relatedPartyId || '',
         category: values.category,
         amount: Number(values.amount),
         description: values.description || '',
@@ -320,341 +341,175 @@ const ExpensesPage = () => {
     }
   };
 
-  const formatDate = (timestamp: unknown) => {
-    if (!timestamp) return '-';
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const date = (timestamp as any).toDate ? (timestamp as any).toDate() : new Date(timestamp as any);
-    return date.toLocaleDateString('tr-TR');
-  };
-
-  const getCategoryLabel = (category: string) => {
-    const labels: { [key: string]: string } = {
-      kira: 'Kira',
-      elektrik: 'Elektrik',
-      yem: 'Yem',
-      malzeme: 'Malzeme',
-      kargo: 'Kargo',
-      diğer: 'Diğer',
-    };
-    return labels[category] || category;
-  };
-
-  const getCategoryColor = (category: string) => {
-    const colors: { [key: string]: 'primary' | 'success' | 'info' | 'warning' | 'error' | 'default' } = {
-      kira: 'error',
-      elektrik: 'warning',
-      yem: 'success',
-      malzeme: 'info',
-      kargo: 'primary',
-      diğer: 'default',
-    };
-    return colors[category] || 'default';
-  };
+  const categoryLabel = (x: Expense) =>
+    activeOptions.find((o) => categoryKey(o.id) === categoryKey(x.category))?.name || labelCategory(x.category);
+  const paymentLabel = (x: Expense) => paymentTypeOptions.find((o) => o.id === x.paymentType)?.name || x.paymentType;
+  const expenseTotal = filteredExpenses.reduce((n, x) => n + Number(x.amount), 0);
+  useQuickEntry(() => setOpenDialog(true));
 
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
-      {loading && (
-        <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
-          <CircularProgress />
-        </Box>
+      {!catalog.loading && (catalog.error || !activeOptions.length) && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          Gider kategorileri {catalog.error ? 'okunamadı' : 'henüz tanımlı değil'}.{' '}
+          <Link to="/expense-categories">Gider kategorilerini yönet</Link>
+        </Alert>
       )}
-
-      <Box
-        sx={{
-          display: 'flex',
-          flexDirection: { xs: 'column', sm: 'row' },
-          justifyContent: 'space-between',
-          alignItems: { xs: 'stretch', sm: 'center' },
-          gap: 2,
-          mb: 2,
-        }}>
-        <Typography variant={isMobile ? 'h5' : 'h4'} sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
-          Giderler
-        </Typography>
-        <Stack direction={isMobile ? 'column' : 'row'} spacing={1} sx={{ width: { xs: '100%', sm: 'auto' } }}>
-          <Badge badgeContent={activeFilterCount} color="primary">
-            <Button
-              variant="outlined"
-              color="primary"
-              startIcon={<FilterListIcon />}
-              onClick={() => setFilterDrawerOpen(true)}
-              size="small"
-              fullWidth={isMobile}>
-              Filtreler
-            </Button>
-          </Badge>
-          {activeFilterCount > 0 && (
-            <Button
-              variant="text"
-              color="error"
-              onClick={() =>
-                filterForm.reset({ category: '', paymentType: '', userId: '', startDate: '', endDate: '' })
-              }
-              size="small"
-              fullWidth={isMobile}>
-              Temizle
-            </Button>
-          )}
+      <Workspace
+        title="Giderler"
+        label="Gider tarihi"
+        loading={loading}
+        count={filteredExpenses.length}
+        total={'Toplam ' + currency(expenseTotal)}
+        series={[
+          group('Kategoriye göre gider', filteredExpenses, categoryLabel, (x) => x.amount),
+          group(
+            'Aylık giderler',
+            filteredExpenses,
+            (x) => calendarMonth(x.date),
+            (x) => x.amount,
+          ),
+          group('Ödeme tipi', filteredExpenses, paymentLabel, (x) => x.amount),
+          group(
+            'Kullanıcı giderleri',
+            filteredExpenses,
+            (x) => x.userName,
+            (x) => x.amount,
+          ),
+        ]}
+        action={
           <Button
             variant="contained"
+            disabled={catalog.loading || !!catalog.error || !activeOptions.length}
             onClick={() => setOpenDialog(true)}
-            size="small"
-            fullWidth={isMobile}
-            sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}>
-            Yeni Gider Ekle
+          >
+            ＋ Yeni gider
           </Button>
-        </Stack>
-      </Box>
-
-      {/* Filter Drawer */}
-      <Drawer anchor="right" open={filterDrawerOpen} onClose={() => setFilterDrawerOpen(false)}>
-        <Box sx={{ width: { xs: '100vw', sm: 400 }, p: { xs: 2, sm: 3 } }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-            <Typography variant="h6" sx={{ fontWeight: 600 }}>
-              Filtreler
-            </Typography>
-          </Box>
-          <Form
-            key={`filter-form-${users.length}`}
-            form={filterForm}
-            schema={expenseFilterSchema}
-            onSubmit={(e) => e.preventDefault()}
-          />
-          <Box sx={{ mt: 3, display: 'flex', gap: 2 }}>
-            <Button
-              variant="outlined"
-              onClick={() =>
-                filterForm.reset({ category: '', paymentType: '', userId: '', startDate: '', endDate: '' })
-              }
-              fullWidth>
-              Temizle
-            </Button>
-            <Button variant="contained" onClick={() => setFilterDrawerOpen(false)} fullWidth>
-              Uygula
-            </Button>
-          </Box>
-        </Box>
-      </Drawer>
-
-      {isMobile ? (
-        <Stack spacing={2}>
-          {filteredExpenses.length === 0 ? (
-            <Paper sx={{ p: 3 }}>
-              <Typography color="text.secondary" align="center">
-                {expenses.length === 0 ? 'Henüz gider kaydı bulunmamaktadır' : 'Filtreye uygun gider bulunamadı'}
-              </Typography>
-            </Paper>
-          ) : (
-            filteredExpenses.map((expense) => (
-              <Card key={expense.id} variant="outlined">
-                <CardContent>
-                  <Grid container spacing={2}>
-                    <Grid item xs={12}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="subtitle2" color="text.secondary">
-                          Tarih
-                        </Typography>
-                        <Typography variant="caption">{formatDate(expense.date)}</Typography>
-                      </Box>
-                    </Grid>
-                    <Grid item xs={12}>
-                      <Divider />
-                    </Grid>
-                    <Grid item xs={12}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="subtitle2" color="text.secondary">
-                          Kategori
-                        </Typography>
-                        <Chip
-                          label={getCategoryLabel(expense.category)}
-                          color={getCategoryColor(expense.category)}
-                          size="small"
-                        />
-                      </Box>
-                    </Grid>
-                    <Grid item xs={12}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="subtitle2" color="text.secondary">
-                          Tutar
-                        </Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {expense.amount?.toFixed(2)} ₺
-                        </Typography>
-                      </Box>
-                    </Grid>
-                    <Grid item xs={12}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="subtitle2" color="text.secondary">
-                          Ödeme Tipi
-                        </Typography>
-                        <Typography variant="body2">{expense.paymentType || '-'}</Typography>
-                      </Box>
-                    </Grid>
-                    <Grid item xs={12}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="subtitle2" color="text.secondary">
-                          Kullanıcı
-                        </Typography>
-                        <Typography variant="body2">{expense.userName || '-'}</Typography>
-                      </Box>
-                    </Grid>
-                    <Grid item xs={12}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
-                        <Typography variant="subtitle2" color="text.secondary">
-                          Açıklama
-                        </Typography>
-                        <Typography variant="body2" sx={{ textAlign: 'right', maxWidth: '60%' }}>
-                          {expense.description || '-'}
-                        </Typography>
-                      </Box>
-                    </Grid>
-                    <Grid item xs={12}>
-                      <Stack direction="row" spacing={1}>
-                        <Button
-                          fullWidth
-                          variant="outlined"
-                          color="primary"
-                          startIcon={<EditIcon />}
-                          onClick={() => handleEditExpense(expense)}>
-                          Düzenle
-                        </Button>
-                        <Button
-                          fullWidth
-                          variant="outlined"
-                          color="error"
-                          startIcon={<DeleteIcon />}
-                          onClick={() => expense.id && handleDeleteExpense(expense.id)}>
-                          Sil
-                        </Button>
-                      </Stack>
-                    </Grid>
-                  </Grid>
-                </CardContent>
-              </Card>
-            ))
+        }
+        filters={
+          <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
+            <select aria-label="Müşteri" {...filterForm.register('relatedPartyId')}>
+              <option value="">Tüm müşteriler</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Kategori" {...filterForm.register('category')}>
+              <option value="">Kategori</option>
+              {filterOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Ödeme tipi" {...filterForm.register('paymentType')}>
+              <option value="">Ödeme tipi</option>
+              {paymentTypeOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Kullanıcı" {...filterForm.register('userId')}>
+              <option value="">Kullanıcı</option>
+              {users.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.username}
+                </option>
+              ))}
+            </select>
+            <input
+              aria-label="Başlangıç tarihi"
+              title="Başlangıç tarihi"
+              type="date"
+              {...filterForm.register('startDate')}
+            />
+            <input aria-label="Bitiş tarihi" title="Bitiş tarihi" type="date" {...filterForm.register('endDate')} />
+          </FilterBar>
+        }
+      >
+        <RecordTable
+          rows={filteredExpenses}
+          columns={[
+            ['Açıklama', (x) => x.description || '—', (x) => x.description],
+            ['Tarih', (x) => displayDate(x.date), (x) => calendarDay(x.date)],
+            ['Kategori', (x) => <span className="bom-tag warm">{categoryLabel(x)}</span>, categoryLabel],
+            ['Müşteri', (x) => customers.find((c) => c.id === x.relatedPartyId)?.name || '—'],
+            ['Ödeme', paymentLabel],
+            ['Kullanıcı', (x) => x.userName, (x) => x.userName],
+            ['Tutar', (x) => <b>{currency(x.amount)}</b>, (x) => x.amount],
+          ]}
+          actions={(x) => (
+            <RecordActions edit={() => handleEditExpense(x)} remove={() => bulkDelete.remove([x])} />
           )}
-        </Stack>
-      ) : (
-        <TableContainer component={Paper}>
-          <Table>
-            <TableHead sx={{ backgroundColor: theme.palette.grey[100] }}>
-              <TableRow>
-                <TableCell sx={{ fontWeight: 600 }}>Tarih</TableCell>
-                <TableCell sx={{ fontWeight: 600 }}>Kategori</TableCell>
-                <TableCell sx={{ fontWeight: 600 }} align="right">
-                  Tutar
-                </TableCell>
-                <TableCell sx={{ fontWeight: 600 }}>Ödeme Tipi</TableCell>
-                <TableCell sx={{ fontWeight: 600 }}>Kullanıcı</TableCell>
-                <TableCell sx={{ fontWeight: 600 }}>Açıklama</TableCell>
-                <TableCell sx={{ fontWeight: 600 }} align="right">
-                  İşlemler
-                </TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {filteredExpenses.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} sx={{ textAlign: 'center', py: 3 }}>
-                    <Typography color={theme.palette.grey[600]}>
-                      {expenses.length === 0 ? 'Henüz gider kaydı bulunmamaktadır' : 'Filtreye uygun gider bulunamadı'}
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filteredExpenses.map((expense) => (
-                  <TableRow key={expense.id}>
-                    <TableCell>{formatDate(expense.date)}</TableCell>
-                    <TableCell>
-                      <Chip
-                        label={getCategoryLabel(expense.category)}
-                        color={getCategoryColor(expense.category)}
-                        size="small"
-                      />
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 600 }}>
-                      {expense.amount?.toFixed(2)} ₺
-                    </TableCell>
-                    <TableCell>{expense.paymentType || '-'}</TableCell>
-                    <TableCell>{expense.userName || '-'}</TableCell>
-                    <TableCell>{expense.description || '-'}</TableCell>
-                    <TableCell align="right">
-                      <IconButton
-                        size="small"
-                        color="primary"
-                        onClick={() => handleEditExpense(expense)}
-                        sx={{ mr: 1 }}>
-                        <EditIcon fontSize="small" />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        color="error"
-                        onClick={() => expense.id && handleDeleteExpense(expense.id)}>
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      )}
-
-      {/* Add/Edit Dialog */}
-      <Dialog
-        open={openDialog}
-        onClose={() => {
-          setOpenDialog(false);
-          setEditingExpenseId(null);
-          addForm.reset();
-          editForm.reset();
-        }}
-        maxWidth="sm"
-        fullWidth
-        fullScreen={isMobile}>
-        <DialogTitle sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
-          {editingExpenseId ? 'Gider Güncelle' : 'Yeni Gider Ekle'}
-        </DialogTitle>
-        <DialogContent sx={{ pt: 3 }}>
-          <Form
-            key={`expense-form-${users.length}-${editingExpenseId || 'new'}`}
-            form={editingExpenseId ? editForm : addForm}
-            schema={expenseSchema}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (editingExpenseId) {
-                editForm.handleSubmit(handleUpdateExpense)();
-              } else {
-                addForm.handleSubmit(handleAddExpense)();
+          bulk={bulkDelete}
+        />
+        <Dialog
+          className="bom-editor"
+          open={openDialog}
+          onClose={() => {
+            setOpenDialog(false);
+            setEditingExpenseId(null);
+            addForm.reset();
+            editForm.reset();
+          }}
+          maxWidth="sm"
+          fullWidth
+        >
+          <DialogTitle sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
+            {editingExpenseId ? 'Gider Güncelle' : 'Yeni Gider Ekle'}
+          </DialogTitle>
+          <DialogContent sx={{ pt: 3 }}>
+            <Form
+              key={`expense-form-${users.length}-${editingExpenseId || 'new'}`}
+              form={editingExpenseId ? editForm : addForm}
+              schema={expenseSchema}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (editingExpenseId) {
+                  editForm.handleSubmit(handleUpdateExpense)();
+                } else {
+                  addForm.handleSubmit(handleAddExpense)();
+                }
+              }}
+            />
+          </DialogContent>
+          <DialogActions sx={{ p: 2 }}>
+            <Button
+              onClick={() => {
+                setOpenDialog(false);
+                setEditingExpenseId(null);
+                addForm.reset();
+                editForm.reset();
+              }}
+            >
+              İptal
+            </Button>
+            <Button
+              onClick={() => {
+                if (editingExpenseId) {
+                  editForm.handleSubmit(handleUpdateExpense)();
+                } else {
+                  addForm.handleSubmit(handleAddExpense)();
+                }
+              }}
+              disabled={
+                loading ||
+                catalog.loading ||
+                !!catalog.error ||
+                (!editingExpenseId && !activeOptions.length) ||
+                addForm.formState.isSubmitting ||
+                editForm.formState.isSubmitting
               }
-            }}
-          />
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button
-            onClick={() => {
-              setOpenDialog(false);
-              setEditingExpenseId(null);
-              addForm.reset();
-              editForm.reset();
-            }}>
-            İptal
-          </Button>
-          <Button
-            onClick={() => {
-              if (editingExpenseId) {
-                editForm.handleSubmit(handleUpdateExpense)();
-              } else {
-                addForm.handleSubmit(handleAddExpense)();
-              }
-            }}
-            variant="contained"
-            sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}>
-            {editingExpenseId ? 'Güncelle' : 'Ekle'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+              variant="contained"
+            >
+              {editingExpenseId ? 'Güncelle' : 'Ekle'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      </Workspace>
     </Box>
   );
 };

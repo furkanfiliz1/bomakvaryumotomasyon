@@ -1,105 +1,119 @@
 import { db } from '../config/firebase';
 import {
   collection,
-  addDoc,
-  getDocs,
-  deleteDoc,
   doc,
-  updateDoc,
+  getDocs,
+  onSnapshot,
+  runTransaction,
   Timestamp,
-  query,
-  orderBy,
+  type Transaction,
+  type DocumentData,
 } from 'firebase/firestore';
-import { Expense } from '../types/expense';
-import { cashService } from './cashService';
+import type { Expense, ExpenseFormData } from '../types/expense';
+import { calendarMonth } from '../utils/reportPeriod';
+import { monthlyCategory, recorded, type MonthlyExpense } from '../utils/monthlyExpenses';
 
-const COLLECTION_NAME = 'expenses';
-
+type Input = ExpenseFormData & { userName?: string };
+const ref = (id: string) => doc(db, 'expenses', id);
+const cashRef = (id: string) => doc(db, 'cash_transactions', 'expense-' + id);
+const duplicate = 'Bu ay bu gider kaydedilmiş. Ek bir gider için Giderler sayfasını kullanın.';
+function rows(docs: { id: string; data: () => DocumentData }[]): Expense[] {
+  return docs
+    .map((d) => {
+      const e = d.data();
+      return {
+        ...e,
+        id: d.id,
+        amount: Number(e.amount) || 0,
+        category: e.category || 'diğer',
+        description: e.description || '',
+        userName: e.userName || '',
+        userId: e.userId || '',
+        monthKey: e.monthKey || calendarMonth(e.date),
+        year: Number(e.year) || 0,
+      } as Expense;
+    })
+    .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+}
+function fields(input: Input) {
+  const monthKey = calendarMonth(input.date),
+    amount = Number(input.amount);
+  if (!monthKey || !input.category || !Number.isFinite(amount) || amount <= 0 || !input.userId)
+    throw Error('Gider için tarih, kategori, kullanıcı ve pozitif tutar gerekli.');
+  if (input.paymentType === 'nakit' && !input.userName) throw Error('Nakit işlem için kullanıcı seçin.');
+  return {
+    date: Timestamp.fromDate(input.date),
+    monthKey,
+    year: Number(monthKey.slice(0, 4)),
+    category: input.category,
+    amount,
+    description: input.description || '',
+    paymentType: input.paymentType || '',
+    relatedPartyId: input.relatedPartyId || '',
+    userId: input.userId,
+    userName: input.userName || '',
+  };
+}
+// A pointer serializes quick entries from separate clients. Normal purchases of feed etc. can repeat.
+async function reserve(tx: Transaction, data: ReturnType<typeof fields>, id: string, quick?: MonthlyExpense['id']) {
+  const category = monthlyCategory(data);
+  if (quick && (category !== quick || data.monthKey !== calendarMonth(new Date())))
+    throw Error('Gideri ve güncel ayı kontrol edin.');
+  if (!category) return;
+  const key = doc(db, 'expenseMonths', data.monthKey + '-' + category);
+  const last = (await tx.get(key)).data()?.expenseId;
+  if (quick && last && recorded((await tx.get(ref(last))).data(), data.monthKey, quick)) throw Error(duplicate);
+  tx.set(key, { expenseId: id, monthKey: data.monthKey, category });
+}
+function syncCash(tx: Transaction, id: string, data: ReturnType<typeof fields>, createdAt: Timestamp) {
+  if (data.paymentType === 'nakit') {
+    tx.set(cashRef(id), {
+      expenseId: id,
+      userId: data.userId,
+      username: data.userName,
+      amount: data.amount,
+      type: 'expense',
+      createdAt,
+      description: 'Gider · ' + data.category + ' · ' + (data.description || 'Açıklama yok'),
+    });
+  } else tx.delete(cashRef(id));
+}
 export const expenseService = {
-  // Gider Ekleme
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  async addExpense(expense: any): Promise<string> {
-    const date = expense.date;
-    const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-    const year = date.getFullYear();
-
-    const docRef = await addDoc(collection(db, COLLECTION_NAME), {
-      date: Timestamp.fromDate(expense.date),
-      monthKey,
-      year,
-      category: expense.category,
-      amount: Number(expense.amount),
-      description: expense.description || '',
-      paymentType: expense.paymentType || '',
-      relatedPartyId: expense.relatedPartyId || '',
-      userId: expense.userId || '',
-      userName: expense.userName || '',
-      createdAt: Timestamp.now(),
-      createdBy: expense.userId || '',
+  watchExpenses(accept: (values: Expense[]) => void, fail: (e: Error) => void) {
+    return onSnapshot(collection(db, 'expenses'), (snapshot) => accept(rows(snapshot.docs)), fail);
+  },
+  async getAllExpenses() {
+    return rows((await getDocs(collection(db, 'expenses'))).docs);
+  },
+  async addExpense(input: Input, quick?: MonthlyExpense['id']): Promise<string> {
+    const data = fields(input),
+      expense = doc(collection(db, 'expenses'));
+    if (quick && (await this.getAllExpenses()).some((e) => recorded(e, data.monthKey, quick))) throw Error(duplicate);
+    await runTransaction(db, async (tx) => {
+      const now = Timestamp.now();
+      await reserve(tx, data, expense.id, quick);
+      tx.set(expense, { ...data, createdAt: now, createdBy: data.userId, linkedCash: true });
+      if (data.paymentType === 'nakit') syncCash(tx, expense.id, data, now);
     });
-
-    // Ödeme tipi nakit ise kasadan düş
-    if (expense.paymentType === 'nakit' && expense.userId && expense.userName) {
-      await cashService.addTransaction({
-        userId: expense.userId,
-        username: expense.userName,
-        amount: Number(expense.amount),
-        type: 'expense',
-        description: `Gider: ${expense.category} - ${expense.description || 'Açıklama yok'}`,
-      });
-    }
-
-    return docRef.id;
+    return expense.id;
   },
-
-  // Gider Güncelleme
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  async updateExpense(id: string, data: any): Promise<void> {
-    const docRef = doc(db, COLLECTION_NAME, id);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const updateData: any = { ...data };
-
-    if (data.date) {
-      const date = data.date;
-      updateData.date = Timestamp.fromDate(date);
-      updateData.monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      updateData.year = date.getFullYear();
-    }
-
-    await updateDoc(docRef, updateData);
-  },
-
-  // Gider Silme
-  async deleteExpense(id: string): Promise<void> {
-    const docRef = doc(db, COLLECTION_NAME, id);
-    await deleteDoc(docRef);
-  },
-
-  // Tüm Giderleri Getirme
-  async getAllExpenses(): Promise<Expense[]> {
-    const q = query(collection(db, COLLECTION_NAME), orderBy('createdAt', 'desc'));
-    const querySnapshot = await getDocs(q);
-
-    const expenses: Expense[] = [];
-    querySnapshot.forEach((doc) => {
-      const data = doc.data();
-      expenses.push({
-        id: doc.id,
-        date: data.date,
-        monthKey: data.monthKey || '',
-        year: Number(data.year) || 0,
-        category: data.category || 'diğer',
-        amount: Number(data.amount) || 0,
-        description: data.description || '',
-        paymentType: data.paymentType || '',
-        relatedPartyId: data.relatedPartyId || '',
-        userId: data.userId || '',
-        userName: data.userName || '',
-        createdAt: data.createdAt,
-        createdBy: data.createdBy || '',
-      });
+  async updateExpense(id: string, input: Input) {
+    const data = fields(input);
+    await runTransaction(db, async (tx) => {
+      const old = (await tx.get(ref(id))).data();
+      if (!old) throw Error('Gider bulunamadı.');
+      await reserve(tx, data, id);
+      tx.update(ref(id), data);
+      if (old.linkedCash && (old.paymentType === 'nakit' || data.paymentType === 'nakit'))
+        syncCash(tx, id, data, old.createdAt || Timestamp.now());
     });
-
-    return expenses;
+  },
+  async deleteExpense(id: string) {
+    await runTransaction(db, async (tx) => {
+      const old = (await tx.get(ref(id))).data();
+      if (!old) return;
+      if (old.linkedCash && old.paymentType === 'nakit') tx.delete(cashRef(id));
+      tx.delete(ref(id));
+    });
   },
 };

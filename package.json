@@ -4,8 +4,10 @@
   "version": "0.0.0",
   "type": "commonjs",
   "scripts": {
-    "start-test": "vite --mode test --port 3000 --open --host",
+    "start-test": "vite --mode pages-firebase --base / --port 3000 --open --host",
     "build-test": "vite build --mode test",
+    "build-pages": "vite build --mode pages",
+    "build-pages-firebase": "vite build --mode pages-firebase",
     "start-qa": "vite --mode qa --port 3000 --open --host",
     "build-qa": "vite build --mode qa",
     "start-demo": "vite --mode demo --port 3000 --open",
@@ -77,7 +79,8 @@
     "utf8": "^3.0.0",
     "xlsx": "^0.18.5",
     "yup": "^1.2.0",
-    "yup-locales": "^1.2.18"
+    "yup-locales": "^1.2.18",
+    "three": "0.170.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.1.4",

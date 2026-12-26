@@ -1,0 +1,1176 @@
+import type { QueryDocumentSnapshot } from 'firebase/firestore';
+import { productionTaskService } from '../../services/productionTaskService';
+import { ProductionTaskDialog } from './ProductionTaskDialog';
+import type { ProductionTaskState } from '../../types/breeding';
+import type { ProductionTask } from '../../utils/breeding';
+import { includedInSaleValue } from '../../utils/stockPurpose';
+import {
+  locations,
+  destination,
+  locationKey,
+  locationName,
+  stockLabel,
+  resolveSection,
+  grades,
+} from '../../utils/partitions';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  MenuItem,
+  TextField,
+} from '@mui/material';
+import Add from '@mui/icons-material/Add';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { Form } from '@components';
+import { useForm } from 'react-hook-form';
+import { yupResolver } from '@hookform/resolvers/yup';
+import yup from '@validation';
+import * as fields from 'src/components/common/Form/schemas/_common';
+import { SchemaInputType } from 'src/components/common/Form/enums';
+import { FilterBar, Summary, Workspace, group, matchesSearch, usePeriod } from 'src/components/Workspace';
+import { RecordActions, RecordTable } from 'src/components/shared/RecordTable';
+import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
+import { deleteRecords } from 'src/services/deleteService';
+import { breedingService, BatchAction, MovementInput } from 'src/services/breedingService';
+import { fishService } from 'src/services/fishService';
+import { tankService } from 'src/services/tankService';
+import {
+  BreedingPair,
+  CountKind,
+  FryBatch,
+  FryMovement,
+  SpawnEvent,
+  PairLifecycleEvent,
+  PairEndReason,
+  FryCheck,
+} from 'src/types/breeding';
+import { Fish } from 'src/types/fish';
+import { Tank, TankStock } from 'src/types/tank';
+import {
+  batchCount,
+  countLabels,
+  daysSince,
+  pairPerformance,
+  pairEndLabels,
+  productionTasks,
+  visibleProductionTasks,
+  effectiveFirstCheck,
+  effectiveGrowout,
+} from 'src/utils/breeding';
+import { calendarDay, displayDate, inPeriod } from 'src/utils/reportPeriod';
+
+const stages = { eggs: 'Yumurta', growing: 'Büyütme', ready: 'Satışa hazır', closed: 'Kapalı' };
+const actions: Record<BatchAction, string> = {
+  count: 'Sayım',
+  loss: 'Kayıp',
+  transfer: 'Tank değiştir',
+  swim: 'Serbest yüzüş',
+  ready: 'Satışa hazır',
+  close: 'Partiyi kapat',
+  split: 'Boylama / böl',
+  stock: 'Satış stokuna aktar',
+  merge: 'Partileri birleştir',
+  check: 'İlk kontrol sonucu',
+  growout: 'İlk büyütmeye çıkış',
+  correctCheck: 'İlk kontrol sayımını düzelt',
+  correctGrowout: 'Büyütmeye çıkış sayımını düzelt',
+};
+type Mode = 'pair' | 'spawn' | 'endPair' | 'replaceMale' | 'replaceFemale' | BatchAction;
+type Editor = { mode: Mode; pair?: BreedingPair; batch?: FryBatch; id: string };
+type Data = {
+  pairs: BreedingPair[];
+  batches: FryBatch[];
+  events: SpawnEvent[];
+  tanks: Tank[];
+  fishes: Fish[];
+  stocks: TankStock[];
+  taskStates: ProductionTaskState[];
+};
+const empty: Data = {
+  pairs: [],
+  batches: [],
+  events: [],
+  tanks: [],
+  fishes: [],
+  stocks: [],
+  taskStates: [],
+};
+const stageName = (batch: FryBatch) => stages[batch.stage] || 'Bilinmeyen';
+function age(day: string | null | undefined) {
+  const n = daysSince(day);
+  return n == null ? '—' : n + ' gün';
+}
+export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' }) {
+  const [data, setData] = useState<Data>(empty);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const navState = useLocation().state;
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('');
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [taskEditor, setTaskEditor] = useState<{ task: ProductionTask; status: ProductionTaskState['status'] }>();
+  const [showHandled, setShowHandled] = useState(false);
+  const { period } = usePeriod();
+  const pageCursor = useRef<QueryDocumentSnapshot>();
+  const generation = useRef(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const navigate = useNavigate();
+  const load = useCallback(async () => {
+    const request = ++generation.current;
+    setLoading(true);
+    setLoadingMore(false);
+    try {
+      const [pairs, batchPage, events, tanks, fishes, stocks, taskStates] = await Promise.all([
+        breedingService.getPairs(),
+        view === 'fry'
+          ? breedingService.getBatchesPage(period)
+          : breedingService.getBatches().then((rows) => ({ rows, cursor: undefined, hasMore: false })),
+        breedingService.getEvents(),
+        tankService.getAllTanks(),
+        fishService.getAllFishes(),
+        tankService.getAllTankStocks(),
+        view === 'work' ? productionTaskService.getStates() : Promise.resolve([]),
+      ]);
+      if (request !== generation.current) return;
+      pageCursor.current = batchPage.cursor;
+      setHasMore(batchPage.hasMore);
+      setData({ pairs, batches: batchPage.rows, events, tanks, fishes, stocks, taskStates });
+      setError('');
+    } catch (e) {
+      if (request === generation.current) setError(e instanceof Error ? e.message : 'Üretim kayıtları yüklenemedi.');
+    } finally {
+      if (request === generation.current) setLoading(false);
+    }
+  }, [view, period]);
+  const pairReason = useDeleteBlocks('pair', data.pairs);
+  const batchReason = useDeleteBlocks('batch', data.batches);
+  const pairDelete = useBulkDelete<BreedingPair>(
+    (p) => 'Çift ' + p.pairCode,
+    (ids) => deleteRecords('pair', ids),
+    load,
+  );
+  const batchDelete = useBulkDelete<FryBatch>(
+    (b) => b.pairCode + ' · ' + b.fishTypeName,
+    (ids) => deleteRecords('batch', ids),
+    load,
+  );
+  async function moreBatches() {
+    if (loadingMore || loading || !hasMore) return;
+    const request = generation.current;
+    setLoadingMore(true);
+    try {
+      const page = await breedingService.getBatchesPage(period, pageCursor.current);
+      if (request !== generation.current) return;
+      pageCursor.current = page.cursor;
+      setHasMore(page.hasMore);
+      setData((old) => ({
+        ...old,
+        batches: [...new Map([...old.batches, ...page.rows].map((b) => [b.id, b])).values()],
+      }));
+      setError('');
+    } catch (e) {
+      if (request === generation.current) setError(e instanceof Error ? e.message : 'Sonraki sayfa yüklenemedi.');
+    } finally {
+      if (request === generation.current) setLoadingMore(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useEffect(() => {
+    setQuery(view === 'pairs' ? navState?.pairCode || '' : '');
+    setStatus('');
+    setEditor(null);
+  }, [view, navState?.pairCode]);
+  const pairs = data.pairs
+    .filter(
+      (p) =>
+        matchesSearch(query, p.pairCode, p.maleFishName, p.femaleFishName) &&
+        (!status || (p.isActive ? 'active' : 'inactive') === status),
+    )
+    .sort((a, b) => a.pairCode.localeCompare(b.pairCode, 'tr', { numeric: true }));
+  const batches = data.batches
+    .filter(
+      (b) =>
+        b.schemaVersion === 1 &&
+        inPeriod(b.eggCollectedOn, period) &&
+        matchesSearch(query, b.pairCode, b.fishTypeName, b.id) &&
+        (!status || b.stage === status),
+    )
+    .sort((a, b) => b.eggCollectedOn.localeCompare(a.eggCollectedOn));
+  const listed = batches.filter((b) => b.stage !== 'closed');
+  const tankName = (id?: string | null, slot?: string) =>
+    id
+      ? locationName(
+          data.tanks.find((t) => t.id === id),
+          slot,
+        )
+      : 'Atanmadı';
+  const lastEgg = (pairId: string) =>
+    data.events
+      .filter((e) => e.schemaVersion === 1 && e.pairId === pairId && e.eggCollectedOn)
+      .map((e) => e.eggCollectedOn!)
+      .sort()
+      .slice(-1)[0];
+  const open = (mode: Mode, pair?: BreedingPair, batch?: FryBatch) =>
+    setEditor({ mode, pair, batch, id: breedingService.newId() });
+  const legacyEvents = data.events.filter((e) => e.schemaVersion !== 1).length;
+  if (view === 'work') {
+    const rawTasks = productionTasks(data.batches, data.pairs);
+    const tasks = (showHandled ? rawTasks : visibleProductionTasks(rawTasks, data.taskStates)).filter((t) =>
+      matchesSearch(query, t.pairCode, t.label),
+    );
+    return (
+      <Box sx={{ p: 3 }}>
+        <h1>İş takibi</h1>
+        <p>
+          Yumurta alımından 4–7 gün sonra kontrol. Sonuç girilmeyen kayıt başarısız sayılmaz. Bu liste dönem
+          filtresinden bağımsızdır.
+        </p>
+        {error && <Alert severity="error">{error}</Alert>}
+        <Button disabled={loading} onClick={load}>
+          Yenile
+        </Button>
+        <Box sx={{ display: 'flex', gap: 1, my: 2, flexWrap: 'wrap' }}>
+          <TextField label="İşlerde ara" size="small" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Button aria-pressed={showHandled} onClick={() => setShowHandled((v) => !v)}>
+            {showHandled ? 'Yalnız bekleyenler' : 'Ertelenen / tamamlanan işleri göster'}
+          </Button>
+        </Box>
+        <RecordTable
+          rows={tasks}
+          columns={[
+            ['Çift', (t) => t.pairCode],
+            ['İş', (t) => t.label],
+            [
+              'Tank',
+              (t) => {
+                const b = data.batches.find((b) => b.id === t.batchId);
+                return b ? tankName(b.tankId, b.sectionId) : '—';
+              },
+            ],
+            ['Son işlem notu', (t) => data.taskStates.find((s) => s.taskId === t.id)?.note || '—'],
+            ['Yumurta alımından beri', (t) => (t.age == null ? '—' : `${t.age} gün`)],
+            [
+              'Durum',
+              (t) => {
+                const state = data.taskStates.find((s) => s.taskId === t.id);
+                return state?.status === 'done'
+                  ? 'İnceleme tamamlandı'
+                  : state?.status === 'snoozed'
+                    ? 'Ertelendi · ' + displayDate(state.until)
+                    : t.overdue
+                      ? 'Kontrol bekliyor'
+                      : 'Kontrol zamanı';
+              },
+            ],
+          ]}
+          actions={(t) => (
+            <>
+              <Button
+                onClick={() =>
+                  t.kind === 'check'
+                    ? open(
+                        'check',
+                        undefined,
+                        data.batches.find((b) => b.id === t.batchId),
+                      )
+                    : navigate('/breeding-pairs', { state: { pairCode: t.pairCode } })
+                }
+              >
+                {t.kind === 'check' ? 'Sonucu gir' : 'Çiftlere git'}
+              </Button>
+              <Button onClick={() => setTaskEditor({ task: t, status: 'snoozed' })}>Ertele</Button>
+              {t.kind === 'review' && (
+                <Button onClick={() => setTaskEditor({ task: t, status: 'done' })}>İncelemeyi tamamla</Button>
+              )}
+              {data.taskStates.some((s) => s.taskId === t.id && s.status !== 'open') && (
+                <Button onClick={() => setTaskEditor({ task: t, status: 'open' })}>Yeniden aç</Button>
+              )}
+            </>
+          )}
+        />
+        {!loading && !tasks.length && !error && (
+          <Alert severity="success">{query ? 'Aramana uyan bekleyen iş yok.' : 'Bekleyen üretim kontrolü yok.'}</Alert>
+        )}
+        {taskEditor && (
+          <ProductionTaskDialog
+            {...taskEditor}
+            close={() => setTaskEditor(undefined)}
+            done={() => {
+              setTaskEditor(undefined);
+              void load();
+            }}
+          />
+        )}
+        {editor && (
+          <BreedingEditor
+            key={editor.id}
+            editor={editor}
+            data={data}
+            close={() => setEditor(null)}
+            done={() => {
+              setEditor(null);
+              void load();
+            }}
+          />
+        )}
+      </Box>
+    );
+  }
+
+  return (
+    <Box sx={{ p: 3 }}>
+      {error && (
+        <Alert severity="error" action={<Button onClick={load}>Tekrar dene</Button>}>
+          {error}
+        </Alert>
+      )}
+      {view === 'fry' && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          {data.batches.length} parti yüklendi. Arama, liste ve analiz yalnız yüklenen kayıtları kapsar.
+          {hasMore ? (
+            <Button disabled={loadingMore || loading} onClick={moreBatches}>
+              {loadingMore ? 'Yükleniyor…' : 'Sonraki 50 partiyi yükle'}
+            </Button>
+          ) : (
+            ' Seçilen dönemin tüm partileri yüklendi.'
+          )}
+        </Alert>
+      )}
+      <Workspace
+        title={view === 'pairs' ? 'Damızlık çiftler' : 'Yavru takibi'}
+        label={view === 'pairs' ? 'Üretim dönemi' : 'Yumurta alma tarihi'}
+        loading={loading}
+        count={view === 'pairs' ? pairs.length : batches.length}
+        action={
+          view === 'pairs' ? (
+            <Button variant="contained" startIcon={<Add />} onClick={() => open('pair')}>
+              Yeni çift
+            </Button>
+          ) : (
+            <Button variant="contained" onClick={() => navigate('/breeding-pairs')}>
+              Çiftten yumurta kaydet
+            </Button>
+          )
+        }
+        filters={
+          <FilterBar query={query} setQuery={setQuery} active={Number(!!status)} clear={() => setStatus('')}>
+            <TextField
+              select
+              size="small"
+              label="Durum"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              sx={{ minWidth: 170 }}
+            >
+              <MenuItem value="">Tümü</MenuItem>
+              {view === 'pairs'
+                ? [
+                    <MenuItem key="a" value="active">
+                      Aktif
+                    </MenuItem>,
+                    <MenuItem key="p" value="inactive">
+                      Pasif
+                    </MenuItem>,
+                  ]
+                : Object.entries(stages).map(([key, label]) => (
+                    <MenuItem key={key} value={key}>
+                      {label}
+                    </MenuItem>
+                  ))}
+            </TextField>
+          </FilterBar>
+        }
+        summary={
+          <Summary
+            items={
+              view === 'pairs'
+                ? [
+                    ['Çift', pairs.length],
+                    ['Aktif', pairs.filter((p) => p.isActive).length],
+                  ]
+                : [
+                    ['Açık parti', listed.length],
+                    [
+                      'Net adet',
+                      listed
+                        .filter((b) => b.countKind === 'exact')
+                        .reduce((n, b) => n + (b.quantity || 0), 0)
+                        .toLocaleString('tr-TR'),
+                    ],
+                    [
+                      'Tahmini adet',
+                      '≈ ' +
+                        listed
+                          .filter((b) => b.countKind === 'estimated')
+                          .reduce((n, b) => n + (b.quantity || 0), 0)
+                          .toLocaleString('tr-TR'),
+                    ],
+                    ['Sayılmamış parti', listed.filter((b) => b.countKind === 'unknown').length],
+                  ]
+            }
+          />
+        }
+        series={
+          view === 'pairs'
+            ? [
+                group('Çift durumu', pairs, (p) => (p.isActive ? 'Aktif' : 'Pasif')),
+                group('Erkek türü', pairs, (p) => p.maleFishName),
+                group(
+                  'Serbest yüzüş gözlenen yumurtalar',
+                  pairs,
+                  (p) => p.pairCode,
+                  (p) => pairPerformance(p.id, data.batches, period).swimming,
+                  false,
+                ),
+                group(
+                  'Büyütmeye çıkan · net',
+                  pairs,
+                  (p) => p.pairCode,
+                  (p) => pairPerformance(p.id, data.batches, period).exact,
+                  false,
+                ),
+                group(
+                  'Büyütmeye çıkan · tahmini',
+                  pairs,
+                  (p) => p.pairCode,
+                  (p) => pairPerformance(p.id, data.batches, period).estimated,
+                  false,
+                ),
+              ]
+            : [
+                group('Aşama · parti sayısı', batches, stageName),
+                group(
+                  'Net yavru · tür',
+                  listed.filter((b) => b.countKind === 'exact'),
+                  (b) => b.fishTypeName,
+                  (b) => b.quantity || 0,
+                  false,
+                ),
+                group(
+                  'Tahmini yavru · tür',
+                  listed.filter((b) => b.countKind === 'estimated'),
+                  (b) => b.fishTypeName,
+                  (b) => b.quantity || 0,
+                  false,
+                ),
+              ]
+        }
+      >
+        {!!legacyEvents && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            {legacyEvents} eski yavrulama kaydı mevcut. Alanları doğrulanana kadar yeni parti ve yaş hesaplarına dahil
+            edilmiyor.
+          </Alert>
+        )}
+        {view === 'pairs' ? (
+          <RecordTable
+            rows={pairs}
+            columns={[
+              ['Çift', (p) => p.pairCode, (p) => p.pairCode],
+              ['Erkek', (p) => p.maleFishName],
+              ['Dişi', (p) => p.femaleFishName],
+              ['Tank', (p) => tankName(p.tankId, p.sectionId)],
+              ['Son yumurta', (p) => displayDate(lastEgg(p.id))],
+              ['Durum', (p) => (p.isActive ? 'Aktif' : p.endReason ? pairEndLabels[p.endReason] : 'Pasif')],
+              [
+                'İlk kontrol',
+                (p) => {
+                  const m = pairPerformance(p.id, data.batches, period);
+                  return `${m.swimming}/${m.checked} serbest yüzüş · ${m.pending} sonuç bekliyor`;
+                },
+              ],
+              [
+                'Büyütmeye çıkan',
+                (p) => {
+                  const m = pairPerformance(p.id, data.batches, period);
+                  return `${m.exact.toLocaleString('tr-TR')} net · ≈ ${m.estimated.toLocaleString('tr-TR')}`;
+                },
+              ],
+            ]}
+            actions={(p) => (
+              <>
+                <IconButton
+                  aria-label={'Çift ' + p.pairCode + ' yumurta kaydı'}
+                  title="Yumurta aldım"
+                  disabled={!p.isActive}
+                  onClick={() => open('spawn', p)}
+                >
+                  <Add />
+                </IconButton>
+                <RecordActions
+                  edit={() => open('pair', p)}
+                  remove={() => pairDelete.remove([p])}
+                  removeReason={pairReason(p)}
+                />
+              </>
+            )}
+            bulk={{ ...pairDelete, reason: pairReason }}
+            detail={(p) => (
+              <>
+                <p>{p.notes || 'Not yok.'}</p>
+                {(() => {
+                  const m = pairPerformance(p.id, data.batches, period);
+                  return (
+                    <p>
+                      {m.checked}/{m.total} kaynak partide kontrol sonucu · {m.growoutCount} çıkış ölçümü · Serbest
+                      yüzüşten büyütmeye {m.minAge == null ? '—' : `${m.minAge}–${m.maxAge} gün`}. Net ve tahmini
+                      adetler ayrıdır; karışım sonrası kayıplar bu çifte yazılmaz.
+                    </p>
+                  );
+                })()}
+                {p.previousPairId && (
+                  <p>
+                    Önceki eşleşme · {data.pairs.find((x) => x.id === p.previousPairId)?.pairCode || p.previousPairId}
+                  </p>
+                )}
+                {p.nextPairId && (
+                  <p>Sonraki eşleşme · {data.pairs.find((x) => x.id === p.nextPairId)?.pairCode || p.nextPairId}</p>
+                )}
+                <PairHistory pair={p} />
+                {p.isActive && (
+                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+                    <Button onClick={() => open('replaceMale', p)}>Erkeği değiştir</Button>
+                    <Button onClick={() => open('replaceFemale', p)}>Dişiyi değiştir</Button>
+                    <Button color="warning" onClick={() => open('endPair', p)}>
+                      Eşleşmeyi kapat
+                    </Button>
+                  </Box>
+                )}
+
+                <Button
+                  onClick={() => {
+                    navigate('/fry-batches');
+                  }}
+                >
+                  Yavru takibine git
+                </Button>
+              </>
+            )}
+          />
+        ) : (
+          <RecordTable
+            rows={batches}
+            columns={[
+              ['Parti', (b) => b.id.slice(0, 8)],
+              ['Çift', (b) => b.pairCode, (b) => b.pairCode],
+              ['Tür', (b) => b.fishTypeName],
+              ['Yumurta alımı', (b) => displayDate(b.eggCollectedOn), (b) => b.eggCollectedOn],
+              ['Yumurta alımından beri', (b) => (b.mixedAges ? 'Karışık yaş' : age(b.eggCollectedOn))],
+              ['Serbest yüzüş yaşı', (b) => (b.mixedAges ? 'Karışık yaş' : age(b.freeSwimmingOn))],
+              ['Adet', batchCount, (b) => b.quantity ?? -1],
+              ['Sayım', (b) => countLabels[b.countKind]],
+              ['Tank', (b) => tankName(b.tankId, b.sectionId)],
+              ['Aşama', stageName],
+            ]}
+            actions={(b) => (
+              <>
+                <Button
+                  size="small"
+                  disabled={b.stage === 'closed' && !b.growoutCheckpoint && !b.firstCheck}
+                  onClick={() =>
+                    open(
+                      b.stage === 'closed' ? (b.growoutCheckpoint ? 'correctGrowout' : 'correctCheck') : 'count',
+                      undefined,
+                      b,
+                    )
+                  }
+                >
+                  İşlem
+                </Button>
+                <RecordActions remove={() => batchDelete.remove([b])} removeReason={batchReason(b)} />
+              </>
+            )}
+            bulk={{ ...batchDelete, reason: batchReason }}
+            detail={(b) => (
+              <>
+                <p>{b.notes || 'Not yok.'}</p>
+                {effectiveFirstCheck(b) && (
+                  <p>
+                    {b.parentBatchId ? 'Kaynak partinin ilk kontrolü' : 'İlk kontrol'} ·{' '}
+                    {displayDate(effectiveFirstCheck(b)!.date)} ·{' '}
+                    {effectiveFirstCheck(b)!.outcome === 'swimming'
+                      ? 'Serbest yüzüş gözlendi'
+                      : 'Başarısız sonuç bildirildi'}{' '}
+                    · {batchCount(effectiveFirstCheck(b)!)}
+                  </p>
+                )}
+                {effectiveGrowout(b) && (
+                  <p>
+                    İlk büyütmeye çıkış · {displayDate(effectiveGrowout(b)!.date)} · {batchCount(effectiveGrowout(b)!)}
+                  </p>
+                )}
+                {b.eggCollectedThrough && b.mixedAges && (
+                  <p>
+                    Kaynak yumurta tarih aralığı · {displayDate(b.eggCollectedOn)} –{' '}
+                    {displayDate(b.eggCollectedThrough)}
+                  </p>
+                )}
+                {b.sourceBatchIds && <p>Kaynak partiler · {b.sourceBatchIds.join(', ')}</p>}
+                {b.eggQuantity != null && (
+                  <p>
+                    İlk yumurta sayımı · {b.eggCountKind === 'estimated' ? '≈ ' : ''}
+                    {b.eggQuantity}
+                  </p>
+                )}
+                {b.parentBatchId && <p>Ana parti · {b.parentBatchId}</p>}
+                <BatchHistory batch={b} />
+              </>
+            )}
+          />
+        )}
+        <Alert severity="info" sx={{ mt: 2 }}>
+          Yavru partileri satış stokundan ayrı izlenir. Satış stokuna aktarım, parti adedini azaltır. Yumurta sayısı ve
+          yavru sayısı aynı aşamanın ölçümü değildir. İlk kontrol uyarıları yeni oluşturulan partiler içindir; eski
+          kayıtlara otomatik sonuç eklenmez.
+        </Alert>
+      </Workspace>
+      {editor && (
+        <BreedingEditor
+          key={editor.id}
+          editor={editor}
+          data={data}
+          close={() => setEditor(null)}
+          done={() => {
+            setEditor(null);
+            void load();
+          }}
+        />
+      )}
+    </Box>
+  );
+}
+
+function BreedingEditor({
+  editor,
+  data,
+  close,
+  done,
+}: {
+  editor: Editor;
+  data: Data;
+  close: () => void;
+  done: () => void;
+}) {
+  const [mode, setMode] = useState<Mode>(editor.mode);
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const operation = useRef(editor.id);
+  const [error, setError] = useState('');
+  const pair = editor.pair,
+    batch = editor.batch;
+  const replacement = mode === 'replaceMale' || mode === 'replaceFemale';
+  const lifecycle = replacement || mode === 'endPair';
+  const pairFields = mode === 'pair' || replacement;
+  const select = (options: { id: string; name: string }[], label: string, visible: boolean) =>
+    fields.select(options, 'string', ['id', 'name']).label(label).meta({ visible });
+  const schema = yup.object({
+    pairCode: fields.text.label('Çift kodu').meta({ visible: pairFields }),
+    maleFishId: select(
+      data.fishes.map((f) => ({ id: f.id!, name: f.name })),
+      'Erkek türü',
+      pairFields,
+    ),
+    femaleFishId: select(
+      data.fishes.map((f) => ({ id: f.id!, name: f.name })),
+      'Dişi türü',
+      pairFields,
+    ),
+    active: select(
+      [
+        { id: 'yes', name: 'Aktif' },
+        { id: 'no', name: 'Pasif' },
+      ],
+      'Durum',
+      mode === 'pair' && !pair,
+    ),
+    endReason: select(
+      Object.entries(pairEndLabels)
+        .filter(([id]) => !id.endsWith('replaced'))
+        .map(([id, name]) => ({ id, name })),
+      'Kapanış nedeni',
+      mode === 'endPair',
+    ),
+    outcome: select(
+      [
+        { id: 'swimming', name: 'Serbest yüzüş gözlendi' },
+        { id: 'pending', name: 'Henüz belli değil / tekrar kontrol' },
+        { id: 'failed', name: 'Çıkış başarısız' },
+      ],
+      'Kontrol sonucu',
+      mode === 'check',
+    ),
+    fishTypeId: select(
+      data.fishes.map((f) => ({ id: f.id!, name: f.name })),
+      'Yavru türü',
+      mode === 'spawn',
+    ),
+    date: fields.text
+      .label(
+        mode === 'spawn'
+          ? 'Yumurtayı aldığım gün'
+          : lifecycle
+            ? 'Değişim / kapanış günü'
+            : mode === 'check'
+              ? 'Kontrol günü'
+              : 'Serbest yüzüş başlangıcı',
+      )
+      .meta({
+        type: SchemaInputType.date,
+        visible: mode === 'spawn' || mode === 'swim' || lifecycle || mode === 'check',
+      }),
+    tankId: select(
+      locations(data.tanks),
+      'Tank',
+      pairFields || ['spawn', 'transfer', 'split', 'growout', 'stock'].includes(mode),
+    ),
+    quantity: fields.number
+      .nullable()
+      .label(
+        mode === 'spawn' ? 'Yumurta adedi (isteğe bağlı)' : mode === 'count' ? 'Güncel toplam yavru adedi' : 'Adet',
+      )
+      .meta({
+        visible: [
+          'spawn',
+          'count',
+          'loss',
+          'split',
+          'stock',
+          'check',
+          'growout',
+          'correctCheck',
+          'correctGrowout',
+        ].includes(mode),
+      }),
+    countKind: select(
+      Object.entries(countLabels)
+        .filter(([key]) => mode === 'spawn' || key !== 'unknown')
+        .map(([id, name]) => ({ id, name })),
+      'Sayım türü',
+      ['spawn', 'count', 'check', 'growout', 'correctCheck', 'correctGrowout'].includes(mode),
+    ),
+    grade: select(
+      grades.map((id) => ({ id, name: id })),
+      'Boy grubu · yeni hedef',
+      mode === 'stock',
+    ),
+    price: fields.number
+      .nullable()
+      .label('Tahmini satış fiyatı · TL (isteğe bağlı)')
+      .meta({ visible: mode === 'stock' }),
+    stockId: select(
+      data.stocks
+        .filter(
+          (s) =>
+            s.fishTypeId === batch?.fishTypeId &&
+            !!s.estimated === (batch?.countKind === 'estimated') &&
+            !s.unknown &&
+            s.origin !== 'purchase' &&
+            s.unitCost === 0 &&
+            includedInSaleValue(s),
+        )
+        .map((s) => ({
+          id: s.id!,
+          name: (s.tankName || s.tankId) + ' · ' + stockLabel(s) + ' · ' + s.quantity + ' adet',
+        })),
+      'Hedef satış stoku',
+      mode === 'stock',
+    ),
+    targetBatchId: select(
+      data.batches
+        .filter(
+          (b) =>
+            b.id !== batch?.id &&
+            b.stage !== 'closed' &&
+            b.fishTypeId === batch?.fishTypeId &&
+            b.freeSwimmingOn != null &&
+            batch.freeSwimmingOn != null &&
+            b.quantity != null &&
+            batch.quantity != null &&
+            b.countKind !== 'unknown' &&
+            batch.countKind !== 'unknown' &&
+            !!b.tankId &&
+            b.tankId === batch.tankId &&
+            data.tanks.some(
+              (t) =>
+                t.id === b.tankId &&
+                t.isActive &&
+                !!resolveSection(t, b.sectionId) &&
+                resolveSection(t, b.sectionId)?.id === resolveSection(t, batch.sectionId)?.id,
+            ),
+        )
+        .map((b) => ({ id: b.id, name: b.pairCode + ' · ' + b.id.slice(0, 8) + ' · ' + batchCount(b) })),
+      'Hedef parti',
+      mode === 'merge',
+    ),
+    notes: fields.textarea.label(mode.startsWith('correct') ? 'Düzeltme nedeni (zorunlu)' : 'Not').meta({ maxRows: 3 }),
+  });
+  type Values = yup.InferType<typeof schema>;
+  const form = useForm<Values>({
+    resolver: yupResolver(schema),
+    defaultValues: {
+      pairCode: replacement ? '' : pair?.pairCode || '',
+      maleFishId: pair?.maleFishId || '',
+      femaleFishId: pair?.femaleFishId || '',
+      endReason: 'retired',
+      outcome: batch?.freeSwimmingOn ? 'swimming' : 'pending',
+      active: pair?.isActive === false ? 'no' : 'yes',
+      fishTypeId: pair?.maleFishId || '',
+      date: calendarDay(new Date()),
+      tankId: pairFields
+        ? locationKey(
+            data.tanks.find((t) => t.id === pair?.tankId),
+            pair?.sectionId,
+          )
+        : '',
+      quantity:
+        mode === 'correctCheck' && batch
+          ? effectiveFirstCheck(batch)?.quantity
+          : mode === 'correctGrowout' && batch
+            ? effectiveGrowout(batch)?.quantity
+            : mode === 'check'
+              ? null
+              : (batch?.quantity ?? null),
+      countKind:
+        mode === 'correctCheck' && batch
+          ? effectiveFirstCheck(batch)?.countKind
+          : mode === 'correctGrowout' && batch
+            ? effectiveGrowout(batch)?.countKind
+            : batch?.countKind === 'exact'
+              ? 'exact'
+              : mode === 'spawn'
+                ? 'unknown'
+                : 'estimated',
+      stockId: '',
+      grade: 'Satış',
+      price: null,
+      targetBatchId: '',
+      notes: pairFields ? pair?.notes || '' : '',
+    },
+  });
+  async function save(v: Values) {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setError('');
+    try {
+      if (mode === 'pair') {
+        await breedingService.savePair(
+          pair?.id || editor.id,
+          {
+            pairCode: v.pairCode,
+            maleFishId: String(v.maleFishId || ''),
+            femaleFishId: String(v.femaleFishId || ''),
+            ...destination(String(v.tankId || '')),
+            isActive: v.active === 'yes',
+            notes: v.notes,
+          },
+          !pair,
+        );
+      } else if (lifecycle) {
+        await breedingService.endPair(pair!.id, editor.id, {
+          date: v.date,
+          reason:
+            mode === 'replaceMale'
+              ? 'male_replaced'
+              : mode === 'replaceFemale'
+                ? 'female_replaced'
+                : (v.endReason as PairEndReason),
+          note: v.notes,
+          ...(replacement
+            ? {
+                replacement: {
+                  pairCode: v.pairCode,
+                  maleFishId: String(v.maleFishId || ''),
+                  femaleFishId: String(v.femaleFishId || ''),
+                  ...destination(String(v.tankId || '')),
+                  isActive: true,
+                  notes: v.notes,
+                },
+              }
+            : {}),
+        });
+      } else if (mode === 'spawn') {
+        await breedingService.startBatch(editor.id, {
+          pairId: pair!.id,
+          fishTypeId: String(v.fishTypeId || ''),
+          eggCollectedOn: v.date,
+          countKind: v.countKind as CountKind,
+          quantity: v.quantity ?? null,
+          ...(v.tankId ? destination(String(v.tankId)) : { tankId: null }),
+          notes: v.notes,
+        });
+      } else {
+        const input: MovementInput = {
+          type: mode as BatchAction,
+          date: mode === 'swim' || mode === 'check' ? v.date : calendarDay(new Date()),
+          note: v.notes,
+          ...(mode === 'check' ? { outcome: v.outcome as FryCheck['outcome'] } : {}),
+          ...(v.quantity != null ? { quantity: v.quantity } : {}),
+          countKind: v.countKind as CountKind,
+          ...destination(String(v.tankId || '')),
+          ...(mode === 'stock' ? { grade: String(v.grade || ''), ...(v.price != null ? { price: v.price } : {}) } : {}),
+          stockId: String(v.stockId || ''),
+          targetBatchId: String(v.targetBatchId || ''),
+        };
+        await breedingService.move(batch!.id, operation.current, input);
+      }
+      done();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Kayıt tamamlanamadı.');
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
+  }
+  return (
+    <Dialog
+      className="bom-editor"
+      open
+      fullWidth
+      maxWidth="sm"
+      onClose={() => {
+        if (!busy.current) close();
+      }}
+    >
+      <DialogTitle>
+        {lifecycle
+          ? replacement
+            ? 'Eşi değiştir · Yeni eşleşme'
+            : 'Eşleşmeyi kapat'
+          : mode === 'pair'
+            ? pair
+              ? 'Çifti düzenle'
+              : 'Yeni çift'
+            : mode === 'spawn'
+              ? 'Çift ' + pair!.pairCode + ' · Yumurta aldım'
+              : 'Yavru partisi işlemi'}
+      </DialogTitle>
+      <DialogContent>
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
+        {batch && (
+          <>
+            <p>
+              Çift {batch.pairCode} · {batch.fishTypeName} · {batchCount(batch)}
+            </p>
+            <TextField
+              select
+              label="İşlem"
+              fullWidth
+              size="small"
+              value={mode}
+              disabled={saving}
+              onChange={(e) => {
+                setMode(e.target.value as Mode);
+                setError('');
+                operation.current = breedingService.newId();
+                form.setValue(
+                  'quantity',
+                  e.target.value === 'correctCheck'
+                    ? (effectiveFirstCheck(batch)?.quantity ?? null)
+                    : e.target.value === 'correctGrowout'
+                      ? (effectiveGrowout(batch)?.quantity ?? null)
+                      : e.target.value === 'growout'
+                        ? batch.quantity
+                        : null,
+                );
+                form.setValue(
+                  'countKind',
+                  e.target.value === 'correctCheck'
+                    ? effectiveFirstCheck(batch)?.countKind || 'estimated'
+                    : e.target.value === 'correctGrowout'
+                      ? effectiveGrowout(batch)?.countKind || 'estimated'
+                      : batch.countKind === 'exact'
+                        ? 'exact'
+                        : 'estimated',
+                );
+                form.setValue('date', calendarDay(new Date()));
+                form.setValue('tankId', '');
+                form.setValue('targetBatchId', '');
+                form.setValue('stockId', '');
+                form.setValue('notes', '');
+              }}
+              sx={{ my: 2 }}
+            >
+              {Object.entries(actions)
+                .filter(([id]) => batch.stage !== 'closed' || id.startsWith('correct'))
+                .map(([id, name]) => (
+                  <MenuItem
+                    key={id}
+                    value={id}
+                    disabled={
+                      id === 'correctCheck'
+                        ? !batch.firstCheck || !!batch.parentBatchId || batch.firstCheck.outcome !== 'swimming'
+                        : id === 'correctGrowout'
+                          ? !batch.growoutCheckpoint
+                          : false
+                    }
+                  >
+                    {name}
+                  </MenuItem>
+                ))}
+            </TextField>
+          </>
+        )}
+        {lifecycle && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Eski eşleşme ve yavru geçmişi korunur. Eş değişiminde yeni ve farklı bir çift kodu gir. Aynı türde yeni eş
+            de ayrı eşleşmedir; değişmeyen eşin türünü koru.
+          </Alert>
+        )}
+        {mode === 'pair' && pair && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Eş değişikliği için çift detayındaki Erkeği değiştir / Dişiyi değiştir işlemini kullan.
+          </Alert>
+        )}
+        {mode.startsWith('correct') && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Yalnız geçmiş ölçümün adet/sayım niteliği düzeltilir. İlk değer ve düzeltme nedeni geçmişte korunur. Güncel
+            stok, tank, yumurta/serbest yüzüş tarihi ve gerçekleşmiş satışlar değişmez.
+          </Alert>
+        )}
+        {mode === 'check' && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Yumurta alımından 4–7 gün sonra kontrol et. Henüz belli değil sonucu başarısız sayılmaz. Adet yalnız serbest
+            yüzüş gözlendiğinde isteğe bağlı girilir.
+          </Alert>
+        )}
+        {mode === 'growout' && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Bu partinin tamamını ilk büyütmeye çıkarırken, karışımdan önce gözlediğin güncel adedi gir. Önceki tahminden
+            fark otomatik kayıp değildir. Kısmi çıkışta önce partiyi böl; her bölümün çıkışını bir kez kaydet. Aynı
+            tankta büyütmeye geçiyorsan mevcut tankı seçebilirsin.
+          </Alert>
+        )}
+        {mode === 'spawn' && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Bu tarih yumurta alma günüdür. Adet ve tankı daha sonra girebilirsin. Melez çiftlerde yavru türünü kontrol
+            et.
+          </Alert>
+        )}
+        {mode === 'merge' && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            Aynı türde ve aynı tankta olan iki sayılmış parti birleştirilir. Kaynak parti kapanır, hedef partiye adet
+            eklenir. Farklı yaşlar ve çiftler ayrı kaynak bağlantılarıyla korunur.
+          </Alert>
+        )}
+        {mode === 'stock' && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            Girilen adet partiden düşer ve satış stokuna eklenir. Mevcut hedefi seçebilir veya hedefi boş bırakıp
+            tank/bölme ve boy ile yeni stok açabilirsin. Net ve tahmini sayım niteliği korunur; yapay başlangıç adedi
+            gerekmez.
+          </Alert>
+        )}
+        <Form
+          form={form}
+          schema={schema}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void form.handleSubmit(save)();
+          }}
+        />
+      </DialogContent>
+      <DialogActions>
+        <Button disabled={saving} onClick={close}>
+          İptal
+        </Button>
+        <Button disabled={saving} variant="contained" onClick={form.handleSubmit(save)}>
+          {saving ? 'Kaydediliyor…' : 'Kaydet'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function PairHistory({ pair }: { pair: BreedingPair }) {
+  const [rows, setRows] = useState<PairLifecycleEvent[]>([]);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setError(false);
+    breedingService
+      .getPairHistory(pair.id)
+      .then((value) => {
+        if (active) setRows(value);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pair, retry]);
+  if (error)
+    return (
+      <Alert severity="warning">
+        Eşleşme geçmişi yüklenemedi. <Button onClick={() => setRetry((n) => n + 1)}>Tekrar dene</Button>
+      </Alert>
+    );
+  return (
+    <>
+      {rows
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .map((h) => (
+          <p key={h.id}>
+            {displayDate(h.date)} · {pairEndLabels[h.type]} · {h.note}
+          </p>
+        ))}
+    </>
+  );
+}
+function BatchHistory({ batch }: { batch: FryBatch }) {
+  const [rows, setRows] = useState<FryMovement[]>([]);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setError(false);
+    breedingService
+      .getMovements(batch.id)
+      .then((value) => {
+        if (active) setRows(value);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [batch, retry]);
+  if (error)
+    return (
+      <Alert severity="warning">
+        Parti geçmişi yüklenemedi. <Button onClick={() => setRetry((n) => n + 1)}>Tekrar dene</Button>
+      </Alert>
+    );
+  return (
+    <>
+      {rows
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .map((m) => (
+          <p key={m.id}>
+            {displayDate(m.date)} · {m.type === 'start' ? 'Yumurta kaydı' : actions[m.type as BatchAction] || m.type}
+            {m.quantity !== undefined ? ' · ' + (m.countKind === 'estimated' ? '≈ ' : '') + m.quantity + ' adet' : ''}
+            {m.previousCheckpoint &&
+              m.correctedCheckpoint &&
+              ` · önce ${batchCount(m.previousCheckpoint)} → sonra ${batchCount(m.correctedCheckpoint)}`}
+            {m.note && ' · ' + m.note}
+          </p>
+        ))}
+    </>
+  );
+}

@@ -1,3 +1,4 @@
+import type { Partition } from './layout';
 import { Timestamp } from 'firebase/firestore';
 
 export interface Tank {
@@ -5,6 +6,10 @@ export interface Tank {
   name: string;
   code: string;
   isActive: boolean;
+  inventoryId?: string;
+  partitions?: Partition[];
+  partitionVersion?: number;
+  archived?: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -14,7 +19,22 @@ export interface TankFormData {
   code: string;
 }
 
+export type StockPurpose = 'sale' | 'breeding';
+
 export interface TankStock {
+  purpose?: StockPurpose;
+  frySourceIds?: string[];
+  fryAgeFrom?: string;
+  fryAgeThrough?: string;
+  ageUncertain?: boolean;
+  estimated?: boolean;
+  unknown?: boolean;
+  inventoryId?: string;
+  sectionId?: string;
+  sectionName?: string;
+  grade?: string;
+  origin?: 'own' | 'purchase';
+  version?: number;
   id?: string;
   tankId: string;
   tankName?: string;

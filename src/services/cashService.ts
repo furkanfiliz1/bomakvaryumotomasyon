@@ -1,4 +1,4 @@
-import { collection, addDoc, getDocs, query, orderBy, deleteDoc, doc, Timestamp } from 'firebase/firestore';
+import { collection, addDoc, getDocs, query, orderBy, doc, Timestamp, runTransaction } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { CashTransaction, CashBalance } from '../types/cash';
 
@@ -13,7 +13,13 @@ class CashService {
   }
 
   async deleteTransaction(id: string): Promise<void> {
-    await deleteDoc(doc(db, this.collectionName, id));
+    await runTransaction(db, async (tx) => {
+      const ref = doc(db, this.collectionName, id);
+      const row = (await tx.get(ref)).data();
+      if (!row) return;
+      if (row.expenseId || row.paymentId) throw Error('Bağlı kasa hareketini kaynak işlemden iptal edin.');
+      tx.delete(ref);
+    });
   }
 
   async getAllTransactions(): Promise<CashTransaction[]> {
@@ -45,7 +51,7 @@ class CashService {
         existing.balance -= Number(transaction.amount);
         existing.totalExpense += Number(transaction.amount);
       }
-      
+
       balanceMap.set(transaction.userId, existing);
     });
 
