@@ -47,6 +47,7 @@ import { Fish, FishCategory } from '../../types/fish';
 import { Tank, TankStock } from '../../types/tank';
 import { saleSchema, createSaleSchema, createSaleFilterSchema } from './sales.validation';
 import { useMemo } from 'react';
+import { oneByOne, useBulkDelete } from 'src/hooks/useDelete';
 
 const SalesPage = () => {
   const theme = useTheme();
@@ -378,43 +379,11 @@ const SalesPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleDeleteSale = async (id: string) => {
-    // Check if sale has any collections
-    const saleCollections = collections.filter((c) => c.saleId === id);
-    if (saleCollections.length > 0) {
-      notice({
-        variant: 'error',
-        title: 'İşlem Yapılamaz',
-        message: 'Bu satışta tahsilat bulunmaktadır. Tahsilatı olan satışlar silinemez.',
-        buttonTitle: 'Tamam',
-      });
-      return;
-    }
-
-    try {
-      setLoading(true);
-      await salesService.deleteSale(id);
-
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Satış silindi',
-        buttonTitle: 'Tamam',
-      });
-
-      await loadData();
-    } catch (error) {
-      console.error('❌ Sale delete error:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Satış silinirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const bulkDelete = useBulkDelete<Sale>(
+    (x) => x.customerName,
+    oneByOne((id) => salesService.deleteSale(id)),
+    loadData,
+  );
 
   const handleAddSale = () => {
     setEditingSaleId(null);
@@ -603,6 +572,12 @@ const SalesPage = () => {
   const received = new Map<string, number>();
   for (const entry of collections)
     received.set(entry.saleId, (received.get(entry.saleId) || 0) + Number(entry.collectedAmount));
+  const lockReason = (x: Sale) =>
+    received.has(x.id || '')
+      ? 'Tahsilat var'
+      : !x.inventoryVersion && x.items?.some((i) => i.tankId)
+        ? 'Mutabakat gerekli'
+        : undefined;
   const salesTotal = filteredSales.reduce((sum, x) => sum + Number(x.total), 0);
   const outstanding = filteredSales.reduce(
     (sum, x) => sum + Math.max(0, Number(x.total) - (received.get(x.id || '') || 0)),
@@ -740,16 +715,11 @@ const SalesPage = () => {
           actions={(x) => (
             <RecordActions
               edit={() => handleEditSale(x)}
-              remove={() => x.id && handleDeleteSale(x.id)}
-              reason={
-                received.has(x.id || '')
-                  ? 'Tahsilat var'
-                  : !x.inventoryVersion && x.items?.some((i) => i.tankId)
-                    ? 'Mutabakat gerekli'
-                    : undefined
-              }
+              remove={() => bulkDelete.remove([x])}
+              reason={lockReason(x)}
             />
           )}
+          bulk={{ ...bulkDelete, reason: lockReason }}
           detail={(x) => {
             const profit = getTopProducts([x], fishes, Infinity).reduce((n, i) => n + i.totalProfit, 0);
             return (

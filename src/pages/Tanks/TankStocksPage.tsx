@@ -33,6 +33,8 @@ import { useNotice, Form } from '@components';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { createTankStockSchema, TankStockFormData } from './tank-stock.validation';
+import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
+import { deleteRecords } from 'src/services/deleteService';
 
 const TankStocksPage = () => {
   const notice = useNotice();
@@ -353,6 +355,12 @@ const TankStocksPage = () => {
   const estimates = filteredStocks.filter((x) => x.estimated);
   const quantity = (rows: TankStock[]) => rows.reduce((n, x) => n + x.quantity, 0).toLocaleString('tr-TR');
   useQuickEntry(handleOpenAddDialog);
+  const deleteReason = useDeleteBlocks('stock', tankStocks);
+  // The inventory listener refreshes the list after a delete.
+  const bulkDelete = useBulkDelete<TankStock>(
+    (x) => `${x.tankName} · ${x.fishTypeName}`,
+    (ids) => deleteRecords('stock', ids),
+  );
 
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
@@ -521,12 +529,17 @@ const TankStocksPage = () => {
           ]}
           actions={(x) => (
             <>
-              <RecordActions edit={() => handleOpenEditDialog(x)} />
+              <RecordActions
+                edit={() => handleOpenEditDialog(x)}
+                remove={() => bulkDelete.remove([x])}
+                removeReason={deleteReason(x)}
+              />
               <Button size="small" onClick={() => setPurposeStock(x)}>
                 Kullanım amacı
               </Button>
             </>
           )}
+          bulk={{ ...bulkDelete, reason: deleteReason }}
         />
         {purposeStock && (
           <StockPurposeDialog

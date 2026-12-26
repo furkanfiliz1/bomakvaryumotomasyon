@@ -15,6 +15,7 @@ import { CashTransaction, CashBalance } from '../../types/cash';
 import { User } from '../../types/user';
 import { Expense } from '../../types/expense';
 import { formatTurkishCurrency as currency } from '../../utils/currency';
+import { oneByOne, useBulkDelete } from '../../hooks/useDelete';
 
 const CashPage = () => {
   const theme = useTheme();
@@ -107,34 +108,12 @@ const CashPage = () => {
     }
   };
 
-  const handleDeleteTransaction = async (id: string) => {
-    if (!window.confirm('Bu işlemi silmek istediğinize emin misiniz?')) {
-      return;
-    }
-
-    try {
-      setLoading(true);
-      await cashService.deleteTransaction(id);
-
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'İşlem silindi',
-        buttonTitle: 'Tamam',
-      });
-      await loadData();
-    } catch (error) {
-      console.error('Error deleting transaction:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'İşlem silinirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const bulkDelete = useBulkDelete<CashTransaction>(
+    (x) => x.description,
+    oneByOne((id) => cashService.deleteTransaction(id)),
+    loadData,
+  );
+  const lockReason = (x: CashTransaction) => (x.expenseId || x.paymentId ? 'Kaynak işlemden iptal edin' : undefined);
 
   // Ana kullanıcı ID'si (diğer kullanıcılar yatırımcı olarak kabul edilir)
   const MAIN_USER_ID = 'CEUQM60I32jmou5sA4rU';
@@ -329,7 +308,8 @@ const CashPage = () => {
               (x) => (x.type === 'income' ? x.amount : -x.amount),
             ],
           ]}
-          actions={(x) => x.expenseId || x.paymentId ? null : <RecordActions remove={() => x.id && handleDeleteTransaction(x.id)} />}
+          actions={(x) => x.expenseId || x.paymentId ? null : <RecordActions remove={() => bulkDelete.remove([x])} />}
+          bulk={{ ...bulkDelete, reason: lockReason }}
         />
         <Dialog className="bom-editor" open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
           <DialogTitle sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>Yeni İşlem Ekle</DialogTitle>

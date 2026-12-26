@@ -568,6 +568,24 @@
   font-size: 13px;
   margin: 6px 0;
 }
+.bom-bulk {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0 20px 12px;
+  font-size: 12px;
+  color: #526e88;
+}
+.bom-bulk-all {
+  display: none;
+  align-items: center;
+  margin-right: auto;
+}
+.bom-report .bom-check {
+  width: 1%;
+}
 .bom-tag {
   display: inline-block;
   border-radius: 7px;
@@ -584,6 +602,12 @@
 .bom-editor .MuiDialog-paper {
   max-height: calc(100dvh - 48px);
   overflow: hidden;
+}
+/* A form wrapping the dialog must shrink too, otherwise the action buttons are clipped. */
+.bom-editor .MuiDialog-paper > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .bom-editor .MuiDialogContent-root {
   min-height: 0;
@@ -628,9 +652,16 @@
   .bom-report td > div {
     min-width: 0;
   }
-  .bom-main .bom-report td:first-child {
+  .bom-main .bom-report td:first-child,
+  .bom-main .bom-report td.bom-check + td {
     font-size: 14px;
     font-weight: 750;
+  }
+  .bom-bulk-all {
+    display: inline-flex;
+  }
+  .bom-main .bom-report td.bom-check {
+    width: 100%;
   }
   .bom-main .bom-report td.bom-tools-cell {
     border-top: 1px solid #edf2f7;

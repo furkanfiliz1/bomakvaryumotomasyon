@@ -14,6 +14,8 @@ import { supplierService } from '../../services/supplierService';
 import { fishService } from '../../services/fishService';
 import { Supplier } from '../../types/supplier';
 import { Fish } from '../../types/fish';
+import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
+import { deleteRecords } from 'src/services/deleteService';
 
 const SuppliersPage = () => {
   const notice = useNotice();
@@ -163,31 +165,12 @@ const SuppliersPage = () => {
     }
   };
 
-  const handleDeleteSupplier = async (id: string) => {
-    try {
-      setLoading(true);
-      await supplierService.deleteSupplier(id);
-
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Tedarikçi silindi',
-        buttonTitle: 'Tamam',
-      });
-
-      await loadData();
-    } catch (error) {
-      console.error('❌ Supplier delete error:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Tedarikçi silinirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const deleteReason = useDeleteBlocks('supplier', suppliers);
+  const bulkDelete = useBulkDelete<Supplier>(
+    (x) => x.name,
+    (ids) => deleteRecords('supplier', ids),
+    loadData,
+  );
 
   const handleEditSupplier = (supplier: Supplier) => {
     setEditingSupplierId(supplier.id || null);
@@ -309,8 +292,13 @@ const SuppliersPage = () => {
             ['Alış', (x) => (purchases ? currency(x.total) : '—'), (x) => x.total],
           ]}
           actions={(x) => (
-            <RecordActions edit={() => handleEditSupplier(x)} remove={() => x.id && handleDeleteSupplier(x.id)} />
+            <RecordActions
+              edit={() => handleEditSupplier(x)}
+              remove={() => bulkDelete.remove([x])}
+              removeReason={deleteReason(x)}
+            />
           )}
+          bulk={{ ...bulkDelete, reason: deleteReason }}
         />
         <Dialog
           className="bom-editor"

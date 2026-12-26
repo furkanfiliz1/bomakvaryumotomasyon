@@ -249,10 +249,20 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Saha kontrolü bekleyen ölçüler cm cinsinden FF13–FY4 270 (bildirilen en çok 170), K5–kapı 249 (bildirilen 79), FF15–FF17 130, FF10–FF7 115, FF4–FF1 105, FY6–FY2 195, FY7–FY1 180. FF9 yanı kolon ve havuz temsili.
 
 ## Test envanterini yeniden başlatma
-- Yerel Pages ve bomakvaryum-test ortamlarında Yeni test envanteri başlat ile yüklenen plan ayrı bir envanterde açılır. Eski tanklar arşivlenir. Kodlar bölge öneki, dosyadaki set sırası, raf ve soldan sağa konuma göre yeniden üretilir.
-- Kullanıcı onayı öncesinde eski ve yeni adetler gösterilir. Arayüz güncel stok ya da aktif üretim bağlantısı tespit ettiğinde işlemi engeller. Normal Kroki aç mevcut sayaçlardan devam eder.
+- Yerel Pages ve bomakvaryum-test ortamlarında Yeni test envanteri başlat ile yüklenen plan ayrı bir envanterde açılır. Eski tanklar arşivlenir. Kodlar bölge öneki, dosyadaki set sırası, raf ve soldan sağa konuma göre yeniden üretilir. Aktif stok veya üretim bağlantısı varsa uyarı gösterilir; kullanıcı “Anladım, yine de başlat” kutusunu işaretlerse başlatılır. Eski kayıtlar silinmez.
+- Kullanıcı onayı öncesinde eski ve yeni adetler gösterilir. Güncel stok ya da aktif üretim bağlantısı varsa ek onay kutusu işaretlenmeden işlem başlamaz. Normal Kroki aç mevcut sayaçlardan devam eder.
 - İzole tarayıcıda 1440 ve 390 px genişliklerde 403 aktif tank, iptal, 201 tanklı yeni envanter, yeniden yükleme ve tekrarlı işlem denendi. Y1–Y48 dahil bütün kodlar ve geometri karşılaştırıldı. Ortak Firebase ortamına yazılmadı.
 
 ## Plan uygulandıktan sonra çalışma modu
 - İlk kurulum, plan güncellemesi ve yeni test envanteri başarıyla tamamlandığında Balıkları yönet açılır. Taslağı kaydet, Vazgeç ve başarısız yazma durumlarında düzenleme sürer.
 - İzole tarayıcıda 1440 ve 390 pikselde ilk uygulama, güncelleme, iptal, taslak kaydı, yazma hatası ve tekrar deneme kontrol edildi.
+
+## Listelerde silme ve toplu silme
+- Tanklar, tank stokları, çiftler, yavru partileri, balıklar, balık kategorileri, satışlar, alışlar, müşteriler, tedarikçiler, giderler, gider kategorileri, tahsilat geçmişi ve kasa hareketlerinde satır silme, onay kutusu, Tümünü seç ve Seçilenleri sil var.
+- Kullanımdaki kayıtlar silinmez ve nedeni gösterilir. Stok yalnız 0 adet, sayılmış, ölümsüz ve satış/alışta geçmiyorsa silinir. Ödemeli, mutabakat bekleyen ve bağlı kasa kısıtları korunur.
+- `tests/delete.cjs` ve yerel Pages modunda stok sayfası kontrol edildi. Diğer sayfalar tarayıcıda tek tek denenmedi. Ortak Firebase ortamında silme izinleri doğrulanmadı.
+- Not: Aynı klasörde ikinci bir Vite sunucusu açmak ortak `node_modules/.vite` önbelleğini bozar; çalışan sunucuda 3D görünüm `504` verir.
+
+## Modal işlem düğmeleri
+- Form ile sarılı modallarda (balık ekle/taşı/sat, gider kategorisi, aylık gider) alttaki düğmeler kırpılıyordu. Ortak `bom-editor` stilinde düzeltildi.
+- Yerel Pages statik derlemesinde 390 ve 1280 px genişlikte balık ekle ile diğer ekleme modalları denendi. Tahsilat, kısmi ödeme ve düzenleme modalları ayrıca açılmadı; bunlarda düğmeler formun içinde değil.

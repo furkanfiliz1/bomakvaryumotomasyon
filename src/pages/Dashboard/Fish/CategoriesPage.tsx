@@ -8,10 +8,12 @@ import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, useThem
 import { useState, useEffect } from 'react';
 import { Form, useNotice } from '@components';
 import { db } from '../../../config/firebase';
-import { collection, addDoc, getDocs, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, addDoc, getDocs, doc, updateDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { fishCategorySchema, FishCategoryFormData } from './fish.validation';
+import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
+import { deleteRecords } from 'src/services/deleteService';
 
 interface FishCategory {
   id?: string;
@@ -129,35 +131,12 @@ const CategoriesPage = () => {
     }
   };
 
-  const handleDeleteCategory = async (id: string) => {
-    try {
-      setLoading(true);
-      console.log('❌ Kategori siliniyor:', id);
-
-      const categoryDoc = doc(db, 'fishCategories', id);
-      await deleteDoc(categoryDoc);
-      console.log('✅ Category deleted successfully');
-
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Kategori silindi',
-        buttonTitle: 'Tamam',
-      });
-
-      await loadCategories();
-    } catch (error) {
-      console.error('❌ Category delete error:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Kategori silinirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const deleteReason = useDeleteBlocks('fishCategory', categories);
+  const bulkDelete = useBulkDelete<FishCategory>(
+    (x) => x.name,
+    (ids) => deleteRecords('fishCategory', ids),
+    loadCategories,
+  );
 
   const handleEditCategory = (category: FishCategory) => {
     setEditingCategoryId(category.id || null);
@@ -259,8 +238,13 @@ const CategoriesPage = () => {
             ['Kayıt tarihi', (x) => displayDate(x.createdAt), (x) => calendarDay(x.createdAt)],
           ]}
           actions={(x) => (
-            <RecordActions edit={() => handleEditCategory(x)} remove={() => x.id && handleDeleteCategory(x.id)} />
+            <RecordActions
+              edit={() => handleEditCategory(x)}
+              remove={() => bulkDelete.remove([x])}
+              removeReason={deleteReason(x)}
+            />
           )}
+          bulk={{ ...bulkDelete, reason: deleteReason }}
         />
         <Dialog
           className="bom-editor"

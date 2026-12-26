@@ -11,6 +11,8 @@ import { Form, useNotice } from '@components';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { tankSchema, TankFormData } from './tanks.validation';
+import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
+import { deleteRecords } from 'src/services/deleteService';
 
 const TanksPage = () => {
   const notice = useNotice();
@@ -183,6 +185,12 @@ const TanksPage = () => {
   };
 
   const navigate = useNavigate();
+  const deleteReason = useDeleteBlocks('tank', tanks);
+  const bulkDelete = useBulkDelete<Tank>(
+    (x) => x.code || x.name,
+    (ids) => deleteRecords('tank', ids),
+    loadTanks,
+  );
   const managed = tanks.some((t) => !!t.inventoryId && !t.archived);
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
@@ -260,23 +268,27 @@ const TanksPage = () => {
             ],
             ['Kullanım', usage, usage],
           ]}
-          actions={(x) =>
-            x.archived ? null : x.inventoryId ? (
-              <Button onClick={() => navigate('/layout', { state: { tank: x.id } })}>Planda aç</Button>
-            ) : (
-              <>
-                <IconButton
-                  aria-label="Pasife al"
-                  title="Pasife al"
-                  disabled={!x.isActive}
-                  onClick={() => x.id && handleDeactivate(x.id)}
-                >
-                  <BlockIcon />
-                </IconButton>
-                <RecordActions edit={() => handleOpenDialog(x)} />
-              </>
-            )
-          }
+          actions={(x) => (
+            <>
+              {x.archived ? null : x.inventoryId ? (
+                <Button onClick={() => navigate('/layout', { state: { tank: x.id } })}>Planda aç</Button>
+              ) : (
+                <>
+                  <IconButton
+                    aria-label="Pasife al"
+                    title="Pasife al"
+                    disabled={!x.isActive}
+                    onClick={() => x.id && handleDeactivate(x.id)}
+                  >
+                    <BlockIcon />
+                  </IconButton>
+                  <RecordActions edit={() => handleOpenDialog(x)} />
+                </>
+              )}
+              <RecordActions remove={() => bulkDelete.remove([x])} removeReason={deleteReason(x)} />
+            </>
+          )}
+          bulk={{ ...bulkDelete, reason: deleteReason }}
         />
         <Dialog className="bom-editor" open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth>
           <DialogTitle>{editingTankId ? 'Tank Düzenle' : 'Yeni Tank Ekle'}</DialogTitle>

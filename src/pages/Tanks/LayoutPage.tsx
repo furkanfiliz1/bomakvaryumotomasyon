@@ -15,6 +15,8 @@ import {
   DialogActions,
   Snackbar,
   LinearProgress,
+  Checkbox,
+  FormControlLabel,
 } from '@mui/material';
 import { useAppSelector } from '@hooks';
 import Undo from '@mui/icons-material/Undo';
@@ -109,7 +111,12 @@ export default function LayoutPage() {
     [carry, setCarry] = useState<TankStock>(),
     [confirming, setConfirming] = useState(false),
     [removal, setRemoval] = useState<{ kind: GeometryKind; id: string; name: string }>();
-  const [importCandidate, setImportCandidate] = useState<{ plan: Plan; name: string; freshId?: string }>();
+  const [importCandidate, setImportCandidate] = useState<{
+    plan: Plan;
+    name: string;
+    freshId?: string;
+    accepted?: boolean;
+  }>();
   const [importIssue, setImportIssue] = useState<{ name: string; message: string }>();
   const [purposeStock, setPurposeStock] = useState<TankStock>();
   const [layoutMode, setLayoutMode] = useState(true);
@@ -1565,8 +1572,21 @@ export default function LayoutPage() {
               aktarılmaz.
               {importCandidate.plan.tanks.length > 400 && <p>Dosya tek seferde 400 yeni tank sınırını aşıyor.</p>}
               {(!pairsReady || !batchesReady) && <p>Üretim kayıtları doğrulanmayı bekliyor.</p>}
-              {hasStock && <p>Aktif stok bulundu. Yeni envanter başlatılamaz.</p>}
-              {linkedProduction && <p>Aktif üretim bağlantısı bulundu. Yeni envanter başlatılamaz.</p>}
+              {hasStock && <p>Aktif stok var. Bu stoklar arşivde kalır ve stok listesinden çıkar.</p>}
+              {linkedProduction && (
+                <p>Aktif çift veya açık parti var. Üretim listelerinde eski tanklarına bağlı kalırlar.</p>
+              )}
+              {(hasStock || linkedProduction) && (
+                <FormControlLabel
+                  label="Anladım, yine de başlat"
+                  control={
+                    <Checkbox
+                      checked={!!importCandidate.accepted}
+                      onChange={(e) => setImportCandidate({ ...importCandidate, accepted: e.target.checked })}
+                    />
+                  }
+                />
+              )}
             </Alert>
           ) : (
             <Alert severity="info">
@@ -1590,8 +1610,7 @@ export default function LayoutPage() {
                 !!liveError ||
                 !pairsReady ||
                 !batchesReady ||
-                hasStock ||
-                linkedProduction ||
+                ((hasStock || linkedProduction) && !importCandidate.accepted) ||
                 !importCandidate.plan.tanks.length ||
                 importCandidate.plan.tanks.length > 400
               }

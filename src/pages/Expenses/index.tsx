@@ -1,5 +1,6 @@
 import { useExpenseCategories } from '../../hooks/useExpenseCategories';
 import { categoryKey, categoryLabel as labelCategory, categoryFilters } from '../../utils/expenseCategories';
+import { oneByOne, useBulkDelete } from '../../hooks/useDelete';
 import { Link } from 'react-router-dom';
 import { Alert } from '@mui/material';
 import { customerService } from '../../services/customerService';
@@ -236,31 +237,11 @@ const ExpensesPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleDeleteExpense = async (id: string) => {
-    try {
-      setLoading(true);
-      await expenseService.deleteExpense(id);
-
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Gider silindi',
-        buttonTitle: 'Tamam',
-      });
-
-      await loadExpenses();
-    } catch (error) {
-      console.error('❌ Expense delete error:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Gider silinirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const bulkDelete = useBulkDelete<Expense>(
+    (x) => x.description || x.category,
+    oneByOne((id) => expenseService.deleteExpense(id)),
+    loadExpenses,
+  );
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleAddExpense = async (values: any) => {
@@ -461,8 +442,9 @@ const ExpensesPage = () => {
             ['Tutar', (x) => <b>{currency(x.amount)}</b>, (x) => x.amount],
           ]}
           actions={(x) => (
-            <RecordActions edit={() => handleEditExpense(x)} remove={() => x.id && handleDeleteExpense(x.id)} />
+            <RecordActions edit={() => handleEditExpense(x)} remove={() => bulkDelete.remove([x])} />
           )}
+          bulk={bulkDelete}
         />
         <Dialog
           className="bom-editor"

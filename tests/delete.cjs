@@ -1,0 +1,69 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const isolatedStore = require('./helpers/store.cjs');
+
+function harness(seed = {}) {
+  const { load, state } = isolatedStore();
+  Object.assign(state, seed);
+  return { state, ...load('src/services/deleteService.ts') };
+}
+
+test('only empty, unused stock rows are deleted', async () => {
+  const { state, deleteRecords } = harness({
+    'tankStocks/empty': { tankId: 't', fishTypeId: 'f', quantity: 0 },
+    'tankStocks/unknown': { tankId: 't', fishTypeId: 'f', quantity: 0, unknown: true },
+    'tankStocks/dead': { tankId: 't', fishTypeId: 'f', quantity: 0, deathCount: 2 },
+    'tankStocks/sold': { tankId: 't', fishTypeId: 'f', quantity: 0 },
+    'sales/one': { items: [], inventoryEffects: { sold: -5 } },
+  });
+  const failed = await deleteRecords('stock', ['s', 'empty', 'unknown', 'dead', 'sold']);
+  assert.deepEqual([...failed.keys()], ['s', 'unknown', 'dead', 'sold']);
+  assert.equal(state['tankStocks/empty'], undefined);
+  assert.ok(state['tankStocks/s']);
+});
+
+test('a tank in the plan, holding fish or named in a purchase stays', async () => {
+  const { state, deleteRecords } = harness({
+    'tanks/planned': { name: 'C' },
+    'tanks/bought': { name: 'D' },
+    'aquariumLayouts/current': { plan: { tanks: [{ id: 'planned' }] } },
+    'purchases/one': { items: [{ tankId: 'bought' }] },
+    'breedingPairs/p': { isActive: false },
+  });
+  const failed = await deleteRecords('tank', ['t', 'planned', 'bought', 'u']);
+  assert.deepEqual([...failed.keys()], ['t', 'planned', 'bought']);
+  assert.equal(state['tanks/u'], undefined);
+});
+
+test('records in use stay and unused ones are deleted', async () => {
+  const { state, deleteRecords } = harness({
+    'customers/used': {},
+    'customers/free': {},
+    'sales/one': { customerId: 'used', items: [] },
+    'expenseCategories/feed': { name: 'Yem' },
+    'expenseCategories/other': { name: 'Kargo' },
+    'expenses/one': { category: 'yem' },
+  });
+  assert.deepEqual([...(await deleteRecords('customer', ['used', 'free'])).keys()], ['used']);
+  assert.deepEqual([...(await deleteRecords('expenseCategory', ['feed', 'other'])).keys()], ['feed']);
+  assert.deepEqual([...(await deleteRecords('fish', ['f'])).keys()], ['f']);
+  assert.equal(state['customers/free'], undefined);
+  assert.equal(state['expenseCategories/other'], undefined);
+});
+
+test('an untouched egg batch is removed with its records; a processed one stays', async () => {
+  const { state, deleteRecords } = harness({
+    'breedingPairs/p': { pairCode: '18', lastEggCollectedOn: '2026-02-01' },
+    'fryBatches/a': { pairId: 'p', stage: 'eggs', spawnEventId: 'a' },
+    'fryBatches/b': { pairId: 'p', stage: 'growing' },
+    'spawnEvents/a': { pairId: 'p', eggCollectedOn: '2026-02-01' },
+    'spawnEvents/b': { pairId: 'p', eggCollectedOn: '2026-01-01' },
+    'fryMovements/a': { batchId: 'a', type: 'start' },
+  });
+  const failed = await deleteRecords('batch', ['a', 'b']);
+  assert.deepEqual([...failed.keys()], ['b']);
+  assert.equal(state['fryBatches/a'], undefined);
+  assert.equal(state['spawnEvents/a'], undefined);
+  assert.equal(state['fryMovements/a'], undefined);
+  assert.equal(state['breedingPairs/p'].lastEggCollectedOn, '2026-01-01');
+});

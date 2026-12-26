@@ -18,6 +18,8 @@ import { expenseCategoryService, ExpenseCategoryRecord } from '../../services/ex
 import { Workspace, FilterBar, matchesSearch, group } from '../../components/Workspace';
 import { RecordTable, RecordActions } from '../../components/shared/RecordTable';
 import { useLocation } from 'react-router-dom';
+import { useBulkDelete, useDeleteBlocks } from '../../hooks/useDelete';
+import { deleteRecords } from '../../services/deleteService';
 type Values = { name: string; description: string; isActive: boolean };
 export default function ExpenseCategoriesPage() {
   const { categories, loading, error } = useExpenseCategories();
@@ -47,6 +49,12 @@ export default function ExpenseCategoriesPage() {
   }
   const listed = categories.filter(
     (r) => (!status || (r.isActive ? 'active' : 'inactive') === status) && matchesSearch(query, r.name, r.description),
+  );
+  const deleteReason = useDeleteBlocks('expenseCategory', categories);
+  // The category listener refreshes the list after a delete.
+  const bulkDelete = useBulkDelete<ExpenseCategoryRecord>(
+    (x) => x.name,
+    (ids) => deleteRecords('expenseCategory', ids),
   );
   async function save(v: Values) {
     try {
@@ -87,7 +95,10 @@ export default function ExpenseCategoriesPage() {
             ['Açıklama', (r) => r.description || '—'],
             ['Durum', (r) => (r.isActive ? 'Aktif' : 'Pasif')],
           ]}
-          actions={(r) => <RecordActions edit={() => edit(r)} />}
+          actions={(r) => (
+            <RecordActions edit={() => edit(r)} remove={() => bulkDelete.remove([r])} removeReason={deleteReason(r)} />
+          )}
+          bulk={{ ...bulkDelete, reason: deleteReason }}
         />
       </Workspace>
       <Dialog

@@ -6,10 +6,12 @@ import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, useThem
 import { useState, useEffect, useMemo } from 'react';
 import { Form, useNotice } from '@components';
 import { db } from '../../../config/firebase';
-import { collection, addDoc, getDocs, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, addDoc, getDocs, doc, updateDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { createFishSpeciesSchema, createFishFilterSchema, FishSpeciesFormData } from './fish.validation';
+import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
+import { deleteRecords } from 'src/services/deleteService';
 
 interface FishCategory {
   id?: string;
@@ -242,35 +244,12 @@ const FishesPage = () => {
     }
   };
 
-  const handleDeleteFish = async (id: string) => {
-    try {
-      setLoading(true);
-      console.log('❌ Balık siliniyor:', id);
-
-      const fishDoc = doc(db, 'fishes', id);
-      await deleteDoc(fishDoc);
-      console.log('✅ Fish deleted successfully');
-
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Balık silindi',
-        buttonTitle: 'Tamam',
-      });
-
-      await loadFishes();
-    } catch (error) {
-      console.error('❌ Fish delete error:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Balık silinirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const deleteReason = useDeleteBlocks('fish', fishes);
+  const bulkDelete = useBulkDelete<Fish>(
+    (x) => x.name,
+    (ids) => deleteRecords('fish', ids),
+    loadFishes,
+  );
 
   const handleEditFish = (fish: Fish) => {
     setEditingFishId(fish.id || null);
@@ -386,8 +365,13 @@ const FishesPage = () => {
             ['Kayıt tarihi', (x) => displayDate(x.createdAt), (x) => calendarDay(x.createdAt)],
           ]}
           actions={(x) => (
-            <RecordActions edit={() => handleEditFish(x)} remove={() => x.id && handleDeleteFish(x.id)} />
+            <RecordActions
+              edit={() => handleEditFish(x)}
+              remove={() => bulkDelete.remove([x])}
+              removeReason={deleteReason(x)}
+            />
           )}
+          bulk={{ ...bulkDelete, reason: deleteReason }}
         />
         <Dialog
           className="bom-editor"

@@ -36,6 +36,8 @@ import * as fields from 'src/components/common/Form/schemas/_common';
 import { SchemaInputType } from 'src/components/common/Form/enums';
 import { FilterBar, Summary, Workspace, group, matchesSearch, usePeriod } from 'src/components/Workspace';
 import { RecordActions, RecordTable } from 'src/components/shared/RecordTable';
+import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
+import { deleteRecords } from 'src/services/deleteService';
 import { breedingService, BatchAction, MovementInput } from 'src/services/breedingService';
 import { fishService } from 'src/services/fishService';
 import { tankService } from 'src/services/tankService';
@@ -148,6 +150,18 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
       if (request === generation.current) setLoading(false);
     }
   }, [view, period]);
+  const pairReason = useDeleteBlocks('pair', data.pairs);
+  const batchReason = useDeleteBlocks('batch', data.batches);
+  const pairDelete = useBulkDelete<BreedingPair>(
+    (p) => 'Çift ' + p.pairCode,
+    (ids) => deleteRecords('pair', ids),
+    load,
+  );
+  const batchDelete = useBulkDelete<FryBatch>(
+    (b) => b.pairCode + ' · ' + b.fishTypeName,
+    (ids) => deleteRecords('batch', ids),
+    load,
+  );
   async function moreBatches() {
     if (loadingMore || loading || !hasMore) return;
     const request = generation.current;
@@ -493,9 +507,14 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                 >
                   <Add />
                 </IconButton>
-                <RecordActions edit={() => open('pair', p)} />
+                <RecordActions
+                  edit={() => open('pair', p)}
+                  remove={() => pairDelete.remove([p])}
+                  removeReason={pairReason(p)}
+                />
               </>
             )}
+            bulk={{ ...pairDelete, reason: pairReason }}
             detail={(p) => (
               <>
                 <p>{p.notes || 'Not yok.'}</p>
@@ -554,20 +573,24 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               ['Aşama', stageName],
             ]}
             actions={(b) => (
-              <Button
-                size="small"
-                disabled={b.stage === 'closed' && !b.growoutCheckpoint && !b.firstCheck}
-                onClick={() =>
-                  open(
-                    b.stage === 'closed' ? (b.growoutCheckpoint ? 'correctGrowout' : 'correctCheck') : 'count',
-                    undefined,
-                    b,
-                  )
-                }
-              >
-                İşlem
-              </Button>
+              <>
+                <Button
+                  size="small"
+                  disabled={b.stage === 'closed' && !b.growoutCheckpoint && !b.firstCheck}
+                  onClick={() =>
+                    open(
+                      b.stage === 'closed' ? (b.growoutCheckpoint ? 'correctGrowout' : 'correctCheck') : 'count',
+                      undefined,
+                      b,
+                    )
+                  }
+                >
+                  İşlem
+                </Button>
+                <RecordActions remove={() => batchDelete.remove([b])} removeReason={batchReason(b)} />
+              </>
             )}
+            bulk={{ ...batchDelete, reason: batchReason }}
             detail={(b) => (
               <>
                 <p>{b.notes || 'Not yok.'}</p>

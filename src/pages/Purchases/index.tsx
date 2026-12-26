@@ -47,6 +47,7 @@ import {
   PurchaseFormData,
 } from './purchases.validation';
 import { useMemo } from 'react';
+import { oneByOne, useBulkDelete } from 'src/hooks/useDelete';
 
 const PurchasesPage = () => {
   const notice = useNotice();
@@ -266,6 +267,12 @@ const PurchasesPage = () => {
     fishes,
   ]);
   const supplierName = (x: Purchase) => suppliers.find((s) => s.id === x.supplierId)?.name || x.supplierId || '—';
+  const lockReason = (x: Purchase & { totalPaid: number }) =>
+    x.totalPaid > 0 || payments.some((p) => p.purchaseId === x.id)
+      ? 'Ödeme var'
+      : !x.inventoryVersion && x.items?.some((i) => i.tankId)
+        ? 'Mutabakat gerekli'
+        : undefined;
   const fishName = (id: string) => fishes.find((f) => f.id === id)?.name || 'Bilinmeyen';
   const filteredPurchases = useMemo(
     () =>
@@ -620,32 +627,11 @@ const PurchasesPage = () => {
     }
   };
 
-  // Handle delete purchase
-  const handleDeletePurchase = async (id: string) => {
-    if (!window.confirm('Bu alışı silmek istediğinize emin misiniz?')) return;
-
-    try {
-      setLoading(true);
-      await purchaseService.deletePurchase(id);
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Alış silindi',
-        buttonTitle: 'Tamam',
-      });
-      await loadData();
-    } catch (error) {
-      console.error('Error deleting purchase:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Alış silinirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const bulkDelete = useBulkDelete<Purchase>(
+    (x) => suppliers.find((s) => s.id === x.supplierId)?.name || 'Alış',
+    oneByOne((id) => purchaseService.deletePurchase(id)),
+    loadData,
+  );
 
   // Handle open partial payment
   const handleOpenPartialPayment = (purchase: Purchase & { totalPaid: number; remainingAmount: number }) => {
@@ -961,18 +947,9 @@ const PurchasesPage = () => {
               ],
             ]}
             actions={(x) => (
-              <RecordActions
-                edit={() => editPurchase(x)}
-                remove={() => x.id && handleDeletePurchase(x.id)}
-                reason={
-                  x.totalPaid > 0 || payments.some((p) => p.purchaseId === x.id)
-                    ? 'Ödeme var'
-                    : !x.inventoryVersion && x.items?.some((i) => i.tankId)
-                      ? 'Mutabakat gerekli'
-                      : undefined
-                }
-              />
+              <RecordActions edit={() => editPurchase(x)} remove={() => bulkDelete.remove([x])} reason={lockReason(x)} />
             )}
+            bulk={{ ...bulkDelete, reason: lockReason }}
             detail={(x) => (
               <>
                 <Summary

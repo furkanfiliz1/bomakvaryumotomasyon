@@ -24,6 +24,7 @@ import { salesService } from '../../services/salesService';
 import { Collection } from '../../types/collection';
 import { Sale } from '../../types/sale';
 import { formatTurkishCurrency as currency } from '@utils';
+import { oneByOne, useBulkDelete } from '../../hooks/useDelete';
 
 interface SaleWithCollection extends Sale {
   totalCollected: number;
@@ -166,31 +167,11 @@ const CollectionsPage = () => {
     }
   };
 
-  const handleDeleteCollection = async (collectionId: string) => {
-    try {
-      setLoading(true);
-      await collectionService.deleteCollection(collectionId);
-
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Tahsilat silindi',
-        buttonTitle: 'Tamam',
-      });
-
-      await loadData();
-    } catch (error) {
-      console.error('❌ Collection delete error:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Tahsilat silinirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const bulkDelete = useBulkDelete<Collection>(
+    (x) => x.customerName,
+    oneByOne((id) => collectionService.deleteCollection(id)),
+    loadData,
+  );
 
   // Filtered sales with collections
   const [query, setQuery] = useState('');
@@ -313,7 +294,8 @@ const CollectionsPage = () => {
               ['Tahsilat', (x) => <b>{currency(x.collectedAmount)}</b>, (x) => x.collectedAmount],
               ['Not', (x) => x.notes],
             ]}
-            actions={(x) => <RecordActions remove={() => x.id && handleDeleteCollection(x.id)} />}
+            actions={(x) => <RecordActions remove={() => bulkDelete.remove([x])} />}
+            bulk={bulkDelete}
           />
         ) : (
           <RecordTable

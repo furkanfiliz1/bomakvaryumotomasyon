@@ -17,6 +17,8 @@ import { customerSchema, customerFilterSchema, CustomerFormData, CustomerFilterF
 import { customerService } from '../../services/customerService';
 import { Customer } from '../../types/customer';
 import { useMemo } from 'react';
+import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
+import { deleteRecords } from 'src/services/deleteService';
 
 const CustomersPage = () => {
   const theme = useTheme();
@@ -129,31 +131,12 @@ const CustomersPage = () => {
     }
   };
 
-  const handleDeleteCustomer = async (id: string) => {
-    try {
-      setLoading(true);
-      await customerService.deleteCustomer(id);
-
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Müşteri silindi',
-        buttonTitle: 'Tamam',
-      });
-
-      await loadCustomers();
-    } catch (error) {
-      console.error('❌ Customer delete error:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Müşteri silinirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const deleteReason = useDeleteBlocks('customer', customers);
+  const bulkDelete = useBulkDelete<Customer>(
+    (x) => x.name,
+    (ids) => deleteRecords('customer', ids),
+    loadCustomers,
+  );
 
   const handleEditCustomer = (customer: Customer) => {
     setEditingCustomerId(customer.id || null);
@@ -294,8 +277,13 @@ const CustomersPage = () => {
             ['Alacak', (x) => (totals ? currency(x.due) : '—'), (x) => x.due],
           ]}
           actions={(x) => (
-            <RecordActions edit={() => handleEditCustomer(x)} remove={() => x.id && handleDeleteCustomer(x.id)} />
+            <RecordActions
+              edit={() => handleEditCustomer(x)}
+              remove={() => bulkDelete.remove([x])}
+              removeReason={deleteReason(x)}
+            />
           )}
+          bulk={{ ...bulkDelete, reason: deleteReason }}
         />
         <Dialog
           className="bom-editor"
