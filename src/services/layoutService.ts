@@ -38,7 +38,19 @@ export function saveDraft(author: string, draft: Draft) {
     return version;
   });
 }
-export async function publishPlan(plan: Plan, base: number, author: string, operationId: string, draftVersion: number) {
+export const testInventoryEnabled =
+  (typeof db === 'object' && 'localPreview' in db && db.localPreview === true) ||
+  db.app?.options.projectId === 'bomakvaryum-test';
+
+export async function publishPlan(
+  plan: Plan,
+  base: number,
+  author: string,
+  operationId: string,
+  draftVersion: number,
+  freshInventory = false,
+) {
+  if (freshInventory && !testInventoryEnabled) throw Error('Yalnız test envanteri yenilenebilir.');
   validatePlan(plan);
   plan.racks.forEach((r) => checkRackCapacity(plan, r));
   if (!plan.floors.length || !plan.tanks.length) throw Error('Uygulamak için en az bir akvaryum gerekli.');
@@ -55,9 +67,10 @@ export async function publishPlan(plan: Plan, base: number, author: string, oper
     const draft = (await tx.get(draftRef(author))).data();
     if ((draft?.version || 0) !== draftVersion)
       throw Error('Diğer ekranda yeni taslak var. Önce taslağı kontrol edin.');
-    const inventoryId = live?.inventoryId || operationId;
-    const known = new Map(live?.plan.tanks.map((t) => [t.id, t.code]));
-    for (const [k, n] of Object.entries(live?.plan.counters || {}))
+    const inventoryId = freshInventory ? operationId : live?.inventoryId || operationId;
+    const previousPlan = freshInventory ? undefined : live?.plan;
+    const known = new Map(previousPlan?.tanks.map((t) => [t.id, t.code]));
+    for (const [k, n] of Object.entries(previousPlan?.counters || {}))
       if ((plan.counters[k] || 0) < n) throw Error('Tank numarası geriye alınamaz.');
     for (const t of plan.tanks)
       if (known.has(t.id) && known.get(t.id) !== t.code) throw Error('Onaylı tankın kodu değiştirilemez.');
@@ -67,7 +80,13 @@ export async function publishPlan(plan: Plan, base: number, author: string, oper
     const now = Timestamp.now();
     docs.forEach((s, i) => {
       if (s.exists()) {
-        if (!live || s.data().inventoryId !== inventoryId || !s.data().isActive || s.data().code !== added[i].code)
+        if (
+          freshInventory ||
+          !live ||
+          s.data().inventoryId !== inventoryId ||
+          !s.data().isActive ||
+          s.data().code !== added[i].code
+        )
           throw Error('Tank kimliği çakışıyor.');
         return;
       }

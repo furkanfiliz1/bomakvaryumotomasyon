@@ -239,3 +239,20 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Otomatik setlerde tank tabanı yüksekliği ayak, tahta, üst boşluk ve raftaki en yüksek tanktan hesaplanır. Başlangıç ölçüleri 5, 10 ve 20 cm. Boş rafın tank yüksekliği düzenlenebilir.
 - Kayıtlı manuel raflar kendiliğinden değişmez. Yeni yavru odası setlerinde manuel giriş varsayılandır. JSON ayarları içe aktarma ve kopyalamada korunur.
 - Tarayıcıda 390 ve 1366 piksel genişlikte izole form ile FF9 düzenleme, yavru raflarının korunması ve yeni set hesabı denendi.
+
+## 26 Aralık 2026 · Yerleşim editörü ve Kroki 40
+
+- Katı çoğalt ile oda, kapı, set ve tank geometrisi yeni kimliklerle kopyalanıyor. Raf ekleme ve üstte raf çoğaltma ayrı işlemler. Stok ilişkileri kopyalanmıyor.
+- Kat, oda, set ve akvaryum araması, tıklanabilir konum yolu, görünüm değiştirirken tankı geri seçme ve 2D ön yüz işareti eklendi. Yeni tank ve sette başlangıç bölmeleri seçilebiliyor. Üst çubuktaki Akvaryumu böl taslakta eşit bölmeleri, uygulanmış tankta mevcut stok bağlantılı işlemi açıyor.
+- Kroki 40 temelindeki dosyada FF4–FF16 ve O1–O2 çevrildi. FY9 üç rafa çıkarıldı. Yeni iki tank için 200 × 40 × 40 cm ve yedişer göz varsayımıyla 43 set, 201 tank, 231 alan. 39 otomatik ve 4 manuel set doğrulandı.
+- 88 Node testi, TypeScript, lint, test ve Pages derlemeleri geçti. İzole Pages ortamında 1440 ve 390 pikselde içe/dışa aktarma, kat ve raf işlemleri, bölmeli tank ekleme, kaydetme ve yeniden yükleme, uygulama, bölme, arama ve 2D/3D geçişleri denendi.
+- Saha kontrolü bekleyen ölçüler cm cinsinden FF13–FY4 270 (bildirilen en çok 170), K5–kapı 249 (bildirilen 79), FF15–FF17 130, FF10–FF7 115, FF4–FF1 105, FY6–FY2 195, FY7–FY1 180. FF9 yanı kolon ve havuz temsili.
+
+## Test envanterini yeniden başlatma
+- Yerel Pages ve bomakvaryum-test ortamlarında Yeni test envanteri başlat ile yüklenen plan ayrı bir envanterde açılır. Eski tanklar arşivlenir. Kodlar bölge öneki, dosyadaki set sırası, raf ve soldan sağa konuma göre yeniden üretilir.
+- Kullanıcı onayı öncesinde eski ve yeni adetler gösterilir. Arayüz güncel stok ya da aktif üretim bağlantısı tespit ettiğinde işlemi engeller. Normal Kroki aç mevcut sayaçlardan devam eder.
+- İzole tarayıcıda 1440 ve 390 px genişliklerde 403 aktif tank, iptal, 201 tanklı yeni envanter, yeniden yükleme ve tekrarlı işlem denendi. Y1–Y48 dahil bütün kodlar ve geometri karşılaştırıldı. Ortak Firebase ortamına yazılmadı.
+
+## Plan uygulandıktan sonra çalışma modu
+- İlk kurulum, plan güncellemesi ve yeni test envanteri başarıyla tamamlandığında Balıkları yönet açılır. Taslağı kaydet, Vazgeç ve başarısız yazma durumlarında düzenleme sürer.
+- İzole tarayıcıda 1440 ve 390 pikselde ilk uygulama, güncelleme, iptal, taslak kaydı, yazma hatası ve tekrar deneme kontrol edildi.

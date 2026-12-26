@@ -133,6 +133,18 @@ export function LayoutForm({
       </label>
     );
   }
+  const compartmentField = (
+    <label>
+      Bölme sayısı
+      <select name="compartments" defaultValue="1">
+        {Array.from({ length: 20 }, (_, i) => (
+          <option key={i} value={i + 1}>
+            {i === 0 ? 'Tek alan' : i + 1}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget),
@@ -217,7 +229,12 @@ export function LayoutForm({
         const configured = p.racks.find((rack) => rack.id === target.id)!;
         if (autoShelves) configured.shelfRule = { ...rule };
         else delete configured.shelfRule;
-        if (!edit) rackGrid(p, target, Number(each), num('tw'), num('td'), num('th'), newId);
+        if (!edit) {
+          rackGrid(p, target, Number(each), num('tw'), num('td'), num('th'), newId);
+          for (const member of p.tanks) {
+            if (member.rackId === target.id) member.initialCompartments = num('compartments');
+          }
+        }
         checkRackCapacity(p, target);
         select = target.id;
       } else if ((kind === 'tank' || kind === 'place') && b) {
@@ -254,7 +271,12 @@ export function LayoutForm({
           const existing = kind === 'place' ? free.find((t) => t.id === str('free')) : undefined;
           if (kind === 'place' && !existing) throw Error('Tank seçin.');
           select = existing?.id || id;
-          const newTank = { ...values, id: select, code: existing?.code || nextCode(p, b.prefix) };
+          const newTank = {
+            ...values,
+            ...(!existing ? { initialCompartments: num('compartments') } : {}),
+            id: select,
+            code: existing?.code || nextCode(p, b.prefix),
+          };
           if (automatic) autoPlaceTank(p, p.racks.find((q) => q.id === values.rackId)!, newTank);
           p.tanks.push(newTank);
         }
@@ -404,6 +426,7 @@ export function LayoutForm({
 
                 {+each > 0 && (
                   <>
+                    {compartmentField}
                     <label>
                       Tank eni · cm
                       <input
@@ -611,6 +634,7 @@ export function LayoutForm({
                   ))}
                 </select>
               </label>
+              {!edit && kind === 'tank' && compartmentField}
               <strong className="span">
                 Raf eni: {targetRack?.w} cm · Kalan: {remainingWidth} cm
               </strong>

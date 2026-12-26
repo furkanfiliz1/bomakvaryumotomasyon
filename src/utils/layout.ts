@@ -1,4 +1,4 @@
-import { refreshShelves, validateShelfRule } from './shelves';
+import { refreshShelves, validateShelfRule, rackTop } from './shelves';
 import { measurementImport } from './measurementImport';
 import type { Door, Floor, Plan, Point, Rack, Room, Zone, Placement } from '../types/layout';
 export const areas: Record<Zone, string> = {
@@ -269,7 +269,14 @@ export function checkRackCapacity(plan: Plan, rack: Rack) {
       throw Error(`${t.code}: tank eni en fazla ${rack.w}, derinliği en fazla ${rack.d} cm olabilir.`);
   }
   for (let level = 0; level < rack.shelfHeights.length; level++) {
-    const width = tanks.filter((t) => t.level === level).reduce((sum, t) => sum + t.w, 0);
+    const row = tanks.filter((t) => t.level === level);
+    const width = row.reduce((sum, t) => sum + t.w, 0);
+    const ceiling =
+      rack.shelfHeights[level + 1] == null
+        ? plan.rooms?.find((room) => room.id === rack.roomId)?.h
+        : rack.shelfHeights[level + 1] - (rack.shelfRule?.board ?? 3);
+    if (ceiling != null && row.some((tank) => rack.shelfHeights[level] + tank.h > ceiling + 1e-6))
+      throw Error(`${rack.name} · ${level + 1}. raf: akvaryum üst rafa veya tavana taşıyor.`);
     if (width > rack.w + 1e-6)
       throw Error(`${rack.name} · ${level + 1}. raf: toplam tank eni ${width} cm, en fazla ${rack.w} cm olabilir.`);
   }
@@ -280,9 +287,12 @@ export function checkChangedRackCapacities(before: Plan, after: Plan) {
     JSON.stringify([
       r.w,
       r.d,
+      r.shelfHeights,
+      r.shelfRule,
+      p.rooms?.find((room) => room.id === r.roomId)?.h,
       p.tanks
         .filter((t) => t.rackId === r.id)
-        .map((t) => [t.id, t.level, t.w, t.d])
+        .map((t) => [t.id, t.level, t.w, t.d, t.h])
         .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
     ]);
   for (const r of after.racks) {
@@ -381,7 +391,12 @@ export function rackGrid(
   p.tanks = [...p.tanks.filter((t) => t.rackId !== r.id), ...rows];
 }
 // Treat imported ids only as local references. No sample fish or operation data is accepted.
-export function importGeometry(data: string, id: () => string, counters: Record<string, number>): Plan {
+export function importGeometry(
+  data: string,
+  id: () => string,
+  counters: Record<string, number>,
+  physicalOrder = false,
+): Plan {
   if (data.length > 5000000) throw Error('Yedek çok büyük.');
   let raw: unknown;
   try {
@@ -468,6 +483,10 @@ export function importGeometry(data: string, id: () => string, counters: Record<
           }
         : {}),
     });
+  if (physicalOrder) {
+    const order = new Map(src.racks.map((rack, index) => [rack.id, index]));
+    src.tanks.sort((a, b) => order.get(a.rackId)! - order.get(b.rackId)! || a.level - b.level || a.x - b.x);
+  }
   for (const a of src.tanks) {
     const rack = p.racks.find((r) => r.id === map.get(a.rackId));
     if (!rack) throw Error('Set bulunamadı.');
@@ -493,4 +512,56 @@ export function importGeometry(data: string, id: () => string, counters: Record<
   refreshShelves(p);
   validatePlan(p);
   return p;
+}
+
+// Copy geometry only. Stock, sales and production links stay on the original tank IDs.
+export function duplicateFloor(plan: Plan, floorId: string, id: () => string) {
+  const floor = plan.floors.find((item) => item.id === floorId);
+  if (!floor) throw Error('Kat bulunamadı.');
+  const target = id();
+  const base = floor.name.slice(0, 64);
+  let name = base + ' kopya';
+  for (let n = 2; plan.floors.some((item) => item.name === name); n++) name = base + ' kopya ' + n;
+  plan.floors.push({ ...structuredClone(floor), name, id: target });
+  for (const room of plan.rooms.filter((item) => item.floorId === floorId)) {
+    const roomId = id();
+    plan.rooms.push({
+      ...structuredClone(room),
+      id: roomId,
+      floorId: target,
+      doors: room.doors.map((door) => ({ ...door, id: id() })),
+    });
+    for (const rack of plan.racks.filter((item) => item.roomId === room.id)) {
+      const rackId = id();
+      plan.racks.push({ ...structuredClone(rack), roomId, id: rackId });
+      for (const tank of plan.tanks.filter((item) => item.rackId === rack.id)) {
+        const copy = structuredClone(tank);
+        delete copy.sourceCode;
+        plan.tanks.push({ ...copy, rackId, id: id(), code: nextCode(plan, rack.prefix) });
+      }
+    }
+  }
+  return target;
+}
+
+export function appendShelf(plan: Plan, rackId: string, id: () => string, sourceLevel?: number) {
+  const rack = plan.racks.find((item) => item.id === rackId);
+  if (!rack) throw Error('Set bulunamadı.');
+  const level = rack.shelfHeights.length;
+  if (level >= 12) throw Error('Bir sette en fazla 12 raf olabilir.');
+  const tanks = plan.tanks.filter((tank) => tank.rackId === rackId);
+  const top = rack.shelfHeights[level - 1];
+  const lastHeight = Math.max(0, ...tanks.filter((t) => t.level === level - 1).map((t) => t.h));
+  const step = level > 1 ? top - rack.shelfHeights[level - 2] : 0;
+  // Manual racks keep their last pitch if the current top tank fits.
+  rack.shelfHeights.push(top + (step >= lastHeight + 3 ? step : (lastHeight || 50) + 23));
+  for (const tank of tanks.filter((item) => item.level === sourceLevel)) {
+    const copy = structuredClone(tank);
+    delete copy.sourceCode;
+    plan.tanks.push({ ...copy, id: id(), level, code: nextCode(plan, rack.prefix) });
+  }
+  refreshShelves(plan);
+  const room = plan.rooms.find((item) => item.id === rack.roomId);
+  if (room && rackTop(rack, plan.tanks) > room.h)
+    throw Error('Yeni raf oda yüksekliğini aşıyor. Raf ölçülerini kontrol et.');
 }

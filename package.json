@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "commonjs",
   "scripts": {
-    "start-test": "vite --mode test --port 3000 --open --host",
+    "start-test": "vite --mode pages-firebase --base / --port 3000 --open --host",
     "build-test": "vite build --mode test",
     "build-pages": "vite build --mode pages",
     "build-pages-firebase": "vite build --mode pages-firebase",

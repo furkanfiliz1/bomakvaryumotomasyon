@@ -59,3 +59,59 @@ test('import reflows only opted-in sets and rejects invalid rules', () => {
   delete rack.shelfRule;
   assert.deepEqual([...read().shelfHeights], [10, 60, 110]);
 });
+
+test('copy floor and append shelf keep source geometry, divisions and unique tank codes', () => {
+  const { duplicateFloor, appendShelf, checkRackCapacity, validatePlan } = load('src/utils/layout.ts');
+  let counter = 0;
+  const id = () => 'item-' + ++counter;
+  const outline = rectangle(400, 400);
+  const plan = importGeometry(
+    JSON.stringify({
+      floors: [{ id: 'floor', name: 'Alt', outline }],
+      rooms: [
+        {
+          id: 'room',
+          name: 'FF ve FY',
+          floorId: 'floor',
+          x: 0,
+          z: 0,
+          h: 300,
+          outline,
+          doors: [{ id: 'door', edge: 0, start: 10, width: 80 }],
+        },
+      ],
+      racks: [
+        {
+          id: 'rack',
+          roomId: 'room',
+          name: 'FY9',
+          prefix: 'FY',
+          x: 100,
+          z: 100,
+          w: 200,
+          d: 40,
+          angle: 270,
+          shelfHeights: [15],
+          shelfRule: defaultShelfRule,
+        },
+      ],
+      tanks: [{ id: 'tank', rackId: 'rack', level: 0, x: 0, z: 0, w: 200, h: 40, d: 40, initialCompartments: 7 }],
+    }),
+    id,
+    {},
+  );
+  const floorId = duplicateFloor(plan, plan.floors[0].id, id);
+  assert.equal(plan.rooms[1].floorId, floorId);
+  assert.notEqual(plan.rooms[0].doors[0].id, plan.rooms[1].doors[0].id);
+  const rack = plan.racks[1];
+  assert.equal(rack.angle, 270);
+  appendShelf(plan, rack.id, id, 0);
+  appendShelf(plan, rack.id, id);
+  validatePlan(plan);
+  assert.deepEqual([...rack.shelfHeights], [15, 85, 155]);
+  assert.deepEqual([...plan.racks[0].shelfHeights], [15]);
+  assert.equal(new Set(plan.tanks.map((t) => t.code)).size, 3);
+  assert.ok(plan.tanks.every((t) => t.initialCompartments === 7));
+  rack.shelfHeights[1] = 50;
+  assert.throws(() => checkRackCapacity(plan, rack), /taşıyor/);
+});

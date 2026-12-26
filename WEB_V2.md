@@ -7,7 +7,8 @@
 1. Yerel değişiklikleri kendi dalında sakla. Ayrı bir çalışma dizini için `git fetch origin` ve `git worktree add --detach ../bom-v2 origin/develop-v2` çalıştır.
 2. `cd ../bom-v2` ve `npm ci --legacy-peer-deps` ile bağımlılıkları hazırla.
 3. Kayıt değiştireceksen Firebase ayarlarının ayrı test projesini gösterdiğini doğrula. Yerel sunucu kendiliğinden test veritabanı sağlamaz.
-4. `npm run dev` ile aç. Derleme için `npm run build-test`, testler için `TZ=Europe/Istanbul node --test tests/*.cjs` kullan.
+4. Ortak Firebase test ortamı için `npm run start-test` çalıştır. `http://localhost:3000/` adresinde test hesabınla giriş yap. Bu komut `bomakvaryum-test` projesini kullanır. `npm run dev` canlı Firebase projesine bağlanır.
+5. Ortak test ortamının derlemesi için `npm run build-pages-firebase`, birim testleri için `TZ=Europe/Istanbul node --test tests/*.cjs` kullan.
 
 ## Kabul senaryoları
 

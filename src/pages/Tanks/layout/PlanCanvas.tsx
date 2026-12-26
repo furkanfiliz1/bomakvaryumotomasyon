@@ -344,7 +344,16 @@ export default function PlanCanvas({
                   stroke={rack?.id === r.id ? '#e18126' : '#137fa3'}
                   fill={rack?.id === r.id ? '#ffebca' : '#bde8f2'}
                 />
-                <text y={4 * scale} fontWeight="700" fill="#224962" fontSize={Math.min(14 * scale, r.d * 0.45)}>
+                <path d={`M -9 ${r.d / 2 - 5} h 18 l -9 5 z`} fill="#08637a" pointerEvents="none">
+                  <title>Koridora bakan ön yüz</title>
+                </path>
+                <text
+                  transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
+                  y={4 * scale}
+                  fontWeight="700"
+                  fill="#224962"
+                  fontSize={Math.min(14 * scale, r.d * 0.45)}
+                >
                   {r.name}
                 </text>
               </g>

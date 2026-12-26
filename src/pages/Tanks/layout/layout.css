@@ -674,3 +674,13 @@
     grid-template-columns: minmax(0, 1fr) minmax(280px, 30%);
   }
 }
+
+.aq .aq-jump {
+  margin-top: 6px;
+  min-width: 0;
+}
+.aq .aq-jump input.MuiAutocomplete-input {
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+}
