@@ -1,3 +1,4 @@
+import { CollectionSaleDetail } from './CollectionSaleDetail';
 import { customerService } from '../../services/customerService';
 import { Customer } from '../../types/customer';
 import { Tabs, Tab } from '@mui/material';
@@ -35,6 +36,7 @@ const CollectionsPage = () => {
   const theme = useTheme();
   const notice = useNotice();
 
+  const [allSales, setAllSales] = useState<Sale[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [salesWithCollections, setSalesWithCollections] = useState<SaleWithCollection[]>([]);
   const [loading, setLoading] = useState(false);
@@ -57,6 +59,7 @@ const CollectionsPage = () => {
       ]);
 
       setCollections(collectionsData);
+      setAllSales(salesData);
       setCustomers(customersData);
 
       // Satışları tahsilatlarla birleştir
@@ -134,15 +137,18 @@ const CollectionsPage = () => {
 
     try {
       setLoading(true);
-      await collectionService.addCollection({
-        saleId: selectedSale.id || '',
-        customerId: selectedSale.customerId,
-        customerName: selectedSale.customerName,
-        saleTotal: selectedSale.total,
-        collectedAmount: collectionAmount,
-        date: new Date(),
-        notes: collectionNotes,
-      }, paymentOperation.current);
+      await collectionService.addCollection(
+        {
+          saleId: selectedSale.id || '',
+          customerId: selectedSale.customerId,
+          customerName: selectedSale.customerName,
+          saleTotal: selectedSale.total,
+          collectedAmount: collectionAmount,
+          date: new Date(),
+          notes: collectionNotes,
+        },
+        paymentOperation.current,
+      );
 
       notice({
         variant: 'success',
@@ -184,7 +190,7 @@ const CollectionsPage = () => {
     const sale = salesWithCollections.find((x) => x.id === location.state.saleId);
     if (sale) {
       paymentOperation.current = crypto.randomUUID();
-    setSelectedSale(sale);
+      setSelectedSale(sale);
       setCollectionAmount(0);
       setCollectionNotes('');
       setOpenDialog(true);
@@ -296,10 +302,12 @@ const CollectionsPage = () => {
             ]}
             actions={(x) => <RecordActions remove={() => bulkDelete.remove([x])} />}
             bulk={bulkDelete}
+            detail={(x) => <CollectionSaleDetail sale={allSales.find((sale) => sale.id === x.saleId)} />}
           />
         ) : (
           <RecordTable
             rows={filteredSalesWithCollections}
+            detail={(x) => <CollectionSaleDetail sale={x} />}
             columns={[
               [
                 'Müşteri',

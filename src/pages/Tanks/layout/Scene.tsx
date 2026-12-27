@@ -11,6 +11,7 @@ export interface SceneProps {
   live: Tank[];
   stocks: TankStock[];
   indicators?: TankIndicators;
+  rackLabels?: Record<string, string>;
   select: (id: string, slot: string) => void;
   pause: boolean;
 }
@@ -20,12 +21,14 @@ export type SceneRuntimeProps = SceneProps & { cameraChanged: (camera: CameraSta
 function Minimap({
   room,
   racks,
+  rackLabels,
   camera,
   jump,
   go,
 }: {
   room: Room;
   racks: Rack[];
+  rackLabels?: Record<string, string>;
   camera?: CameraState;
   jump: (p: Point) => void;
   go: (id: string) => void;
@@ -52,7 +55,7 @@ function Minimap({
           transform={`translate(${r.x} ${r.z}) rotate(${r.angle})`}
           role="button"
           tabIndex={0}
-          aria-label={`${r.name} setine git`}
+          aria-label={`${rackLabels?.[r.id] || r.name} setine git`}
           onClick={(e) => {
             e.stopPropagation();
             go(r.id);
@@ -75,7 +78,7 @@ function Minimap({
             stroke="#225e76"
             strokeWidth={scale * 0.6}
           />
-          <title>{r.name}</title>
+          <title>{rackLabels?.[r.id] || r.name}</title>
         </g>
       ))}
       {camera?.mode === 'walk' && (
@@ -91,7 +94,7 @@ function Minimap({
   );
 }
 export default function Scene(props: SceneProps) {
-  const { plan, room, live, stocks, indicators } = props;
+  const { plan, room, live, stocks, indicators, rackLabels } = props;
   const root = useRef<HTMLCanvasElement>(null);
   const current = useRef(props);
   current.current = props;
@@ -198,7 +201,7 @@ export default function Scene(props: SceneProps) {
               </option>
               {racks.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name}
+                  {rackLabels?.[r.id] || r.name}
                 </option>
               ))}
             </select>
@@ -215,7 +218,9 @@ export default function Scene(props: SceneProps) {
               <button aria-expanded={mapOpen} onClick={() => setMapOpen(!mapOpen)}>
                 Mini harita {mapOpen ? '−' : '+'}
               </button>
-              {mapOpen && <Minimap room={room} racks={racks} camera={camera} jump={jump} go={go} />}
+              {mapOpen && (
+                <Minimap room={room} racks={racks} rackLabels={rackLabels} camera={camera} jump={jump} go={go} />
+              )}
             </div>
             {walking && (
               <div className="aq-walk-controls" aria-label="Gezinme kontrolleri">

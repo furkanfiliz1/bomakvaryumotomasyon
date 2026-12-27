@@ -184,4 +184,12 @@ test('205 physical tanks and 29 YT portions receive unique labels with stock and
   assert.equal(preview.rows.filter((r) => r.name.startsWith('YT')).length, 29);
   await svc.applyTankGrouping(1, 0, selection, preview, 'tester');
   assert.equal(JSON.stringify(Object.entries(state).filter(([k]) => k.startsWith('tankStocks/'))), snapshot);
+  const after = tanks.map((p) => ({ id: p.id, ...state['tanks/' + p.id] }));
+  const grouping = state['aquariumLayouts/current'].tankGrouping;
+  const names = util.groupedRackLabels({ racks, tanks }, after, grouping);
+  assert.deepEqual(json(names), { a: 'YT1–5', b: 'YT6–26', c: 'YT27–29' });
+  // New division out of sequence does not claim the intervening tanks.
+  after[0].partitions.push({ id: 'fresh', slots: ['fresh'], share: 1000, label: 'YT30' });
+  assert.equal(util.groupedRackLabels({ racks, tanks }, after, grouping).a, 'YT1–5 +1');
+  assert.equal(racks[0].name, 'FY8');
 });

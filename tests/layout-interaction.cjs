@@ -232,11 +232,23 @@ test('fish mode allows tank selection and double click while dragging only pans 
     assert.ok(container.querySelector('[data-swim-area="p1"] image[href$="/swordtail-marble.webp"]'));
     assert.ok(container.querySelector('[data-swim-area="p2"] [data-motion="bottom"] image[href$="/cory.webp"]'));
     assert.ok(container.querySelector('[data-swim-area="p3"] image[href$="/apple-snail.webp"]'));
-    rerender(React.createElement(PlanCanvas, { ...props, view: 'plan' }));
+    rerender(
+      React.createElement(PlanCanvas, {
+        ...props,
+        view: 'plan',
+        rackLabels: { rack: 'YT1–5', 'neighbor-rack': 'YT6–26' },
+      }),
+    );
     assert.equal(container.querySelectorAll('[data-occupancy-segment="full"]').length, 1);
     assert.equal(container.querySelectorAll('[data-occupancy-segment="empty"]').length, 4);
     const neighborRack = container.querySelector('[data-object="neighbor-rack"]');
     assert.ok(neighborRack);
+    assert.ok(Array.from(neighborRack.querySelectorAll('text')).some((t) => t.textContent === 'YT6–26'));
+    assert.ok(
+      Array.from(neighborRack.children).some(
+        (node) => node.tagName === 'title' && node.textContent.includes('Fiziksel set: FF5'),
+      ),
+    );
     assert.match(neighborRack.getAttribute('transform'), /translate\(850 0\) rotate\(90\)/);
     assert.ok(neighborRack.querySelector('[data-occupancy="0/1"]'));
     fireEvent.pointerDown(neighborRack, { button: 0, clientX: 5, clientY: 5 });

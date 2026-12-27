@@ -401,3 +401,11 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Eksik eski stok girişi açık manuel tankta denetlenebilir stok hareketi oluşturur; alış/satış belgesi, gelir veya güncel envanter girişi oluşturmaz. Tankı kapat/reopen işlemi geçmiş stok/satış ve bağlantıları silmeden çalışma listesinden ayırır. Otomatik veya toplu stok temizleme yoktur.
 - Canlı Firebase verisi okunmadı veya değiştirilmedi; doğrulama izole kayıt ve DOM testleriyle yapıldı. Gerçek tarayıcı/mobil kontrolü Chromium ikilisi eksik olduğu için yapılamadı.
 - Doğrulama: 141 otomatik test başarılı; yeni eski stok sepeti DOM senaryosu ve dört eski stok transaction testi ayrı tekrar doğrulandı. TypeScript, lint ve test derlemesi başarılı. Kullanıcı develop-v2 gönderimini onayladı.
+
+## 28 Aralık · Grup setlerinin görünen adları
+- Kullanıcı YT1–YT29 tank etiketlerinin doğru uygulandığını doğruladı. 2D kat/oda görünümü eski fiziksel set adını gösteriyordu. Düzeltme, farklı öneke atanmış setlerin mevcut bölüm etiketlerinden kısa bir numara aralığı üretir (YT1–5, YT6–26, YT27–29). Sonraki bölme eklemeleri aralığı yanıltıcı biçimde genişletmez; ek bölüm adedi gösterilir. Liste, gezinme, arama, 2D ve 3D set seçicileri aynı görünen adı kullanır. Fiziksel set adı, kayıt kimlikleri ve plan verisi değişmez.
+- Kullanıcı bu gösterim biçiminin develop-v2'ye gönderilmesini onayladı. Canlı veri yazması ve deploy yapılmadı.
+
+## 28 Aralık · Tahsilat satırlarından satış detayları
+- Açık alacaklar ve tahsilat geçmişinde Detaylar oku açıldığında bağlı satışın türü, boyu, tankı, ücretli adedi, hediye, birim fiyat, kayıtlı kalem tutarı, ara toplam, indirim ve satış toplamı görüntülenir. Tahsilat geçmişinde satış kimliği eşleştirilir; eksik belge için açık uyarı gösterilir. Tahsilat işlemleri, satış/ödemeler ve stok belgeleri değiştirilmez.
+- Mobil genişlikte kalemler iki sütunlu olarak görünür; geniş ekranda beş sütunlu liste. Aynı müşterinin farklı satışları karışmaz. 142 otomatik test, TypeScript, lint ve test derlemesi başarılı. Gerçek tarayıcı/mobil cihaz kontrolü Chromium ikilisi eksik olduğundan yapılamadı. Kullanıcı develop-v2 gönderimini onayladı.

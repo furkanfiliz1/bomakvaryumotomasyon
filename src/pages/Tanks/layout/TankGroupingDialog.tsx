@@ -15,7 +15,7 @@ import {
 import type { Published, Room } from '../../../types/layout';
 import type { Tank } from '../../../types/tank';
 import { extent } from '../../../utils/layout';
-import { groupPreview, groupingSummary } from '../../../utils/tankGrouping';
+import { groupPreview, groupingSummary, groupedRackLabels } from '../../../utils/tankGrouping';
 import { applyTankGrouping } from '../../../services/layoutService';
 
 export function TankGroupingDialog({
@@ -42,6 +42,7 @@ export function TankGroupingDialog({
   const [error, setError] = useState('');
   const area = published.plan.rooms.find((r) => r.id === roomId) || room;
   const racks = published.plan.racks.filter((r) => r.roomId === roomId);
+  const rackLabels = groupedRackLabels(published.plan, tanks, published.tankGrouping);
   const bounds = extent(area.outline);
   const selection = selected.length ? { rackIds: selected, prefix, name } : undefined;
   let preview: ReturnType<typeof groupPreview> | undefined,
@@ -95,7 +96,7 @@ export function TankGroupingDialog({
                 key={r.id}
                 role="button"
                 tabIndex={busy ? -1 : 0}
-                aria-label={r.name}
+                aria-label={rackLabels[r.id] || r.name}
                 aria-pressed={selected.includes(r.id)}
                 transform={`translate(${r.x} ${r.z}) rotate(${r.angle})`}
                 onClick={() => !busy && toggle(r.id)}
@@ -120,10 +121,10 @@ export function TankGroupingDialog({
                 <text
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  fontSize={Math.min(r.d * 0.5, (r.w / Math.max(3, r.name.length)) * 1.5, 22)}
+                  fontSize={Math.min(r.d * 0.5, (r.w / Math.max(3, (rackLabels[r.id] || r.name).length)) * 1.5, 22)}
                   fill="#13394e"
                 >
-                  {r.name}
+                  {rackLabels[r.id] || r.name}
                 </text>
               </g>
             ))}
@@ -135,7 +136,7 @@ export function TankGroupingDialog({
                 <FormControlLabel
                   control={<Checkbox checked={selected.includes(r.id)} disabled={busy} onChange={() => toggle(r.id)} />}
                   label={
-                    r.name +
+                    (rackLabels[r.id] || r.name) +
                     ' · ' +
                     published.plan.tanks
                       .filter((t) => t.rackId === r.id)

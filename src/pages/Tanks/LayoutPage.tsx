@@ -1,3 +1,4 @@
+import { groupedRackLabels } from '../../utils/tankGrouping';
 import { tankIndicators, indicatorColors } from '../../utils/tankIndicators';
 import { calendarDay } from '../../utils/reportPeriod';
 import { useSaleCart } from '../../components/sales/SaleCartProvider';
@@ -189,6 +190,10 @@ export default function LayoutPage() {
     batches.some((batch) => batch.stage !== 'closed' && batch.tankId && existing.has(batch.tankId));
   const added = plan.tanks.filter((t) => !existing.has(t.id));
   const current = data.published;
+  const rackLabels = useMemo(
+    () => groupedRackLabels(plan, active, current?.tankGrouping),
+    [plan, active, current?.tankGrouping],
+  );
   const conflict = !!current && current.revision > base;
   const assigned = plan.tanks.filter((t) => existing.has(t.id));
   const setList = plan.racks.filter((r) => r.roomId === room?.id);
@@ -646,8 +651,13 @@ export default function LayoutPage() {
         const path = f.name + ' / ' + area.name;
         items.push({ id: area.id, label: path });
         for (const set of plan.racks.filter((item) => item.roomId === area.id)) {
-          const setPath = path + ' / ' + set.name;
-          items.push({ id: set.id, label: 'Set ' + set.name + ' · ' + path });
+          const displayName = rackLabels[set.id] || set.name;
+          const setPath = path + ' / ' + displayName;
+          items.push({
+            id: set.id,
+            label:
+              'Set ' + displayName + ' · ' + path + (displayName !== set.name ? ' · Fiziksel set: ' + set.name : ''),
+          });
           const members = plan.tanks
             .filter((item) => item.rackId === set.id)
             .sort((a, b) => a.level - b.level || a.x - b.x);
@@ -675,7 +685,7 @@ export default function LayoutPage() {
       }
     }
     return items;
-  }, [plan, active]);
+  }, [plan, active, rackLabels]);
   // Each coordinate system has its own viewport. A return from a rack or 3D must not reset the room camera.
   const viewportKey = [
     current?.inventoryId || 'draft',
@@ -1020,7 +1030,7 @@ export default function LayoutPage() {
                   aria-pressed={rack?.id === q.id}
                   onClick={() => setSel(focus(plan, q.id, 'front'))}
                 >
-                  {q.name}
+                  {rackLabels[q.id] || q.name}
                   <small>
                     {q.shelfHeights.length} raf · {plan.tanks.filter((t) => t.rackId === q.id).length} tank
                   </small>
@@ -1084,7 +1094,7 @@ export default function LayoutPage() {
                     {' '}
                     /{' '}
                     <button disabled={navigationLocked} onClick={() => goTo(rack.id)}>
-                      {rack.name}
+                      {rackLabels[rack.id] || rack.name}
                     </button>
                   </>
                 )}
@@ -1210,6 +1220,7 @@ export default function LayoutPage() {
                   live={active}
                   stocks={visibleStock}
                   indicators={indicators}
+                  rackLabels={rackLabels}
                   select={(id, slot) => pick(id, false, slot)}
                   pause={editing}
                 />
@@ -1228,6 +1239,7 @@ export default function LayoutPage() {
                 live={active}
                 stocks={visibleStock}
                 indicators={indicators}
+                rackLabels={rackLabels}
                 drawing={drawing}
                 selectedPoint={point}
                 onCornerSelect={setPoint}

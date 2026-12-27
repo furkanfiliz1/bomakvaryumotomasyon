@@ -117,3 +117,46 @@ export function groupingSummary(plan: Plan, groups: TankNumberGroup[]) {
     .filter((g) => g.rackIds.length)
     .map((g) => ({ ...g, tanks: plan.tanks.filter((t) => g.rackIds.includes(t.rackId)).length }));
 }
+
+// Rack geometry retains its original physical name. A reassigned rack shows its actual
+// numbered compartments, not a second competing tank number or a stale physical prefix.
+export function groupedRackLabels(
+  plan: Plan,
+  tanks: Tank[],
+  grouping?: Published['tankGrouping'],
+): Record<string, string> {
+  if (!grouping) return {};
+  const byId = new Map(tanks.map((t) => [t.id, t]));
+  const labels: Record<string, string> = {};
+  for (const rack of plan.racks) {
+    const group = grouping.groups.find((g) => g.rackIds.includes(rack.id));
+    if (!group || group.prefix === rackDefaultPrefix(rack)) continue;
+    const numbers = [
+      ...new Set(
+        plan.tanks
+          .filter((p) => p.rackId === rack.id)
+          .flatMap((p) => {
+            const t = byId.get(p.id);
+            if (!t) return [];
+            return partitions(t).flatMap((part) => {
+              const label = part.label || '';
+              return label.startsWith(group.prefix) && /^\d+$/.test(label.slice(group.prefix.length))
+                ? [Number(label.slice(group.prefix.length))]
+                : [];
+            });
+          }),
+      ),
+    ].sort((a, b) => a - b);
+    if (!numbers.length) {
+      labels[rack.id] = group.prefix + ' set';
+      continue;
+    }
+    let end = 0;
+    while (end + 1 < numbers.length && numbers[end + 1] === numbers[end] + 1) end++;
+    const first = group.prefix + numbers[0] + (end ? '–' + numbers[end] : '');
+    // A later split can introduce a nonconsecutive number. Never imply the missing
+    // numbers belong to this rack; keep the initial consecutive range and count extras.
+    labels[rack.id] = first + (end + 1 < numbers.length ? ' +' + (numbers.length - end - 1) : '');
+  }
+  return labels;
+}

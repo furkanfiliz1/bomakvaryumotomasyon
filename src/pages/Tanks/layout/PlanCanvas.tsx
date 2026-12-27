@@ -29,6 +29,7 @@ type Props = Focus & {
   live: Tank[];
   stocks: TankStock[];
   indicators?: TankIndicators;
+  rackLabels?: Record<string, string>;
   drawing?: 'floor' | 'room';
   selectedPoint: number;
   onCornerSelect: (index: number) => void;
@@ -107,6 +108,7 @@ export default function PlanCanvas({
   live,
   stocks,
   indicators,
+  rackLabels,
   drawing,
   selectedPoint,
   onCornerSelect,
@@ -403,7 +405,8 @@ export default function PlanCanvas({
                 .filter(Boolean)
                 .join(' · ');
               const occupancy = summary.total ? summary.occupied + '/' + summary.total + ' dolu' : 'Taslak';
-              const widest = Math.max(r.name.length * 1.2, occupancy.length, details.length, 1);
+              const displayName = rackLabels?.[r.id] || r.name;
+              const widest = Math.max(displayName.length * 1.2, occupancy.length, details.length, 1);
               const size = Math.min(12 * scale, r.d / (details ? 5.1 : 4.2), r.w / (widest * 0.65 + 2));
               const arrowX = -r.w / 2 + Math.min(10, r.w * 0.13);
               const arrowWidth = Math.min(8, r.w * 0.08);
@@ -433,7 +436,7 @@ export default function PlanCanvas({
                     fill="#224962"
                     fontSize={size * 1.25}
                   >
-                    {r.name}
+                    {displayName}
                   </text>
                   <text
                     transform={textAngle === 180 ? 'rotate(180)' : undefined}
@@ -499,8 +502,9 @@ export default function PlanCanvas({
                     </g>
                   )}
                   <title>
-                    {r.name} · {summary.occupied}/{summary.total} dolu alan · {summary.pairs} çift · {summary.brood}{' '}
-                    damızlık grubu
+                    {displayName}
+                    {displayName !== r.name ? ' · Fiziksel set: ' + r.name : ''} · {summary.occupied}/{summary.total}{' '}
+                    dolu alan · {summary.pairs} çift · {summary.brood} damızlık grubu
                   </title>
                 </g>
               );
