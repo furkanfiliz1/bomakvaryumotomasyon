@@ -59,6 +59,14 @@ export interface SpawnInput {
   countKind: CountKind;
   notes: string;
 }
+export interface UnassignedFryIntake {
+  kind: 'incubation' | 'existing';
+  eggCollectedOn?: string;
+  tankId: string | null;
+  sectionId?: string;
+  notes: string;
+  groups: { id: string; fishTypeId: string; countKind: CountKind; quantity: number | null }[];
+}
 export type BatchAction =
   | 'count'
   | 'loss'
@@ -112,6 +120,10 @@ export const breedingService = {
   },
   getPairs: () => list<BreedingPair>('breedingPairs'),
   getBatches: () => list<FryBatch>('fryBatches'),
+  async getUndatedBatches() {
+    const snapshot = await getDocs(query(collection(db, 'fryBatches'), where('eggCollectedOn', '==', '')));
+    return snapshot.docs.map((d) => ({ ...d.data(), id: d.id }) as FryBatch);
+  },
   async getBatchesPage(period = '', cursor?: QueryDocumentSnapshot, size = 50) {
     if (!Number.isSafeInteger(size) || size < 1 || size > 100) throw Error('Geçersiz sayfa boyutu.');
     const [from, through] = periodBounds(period);
@@ -296,6 +308,67 @@ export const breedingService = {
       });
     });
   },
+  async startUnassignedBatches(input: UnassignedFryIntake) {
+    if (!['incubation', 'existing'].includes(input.kind)) throw Error('Giriş şekli seçin.');
+    if (input.eggCollectedOn) requireDay(input.eggCollectedOn);
+    if (
+      !input.groups.length ||
+      input.groups.length > 20 ||
+      new Set(input.groups.map((g) => g.id)).size !== input.groups.length
+    )
+      throw Error('1–20 ayrı yavru grubu girin.');
+    const groups = input.groups.map((group) => {
+      if (!group.id || !group.fishTypeId || !['unknown', 'exact', 'estimated'].includes(group.countKind))
+        throw Error('Tür ve sayım şekli seçin.');
+      return { ...group, quantity: group.countKind === 'unknown' ? null : wholeQuantity(group.quantity, true) };
+    });
+    await runTransaction(db, async (tx) => {
+      await tankExists(tx, input.tankId, input.sectionId);
+      const previous = await Promise.all(groups.map((g) => tx.get(ref('fryBatches', g.id))));
+      if (previous.every((p) => p.exists())) return;
+      if (previous.some((p) => p.exists())) throw Error('Bu girişin bir kısmı zaten kayıtlı.');
+      const fishes = await Promise.all(groups.map((g) => tx.get(ref('fishes', g.fishTypeId))));
+      const movements = await Promise.all(groups.map((g) => tx.get(ref('fryMovements', g.id))));
+      if (fishes.some((f) => !f.exists()) || movements.some((m) => m.exists()))
+        throw Error('Tür veya kayıt kimliği geçersiz.');
+      const today = calendarDay(new Date());
+      groups.forEach((g, index) => {
+        const row: Omit<FryBatch, 'id'> = {
+          schemaVersion: 1,
+          pairId: null,
+          pairCode: input.kind === 'incubation' ? 'Kuluçka' : 'Atanmadı',
+          intakeKind: input.kind,
+          intakeOn: today,
+          fishTypeId: g.fishTypeId,
+          fishTypeName: fishes[index].data()!.name,
+          spawnEventId: '',
+          eggCollectedOn: input.eggCollectedOn || '',
+          freeSwimmingOn: null,
+          tankId: input.tankId,
+          sectionId: input.sectionId || 'main',
+          quantity: input.kind === 'incubation' ? null : g.quantity,
+          countKind: input.kind === 'incubation' ? 'unknown' : g.countKind,
+          eggQuantity: input.kind === 'incubation' ? g.quantity : null,
+          eggCountKind: input.kind === 'incubation' ? g.countKind : 'unknown',
+          stage: input.kind === 'incubation' ? 'eggs' : 'growing',
+          parentBatchId: null,
+          notes: input.notes,
+          createdAt: Timestamp.now(),
+          updatedAt: Timestamp.now(),
+        };
+        tx.set(ref('fryBatches', g.id), row);
+        tx.set(ref('fryMovements', g.id), {
+          batchId: g.id,
+          type: 'start',
+          date: today,
+          note: input.notes,
+          countKind: g.countKind,
+          ...(g.quantity != null ? { quantity: g.quantity } : {}),
+          createdAt: Timestamp.now(),
+        });
+      });
+    });
+  },
   async startBatch(id: string, input: SpawnInput) {
     requireDay(input.eggCollectedOn);
     if (!input.pairId || !input.fishTypeId) throw new Error('Çift ve yavru türünü seçin.');
@@ -389,9 +462,11 @@ export const breedingService = {
       if (batch.schemaVersion !== 1) throw new Error('Bu kayıt sürümü desteklenmiyor.');
       const correcting = input.type === 'correctCheck' || input.type === 'correctGrowout';
       if (batch.stage === 'closed' && !correcting) throw new Error('Kapalı partide işlem yapılamaz.');
-      if (input.date < batch.eggCollectedOn) throw new Error('İşlem tarihi yumurta alma tarihinden önce olamaz.');
-      if (!['swim', 'check'].includes(input.type) && input.date !== calendarDay(new Date()))
-        throw new Error('Sayım ve stok hareketleri bugünün tarihiyle kaydedilir.');
+      // Missing or out-of-order observation dates must not prevent recording current stock.
+      // Physical transactions still apply to the current balance, never retroactively.
+      const timingWarning =
+        (batch.eggCollectedOn && input.date < batch.eggCollectedOn) ||
+        (batch.freeSwimmingOn && input.date < batch.freeSwimmingOn);
       let destinationStockId = input.stockId;
       const update: Partial<FryBatch> = { updatedAt: Timestamp.now() };
       let previousCheckpoint: FryCheck | GrowoutCheckpoint | undefined;
@@ -446,7 +521,7 @@ export const breedingService = {
         if (input.outcome !== 'pending') update.firstCheck = check;
         if (input.outcome === 'swimming') {
           update.freeSwimmingOn = batch.freeSwimmingOn || input.date;
-          if (input.date < update.freeSwimmingOn) throw Error('Kontrol tarihi serbest yüzüşten önce olamaz.');
+          // Retain the recorded swimming date instead of fabricating a new one.
           update.stage = 'growing';
           if (quantity != null && batch.quantity == null) {
             update.quantity = quantity;
@@ -456,7 +531,6 @@ export const breedingService = {
       }
       if (input.type === 'growout') {
         if (
-          !batch.freeSwimmingOn ||
           !batch.pairId ||
           batch.mixedAges ||
           batch.sourceBatchIds?.length ||
@@ -498,11 +572,11 @@ export const breedingService = {
         ? wholeQuantity(input.quantity, input.type === 'count')
         : undefined;
       if (input.type === 'count') {
-        if (!batch.freeSwimmingOn) throw new Error('Yavru sayımından önce serbest yüzüş tarihini girin.');
         if (!input.countKind || !['exact', 'estimated'].includes(input.countKind))
           throw new Error('Net veya tahmini sayım seçin.');
         update.quantity = n!;
         update.countKind = input.countKind;
+        if (batch.stage === 'eggs') update.stage = 'growing';
       } else if (input.type === 'loss' || input.type === 'split' || input.type === 'stock') {
         if (batch.quantity == null || batch.countKind === 'unknown')
           throw new Error('Önce net veya tahmini sayım girin.');
@@ -525,10 +599,10 @@ export const breedingService = {
       if (input.type === 'swim') {
         if (batch.freeSwimmingOn) throw new Error('Serbest yüzüş tarihi zaten kaydedilmiş.');
         update.freeSwimmingOn = input.date;
-        update.stage = 'growing';
+        if (batch.stage === 'eggs') update.stage = 'growing';
       }
       if (input.type === 'ready') {
-        if (!batch.freeSwimmingOn) throw new Error('Önce serbest yüzüş tarihini girin.');
+        if (!batch.freeSwimmingOn && batch.quantity == null) throw new Error('Önce yavru sayımı girin.');
         update.stage = 'ready';
       }
       if (input.type === 'close') {
@@ -547,8 +621,6 @@ export const breedingService = {
           !target ||
           target.schemaVersion !== 1 ||
           target.stage === 'closed' ||
-          !target.freeSwimmingOn ||
-          !batch.freeSwimmingOn ||
           target.fishTypeId !== batch.fishTypeId
         )
           throw new Error('Aynı türden açık bir yavru partisi seçin.');
@@ -563,7 +635,21 @@ export const breedingService = {
         const tank = await activeTank(tx, target.tankId);
         if (resolveSection(tank, batch.sectionId)?.id !== resolveSection(tank, target.sectionId)?.id)
           throw Error('Partiler aynı bölmede olmalı.');
+        const swimDates = [target.freeSwimmingOn, batch.freeSwimmingOn].filter((d): d is string => !!d).sort();
+        const swimThrough = [
+          target.freeSwimmingThrough || target.freeSwimmingOn,
+          batch.freeSwimmingThrough || batch.freeSwimmingOn,
+        ]
+          .filter((d): d is string => !!d)
+          .sort();
+        const uncertain = !!(
+          target.ageUncertain ||
+          batch.ageUncertain ||
+          !target.freeSwimmingOn ||
+          !batch.freeSwimmingOn
+        );
         const mixed =
+          uncertain ||
           target.eggCollectedOn !== batch.eggCollectedOn ||
           target.freeSwimmingOn !== batch.freeSwimmingOn ||
           target.mixedAges ||
@@ -578,32 +664,28 @@ export const breedingService = {
           countKind: target.countKind === 'exact' && batch.countKind === 'exact' ? 'exact' : 'estimated',
           stage: 'growing',
           mixedAges: !!mixed,
+          ageUncertain: uncertain,
           sourceBatchIds,
           productionReleased: true,
           pairId: target.pairId === batch.pairId ? target.pairId : null,
           pairCode: target.pairId === batch.pairId ? target.pairCode : 'Karışık',
           eggCollectedOn: [target.eggCollectedOn, batch.eggCollectedOn].sort()[0],
-          freeSwimmingOn: [target.freeSwimmingOn!, batch.freeSwimmingOn!].sort()[0],
+          freeSwimmingOn: swimDates[0] || null,
           eggCollectedThrough: [
             target.eggCollectedThrough || target.eggCollectedOn,
             batch.eggCollectedThrough || batch.eggCollectedOn,
           ]
             .sort()
             .slice(-1)[0],
-          freeSwimmingThrough: [
-            target.freeSwimmingThrough || target.freeSwimmingOn!,
-            batch.freeSwimmingThrough || batch.freeSwimmingOn!,
-          ]
-            .sort()
-            .slice(-1)[0],
+          freeSwimmingThrough: swimThrough[swimThrough.length - 1] || null,
           updatedAt: Timestamp.now(),
         });
         update.quantity = 0;
         update.stage = 'closed';
       }
       if (input.type === 'stock') {
-        if (batch.stage !== 'ready' || !['exact', 'estimated'].includes(batch.countKind))
-          throw new Error('Satış stokuna aktarım için sayım ve satışa hazır aşaması gerekli.');
+        if (!['exact', 'estimated'].includes(batch.countKind))
+          throw new Error('Satış stokuna aktarım için önce sayım girin.');
         if (!destinationStockId) {
           if (!input.tankId || !input.grade || !grades.includes(input.grade))
             throw Error('Hedef tank/bölme ve boy seçin.');
@@ -706,6 +788,7 @@ export const breedingService = {
         type: input.type,
         date: input.date,
         note: input.note,
+        ...(timingWarning ? { timingWarning: true } : {}),
         ...(correcting ? { previousCheckpoint, correctedCheckpoint } : {}),
         ...(n !== undefined ? { quantity: n } : {}),
         ...(input.countKind ? { countKind: input.countKind } : {}),

@@ -67,3 +67,19 @@ test('an untouched egg batch is removed with its records; a processed one stays'
   assert.equal(state['fryMovements/a'], undefined);
   assert.equal(state['breedingPairs/p'].lastEggCollectedOn, '2026-01-01');
 });
+
+test('standalone legacy spawn may be explicitly removed but linked and new events stay', async () => {
+  const { state, deleteRecords } = harness({
+    'breedingPairs/p': { pairCode: '18', lastEggCollectedOn: '2026-02-01' },
+    'spawnEvents/legacy': { pairId: 'p', date: '2026-01-01' },
+    'spawnEvents/linked': { pairId: 'p', eggCollectedOn: '2026-02-01' },
+    'spawnEvents/new': { pairId: 'p', schemaVersion: 1, fryBatchId: 'batch' },
+    'fryBatches/batch': { pairId: 'p', spawnEventId: 'linked' },
+  });
+  const result = await deleteRecords('spawn', ['legacy', 'linked', 'new']);
+  assert.deepEqual([...result.keys()], ['linked', 'new']);
+  assert.equal(state['spawnEvents/legacy'], undefined);
+  assert.ok(state['spawnEvents/linked']);
+  assert.ok(state['spawnEvents/new']);
+  assert.equal(state['breedingPairs/p'].lastEggCollectedOn, '2026-02-01');
+});

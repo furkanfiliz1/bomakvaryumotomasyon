@@ -1,5 +1,5 @@
 import { calendarDay } from './reportPeriod';
-import { BreedingPair, CountKind, FryBatch } from '../types/breeding';
+import { BreedingPair, CountKind, FryBatch, SpawnEvent } from '../types/breeding';
 export const countLabels: Record<CountKind, string> = { unknown: 'Sayılmadı', estimated: 'Tahmini', exact: 'Net' };
 export function batchCount(batch: Pick<FryBatch, 'quantity' | 'countKind'>) {
   return batch.countKind === 'unknown' || batch.quantity == null
@@ -79,7 +79,10 @@ export function pairPerformance(pairId: string, batches: FryBatch[], period = ''
         .map((c) => [c.operationId, c]),
     ).values(),
   ];
-  const ages = measured.map((c) => daysSince(c.freeSwimmingOn, c.date)).filter((n): n is number => n != null && n >= 0);
+  const ages = measured
+    .filter((c) => !!c.freeSwimmingOn && c.freeSwimmingOn >= c.eggCollectedOn)
+    .map((c) => daysSince(c.freeSwimmingOn, c.date))
+    .filter((n): n is number => n != null && n >= 0);
   return {
     total: roots.length,
     checked: roots.filter((b) => effectiveFirstCheck(b)).length,
@@ -185,4 +188,20 @@ export function visibleProductionTasks(
     const s = byId.get(t.id);
     return !s || (s.status !== 'done' && (s.status !== 'snoozed' || !s.until || s.until <= today));
   });
+}
+
+// Match by immutable pair/source identifiers, never by a reused display code.
+export function pairFryHistory(pairId: string, batches: FryBatch[], events: SpawnEvent[]) {
+  const pairEvents = events.filter((e) => e.pairId === pairId);
+  const linkedIds = new Set(pairEvents.map((e) => e.fryBatchId).filter(Boolean));
+  const linkedEvents = new Set(pairEvents.map((e) => e.id));
+  const rows = batches.filter(
+    (b) => b.pairId === pairId || b.sourcePairId === pairId || linkedIds.has(b.id) || linkedEvents.has(b.spawnEventId),
+  );
+  const covered = new Set(rows.map((b) => b.spawnEventId));
+  const rowIds = new Set(rows.map((b) => b.id));
+  return {
+    batches: [...rows].sort((a, b) => (b.eggCollectedOn || '').localeCompare(a.eggCollectedOn || '')),
+    events: pairEvents.filter((e) => !covered.has(e.id) && !rowIds.has(e.fryBatchId || '')),
+  };
 }

@@ -1,5 +1,11 @@
-import { displayGroup, displayFishCount, displaySizeFactor, rackOccupancy } from '../../../utils/layoutOccupancy';
-import { fishSprite } from './fishSprites';
+import {
+  displayGroup,
+  displayFishCount,
+  displaySizeFactor,
+  displayFishDimensions,
+  rackOccupancy,
+} from '../../../utils/layoutOccupancy';
+import { fishSprite, standaloneFishAtlas } from './fishSprites';
 import { rackTop } from '../../../utils/shelves';
 import { useEffect, useId, useRef, useState, PointerEvent, CSSProperties } from 'react';
 import type { Plan, Point, Room, Rack, Placement, Floor } from '../../../types/layout';
@@ -677,12 +683,13 @@ export default function PlanCanvas({
                             const sprite = fishSprite(stock.fishTypeName, stock.categoryName, allowTestMascot);
                             return Array.from({ length: sample }, (_, fi) => {
                               const fraction = ((fi + 0.5) / sample + gi * 0.13) % 1;
-                              const fw = Math.min(
-                                  w * 0.2,
-                                  t.h * 0.4,
-                                  Math.min(w * 0.16, t.h * 0.31, 14) * displaySizeFactor(stock),
-                                ),
-                                fh = Math.min(t.h * 0.3, fw / (sprite?.aspect || 1.6));
+                              const { width: fw, height: fh } = displayFishDimensions(
+                                displaySizeFactor(stock),
+                                sprite?.aspect || 1.6,
+                                w,
+                                t.h,
+                                t.d,
+                              );
                               const low = start + inset + fw / 2,
                                 high = start + w - inset - fw / 2,
                                 fx = low + fraction * Math.max(0, high - low),
@@ -699,8 +706,8 @@ export default function PlanCanvas({
                                 animationPlayState: swimming ? 'running' : 'paused',
                               } as CSSProperties;
                               const [l, b, r, top] = sprite?.uv || [0, 0, 1, 1];
-                              const standalone = sprite?.atlas === 'fahris' || sprite?.atlas === 'gold';
-                              const aw = standalone ? 1 : 1024,
+                              const standalone = sprite && standaloneFishAtlas(sprite.atlas);
+                              const aw = standalone ? sprite.aspect : 1024,
                                 ah = standalone ? 1 : 512;
                               return (
                                 <g
