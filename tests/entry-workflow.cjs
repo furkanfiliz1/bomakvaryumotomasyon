@@ -77,6 +77,9 @@ test('visual occupancy includes actual active pairs, estimated counts and relati
   assert.equal(rackOccupancy([{ id: 't' }], pairs).pairs, 1);
   assert.equal(rackOccupancy([{ id: 't' }], pairs).occupied, 1);
   assert.ok(displayFishCount({ quantity: 300 }) > displayFishCount({ quantity: 2 }));
-  assert.equal(displayFishCount({ quantity: 5000 }), 12);
+  assert.equal(displayFishCount({ quantity: 5000 }), 48);
+  assert.equal(displayFishCount({ quantity: 12 }), 12);
+  assert.equal(displayFishCount({ quantity: 350 }), 48);
+  assert.equal(displayFishCount({ quantity: 350 }, 1, 16), 16);
   assert.match(displayGroup({ fishTypeName: 'Silver', quantity: 300, estimated: true, grade: 'Piç' }), /≈ 300.*Piç/);
 });

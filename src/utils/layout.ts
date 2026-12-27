@@ -1,4 +1,4 @@
-import { refreshShelves, validateShelfRule, rackTop } from './shelves';
+import { refreshShelves, validateShelfRule } from './shelves';
 import { measurementImport } from './measurementImport';
 import type { Door, Floor, Plan, Point, Rack, Room, Zone, Placement } from '../types/layout';
 export const areas: Record<Zone, string> = {
@@ -271,12 +271,12 @@ export function checkRackCapacity(plan: Plan, rack: Rack) {
   for (let level = 0; level < rack.shelfHeights.length; level++) {
     const row = tanks.filter((t) => t.level === level);
     const width = row.reduce((sum, t) => sum + t.w, 0);
-    const ceiling =
-      rack.shelfHeights[level + 1] == null
-        ? plan.rooms?.find((room) => room.id === rack.roomId)?.h
-        : rack.shelfHeights[level + 1] - (rack.shelfRule?.board ?? 3);
-    if (ceiling != null && row.some((tank) => rack.shelfHeights[level] + tank.h > ceiling + 1e-6))
-      throw Error(`${rack.name} · ${level + 1}. raf: akvaryum üst rafa veya tavana taşıyor.`);
+    const nextShelf = rack.shelfHeights[level + 1];
+    if (
+      nextShelf != null &&
+      row.some((tank) => rack.shelfHeights[level] + tank.h > nextShelf - (rack.shelfRule?.board ?? 3) + 1e-6)
+    )
+      throw Error(`${rack.name} · ${level + 1}. raf: akvaryum üst rafa taşıyor.`);
     if (width > rack.w + 1e-6)
       throw Error(`${rack.name} · ${level + 1}. raf: toplam tank eni ${width} cm, en fazla ${rack.w} cm olabilir.`);
   }
@@ -561,7 +561,4 @@ export function appendShelf(plan: Plan, rackId: string, id: () => string, source
     plan.tanks.push({ ...copy, id: id(), level, code: nextCode(plan, rack.prefix) });
   }
   refreshShelves(plan);
-  const room = plan.rooms.find((item) => item.id === rack.roomId);
-  if (room && rackTop(rack, plan.tanks) > room.h)
-    throw Error('Yeni raf oda yüksekliğini aşıyor. Raf ölçülerini kontrol et.');
 }

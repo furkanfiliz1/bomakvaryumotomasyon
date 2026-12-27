@@ -545,11 +545,6 @@ export function LayoutForm({
                     Üst boşluk dahil <b>{totalHeight} cm</b>
                   </div>
                 </div>
-                {room && totalHeight > room.h && (
-                  <Alert className="span" severity="warning">
-                    Oda yüksekliği {room.h} cm. Set için {+(totalHeight - room.h).toFixed(2)} cm daha gerekiyor.
-                  </Alert>
-                )}
               </>
             ) : (
               <>

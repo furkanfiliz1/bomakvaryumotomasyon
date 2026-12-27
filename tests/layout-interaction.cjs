@@ -67,40 +67,56 @@ test('fish mode allows tank selection and double click while dragging only pans 
     shelfHeights: [0, 70, 140],
   };
   const tank = { id: 'tank', rackId: 'rack', code: 'E1', x: 0, w: 100, d: 50, h: 50, level: 0 };
-  const plan = { floors: [floor], rooms: [room], racks: [rack], tanks: [tank], counters: {} };
+  const other = { ...room, id: 'neighbor', name: 'Çift', x: 500 };
+  const plan = { floors: [floor], rooms: [room, other], racks: [rack], tanks: [tank], counters: {} };
   const selected = [];
   let writes = 0;
-  const { container } = render(
-    React.createElement(PlanCanvas, {
-      plan,
-      floor,
-      room,
-      rack,
-      tank,
-      view: 'front',
-      readOnly: true,
-      live: [],
-      stocks: [],
-      selectedPoint: 0,
-      onCornerSelect() {},
-      onSelect: (...args) => selected.push(args),
-      onAddTank: () => {
-        writes++;
+  const props = {
+    plan,
+    floor,
+    room,
+    rack,
+    tank,
+    view: 'front',
+    readOnly: true,
+    live: [
+      {
+        id: 'tank',
+        isActive: true,
+        partitions: Array.from({ length: 4 }, (_, i) => ({ id: 'p' + i, slots: ['p' + i], share: 2500 })),
       },
-      change: () => {
-        writes++;
+    ],
+    stocks: [
+      {
+        id: 'stock',
+        tankId: 'tank',
+        sectionId: 'p0',
+        fishTypeId: 'f',
+        fishTypeName: 'Silver',
+        grade: 'Satış',
+        quantity: 2,
       },
-      draft: () => {
-        writes++;
-      },
-      rotate: () => {
-        writes++;
-      },
-      insert: () => {
-        writes++;
-      },
-    }),
-  );
+    ],
+    selectedPoint: 0,
+    onCornerSelect() {},
+    onSelect: (...args) => selected.push(args),
+    onAddTank: () => {
+      writes++;
+    },
+    change: () => {
+      writes++;
+    },
+    draft: () => {
+      writes++;
+    },
+    rotate: () => {
+      writes++;
+    },
+    insert: () => {
+      writes++;
+    },
+  };
+  const { container, rerender, getByRole } = render(React.createElement(PlanCanvas, props));
   try {
     const node = container.querySelector('[data-object="tank"]');
     assert.ok(node);
@@ -118,6 +134,20 @@ test('fish mode allows tank selection and double click while dragging only pans 
     assert.equal(writes, 0);
     assert.equal(container.querySelector('[data-add-shelf]'), null);
     assert.equal(plan.tanks[0].x, 0);
+    const swimmers = container.querySelectorAll('.aq-front-fish');
+    assert.equal(swimmers.length, 2);
+    assert.equal(swimmers[0].style.animationPlayState, 'running');
+    fireEvent.click(getByRole('button', { name: 'Hareketi durdur' }));
+    assert.equal(swimmers[0].style.animationPlayState, 'paused');
+    rerender(React.createElement(PlanCanvas, { ...props, view: 'plan' }));
+    assert.equal(container.querySelectorAll('[data-occupancy-segment="full"]').length, 1);
+    assert.equal(container.querySelectorAll('[data-occupancy-segment="empty"]').length, 3);
+    const neighbor = container.querySelector('[data-object="neighbor"]');
+    assert.ok(neighbor);
+    fireEvent.pointerDown(neighbor, { button: 0, clientX: 5, clientY: 5 });
+    fireEvent.pointerUp(neighbor, { button: 0, clientX: 5, clientY: 5 });
+    assert.equal(selected.at(-1)[0], 'neighbor');
+    assert.equal(writes, 0);
   } finally {
     cleanup();
     dom.window.close();

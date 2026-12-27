@@ -398,6 +398,9 @@ export default function LayoutPage() {
   function remove(kind: GeometryKind = inspectorKind || 'floor') {
     const item = { floor, room, rack, tank }[kind];
     if (!item) return;
+    if (!layoutMode && (kind !== 'tank' || dirty || conflict || busy || !inventoryReady || !!liveError || !base))
+      return;
+    if (!layoutMode) publishId.current = '';
     setRemoval({ kind, id: item.id, name: 'code' in item ? item.code : item.name });
   }
   const removedPlan = removal ? removeGeometry(plan, removal.kind, removal.id) : undefined;
@@ -412,9 +415,18 @@ export default function LayoutPage() {
             : removal.kind === 'room'
               ? floor?.id
               : undefined;
-      commit(removedPlan);
-      setSel(focus(removedPlan, parent));
-      setRemoval(undefined);
+      if (!layoutMode && removal.kind === 'tank') {
+        if (dirty || conflict || !inventoryReady || liveError) throw Error('Önce güncel planı açın.');
+        const next = structuredClone(removedPlan);
+        refreshShelves(next);
+        validatePlan(next);
+        checkChangedRackCapacities(plan, next);
+        void save(true, undefined, { plan: next, parent });
+      } else {
+        commit(removedPlan);
+        setSel(focus(removedPlan, parent));
+        setRemoval(undefined);
+      }
     } catch (e) {
       report(e);
     }
@@ -526,13 +538,17 @@ export default function LayoutPage() {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   });
-  async function save(publish = false, fresh?: { plan: Plan; freshId: string }) {
+  async function save(
+    publish = false,
+    fresh?: { plan: Plan; freshId: string },
+    quickRemoval?: { plan: Plan; parent?: string },
+  ) {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
       if (publish) {
-        const target = fresh?.plan ?? plan;
+        const target = fresh?.plan ?? quickRemoval?.plan ?? plan;
         const live = await publishPlan(
           target,
           base,
@@ -550,6 +566,11 @@ export default function LayoutPage() {
           setCarry(undefined);
           setRecovery(undefined);
         }
+        if (quickRemoval) {
+          setPlan(live.plan);
+          setSel(focus(live.plan, quickRemoval.parent, 'front'));
+          setRemoval(undefined);
+        }
         setBase(live.revision);
         setVersion(0);
         setDirty(false);
@@ -564,7 +585,11 @@ export default function LayoutPage() {
         } catch {
           /* server copy remains authoritative */
         }
-        setToast('Plan uygulandı. Akvaryumlar stok işlemlerine hazır.');
+        setToast(
+          quickRemoval
+            ? 'Akvaryum plandan kaldırıldı. Kayıtları korundu.'
+            : 'Plan uygulandı. Akvaryumlar stok işlemlerine hazır.',
+        );
       } else {
         const v = await saveDraft(author, { plan, base, version });
         setVersion(v);
@@ -574,6 +599,7 @@ export default function LayoutPage() {
     } catch (e) {
       setConfirming(false);
       if (fresh) setImportCandidate(undefined);
+      if (quickRemoval) setRemoval(undefined);
       report(e);
     } finally {
       setBusy(false);
@@ -1352,24 +1378,45 @@ export default function LayoutPage() {
                           {tank.w} × {tank.d} × {tank.h} cm{tank.provisionalDimensions?.length ? ' · temsili' : ''}
                         </small>
                       </div>
-                      <TankRiskPanel
-                        geometry={tank}
-                        stocks={[
-                          ...groupRows,
-                          ...fryOccupancy(batches).filter(inSection),
-                          ...pairOccupancy(pairs).filter(inSection),
-                        ]}
-                        share={section.share / 10000}
-                        iconOnly
-                        details={
-                          tank.sourceCode
-                            ? 'Dosya etiketi: ' +
-                              tank.sourceCode +
-                              ' · Ölçü kaynağı: ' +
-                              (tank.measurementStatus || '—')
-                            : undefined
-                        }
-                      />
+                      <div className="aq-tank-heading-actions">
+                        <TankRiskPanel
+                          geometry={tank}
+                          stocks={[
+                            ...groupRows,
+                            ...fryOccupancy(batches).filter(inSection),
+                            ...pairOccupancy(pairs).filter(inSection),
+                          ]}
+                          share={section.share / 10000}
+                          iconOnly
+                          details={
+                            tank.sourceCode
+                              ? 'Dosya etiketi: ' +
+                                tank.sourceCode +
+                                ' · Ölçü kaynağı: ' +
+                                (tank.measurementStatus || '—')
+                              : undefined
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="aq-danger"
+                          title="Akvaryumu plandan kaldır"
+                          aria-label="Akvaryumu plandan kaldır"
+                          disabled={
+                            editing ||
+                            dirty ||
+                            conflict ||
+                            busy ||
+                            !inventoryReady ||
+                            !!liveError ||
+                            !base ||
+                            plan.tanks.length <= 1
+                          }
+                          onClick={() => remove('tank')}
+                        >
+                          <DeleteOutline fontSize="small" />
+                        </button>
+                      </div>
                     </div>
                     <div className="aq-stock-actions">
                       <button className="aq-primary" onClick={() => fishTask('add')} disabled={!ref || editing}>
@@ -1457,7 +1504,7 @@ export default function LayoutPage() {
                                     {s.grade || { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium']}
                                   </span>
                                   {s.purpose === 'breeding' && (
-                                    <span className="aq-breeding-tag">{s.colony ? 'Koloni' : 'Damızlık'}</span>
+                                    <span className="aq-breeding-tag">{s.colony ? 'Koloni' : 'Üretim'}</span>
                                   )}
                                   <span>{s.origin === 'purchase' || s.unitCost ? 'Alış' : 'Kendi üretim'}</span>
                                 </div>
@@ -1753,7 +1800,7 @@ export default function LayoutPage() {
           )}
         </DialogActions>
       </Dialog>
-      <Dialog open={!!removal} onClose={() => setRemoval(undefined)} fullWidth maxWidth="xs">
+      <Dialog open={!!removal} onClose={() => !busy && setRemoval(undefined)} fullWidth maxWidth="xs">
         <DialogTitle>{removal?.name} plandan kaldırılsın mı?</DialogTitle>
         <DialogContent>
           {removedPlan && (
@@ -1763,14 +1810,18 @@ export default function LayoutPage() {
             </p>
           )}
           <Alert severity="info">
-            Kayıtlı akvaryumlar, balıklar ve satışlar silinmez. Plan uygulandığında bu tanklar yerleştirilmemiş olarak
-            kalır. Uygulamadan önce Geri al ile çizimi geri getirebilirsin.
+            Kayıtlı akvaryumlar, balıklar ve satışlar silinmez.{' '}
+            {layoutMode
+              ? 'Plan uygulandığında bu tanklar yerleştirilmemiş olarak kalır. Uygulamadan önce Geri al ile çizimi geri getirebilirsin.'
+              : 'Onayladığında plan güncellenir, tank yerleştirilmemiş olarak kalır.'}
           </Alert>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setRemoval(undefined)}>Vazgeç</Button>
-          <Button color="error" variant="contained" onClick={confirmRemoval}>
-            Plandan kaldır
+          <Button disabled={busy} onClick={() => setRemoval(undefined)}>
+            Vazgeç
+          </Button>
+          <Button disabled={busy} color="error" variant="contained" onClick={confirmRemoval}>
+            {busy ? 'Kaldırılıyor…' : 'Plandan kaldır'}
           </Button>
         </DialogActions>
       </Dialog>

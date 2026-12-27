@@ -30,6 +30,10 @@ export default function SearchSelect({
   return (
     <div className="bom-search-select">
       {name && <input type="hidden" name={name} value={value} />}
+      <label htmlFor={id} className="bom-search-label">
+        {label}
+        {required ? ' *' : ''}
+      </label>
       <Autocomplete
         id={id}
         fullWidth
@@ -45,10 +49,19 @@ export default function SearchSelect({
         openText="Seçenekleri aç"
         clearText="Temizle"
         closeText="Kapat"
-        renderInput={(params) => (
-          <TextField {...params} label={label} required={required && !value} placeholder="Ara ve seç…" />
-        )}
-        sx={{ background: 'white', '& .MuiInputBase-input': { fontSize: 16, minWidth: '40px !important' } }}
+        renderInput={(params) => <TextField {...params} required={required && !value} placeholder="Ara ve seç…" />}
+        sx={{
+          background: 'white',
+          '& input.MuiAutocomplete-input': {
+            fontSize: 16,
+            minWidth: '40px !important',
+            border: '0 !important',
+            boxShadow: 'none !important',
+            background: 'transparent !important',
+            outline: 'none !important',
+            margin: '0 !important',
+          },
+        }}
       />
     </div>
   );

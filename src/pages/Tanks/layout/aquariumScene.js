@@ -24,6 +24,7 @@ export function mountScene(canvas, props) {
   scene.add(sun);
   const { x, z, w, d } = extent(room.outline);
   const racks = plan.racks.filter((r) => r.roomId === room.id);
+  const viewHeight = Math.max(room.h, ...racks.map((r) => rackTop(r, plan.tanks) + 30));
   const walkSpace = { room, racks };
   let mode = 'overview',
     walk,
@@ -56,7 +57,7 @@ export function mountScene(canvas, props) {
     dirty = true;
     notify();
   }
-  const eyeHeight = () => Math.max(20, Math.min(145, room.h - 15));
+  const eyeHeight = () => Math.max(20, Math.min(145, viewHeight - 15));
   function enterWalk(position, yaw) {
     if (blocked) return false;
     const p = position || (walk && walkable(walkSpace, walk) ? walk : walkSpawn(walkSpace));
@@ -98,7 +99,7 @@ export function mountScene(canvas, props) {
       (Math.sin(walk.yaw) * forward - Math.cos(walk.yaw) * side) * speed,
       (Math.cos(walk.yaw) * forward + Math.sin(walk.yaw) * side) * speed,
     );
-    const y = Math.max(20, Math.min(Math.max(20, room.h - 15), walk.height + height * 80 * dt));
+    const y = Math.max(20, Math.min(Math.max(20, viewHeight - 15), walk.height + height * 80 * dt));
     if (p.x !== walk.x || p.z !== walk.z || y !== walk.height) {
       Object.assign(walk, p, { height: y });
       look();
@@ -298,6 +299,13 @@ export function mountScene(canvas, props) {
     fish = [];
     dirty = true;
     outline.visible = false;
+    const tankIds = new Set(tanks.map(({ t }) => t.id));
+    const occupied = new Set(
+      stocks
+        .filter((s) => tankIds.has(s.tankId) && (s.quantity > 0 || s.unknown))
+        .map((s) => s.tankId + '|' + (s.sectionId || 'main')),
+    ).size;
+    const sectionBudget = Math.max(16, Math.min(48, Math.floor(2400 / Math.max(1, occupied))));
     for (const { t, frame } of tanks) {
       const tank = live.find((r) => r.id === t.id);
       let left = -t.w / 2;
@@ -350,7 +358,8 @@ export function mountScene(canvas, props) {
               : /yunus|mavi/i.test(name)
                 ? 0x77afff
                 : 0x95edd4;
-          for (let n = 0; n < displayFishCount(s, rows.length); n++) {
+          const sample = displayFishCount(s, rows.length, sectionBudget);
+          for (let n = 0; n < sample; n++) {
             fish.push({
               local,
               width,
@@ -361,6 +370,10 @@ export function mountScene(canvas, props) {
               sprite,
               sizeFactor: displaySizeFactor(s),
               phase: fish.length * 2.37,
+              lane: sample > 12 ? ((n + 0.5) / sample - 0.5) * 0.72 : 0,
+              verticalLane: sample > 12 ? ((n % 5) - 2) * 0.105 : 0,
+              depthLane: sample > 12 ? ((n % 4) - 1.5) * 0.13 : 0,
+              dense: sample > 12,
             });
           }
         }
@@ -441,55 +454,68 @@ export function mountScene(canvas, props) {
     );
   }
   function swim() {
-    fish.forEach(({ local, width, h, d, tall, phase, bodies, fins, sprite, spriteMesh, sizeFactor, index: i }) => {
-      const t = time * 0.64 + phase,
-        size = Math.min(6, width * 0.135, h * 0.205, d * 0.25);
-      if (spriteMesh) {
-        const maxW = Math.min(16 * sizeFactor, width * 0.29, h * 0.48 * sprite.aspect, d * 0.6);
-        const maxH = maxW / sprite.aspect;
-        const yaw = Math.atan2(-Math.sin(t) * d * 0.24, -Math.cos(t) * width * 0.29);
+    fish.forEach(
+      ({
+        local,
+        width,
+        h,
+        d,
+        tall,
+        phase,
+        lane,
+        verticalLane,
+        depthLane,
+        dense,
+        bodies,
+        fins,
+        sprite,
+        spriteMesh,
+        sizeFactor,
+        index: i,
+      }) => {
+        const t = time * 0.64 + phase,
+          size = Math.min(6 * sizeFactor, width * 0.135, h * 0.205, d * 0.25),
+          swimX = width * (dense ? Math.min(0.15, 0.43 - Math.abs(lane)) : 0.29),
+          swimY = h * (dense ? 0.05 : 0.14),
+          swimZ = d * (dense ? 0.12 : 0.19),
+          posX = lane * width + Math.sin(t) * swimX,
+          posY = verticalLane * h + Math.sin(t * 1.75 + phase) * swimY,
+          posZ = depthLane * d + Math.cos(t) * swimZ;
+        if (spriteMesh) {
+          const maxW = Math.min(16 * sizeFactor, width * 0.29, h * 0.48 * sprite.aspect, d * 0.6);
+          const maxH = maxW / sprite.aspect;
+          const yaw = Math.atan2(-Math.sin(t) * swimZ, -Math.cos(t) * swimX);
+          const world = local
+            .clone()
+            .multiply(new T.Matrix4().makeTranslation(posX, -h * 0.035 + posY, posZ))
+            .multiply(new T.Matrix4().makeRotationY(yaw + Math.sin(t * 10) * 0.11))
+            .scale(new T.Vector3(maxW, maxH, 1));
+          spriteMesh.setMatrixAt(i, world);
+          spriteMesh.instanceMatrix.needsUpdate = true;
+          return;
+        }
+        const a = Math.atan2(-0.24 * Math.sin(t), Math.cos(t));
         const world = local
           .clone()
-          .multiply(
-            new T.Matrix4().makeTranslation(
-              Math.sin(t) * width * 0.27,
-              -h * 0.055 + Math.sin(t * 1.75 + phase) * h * 0.14,
-              Math.cos(t) * d * 0.19,
-            ),
-          )
-          .multiply(new T.Matrix4().makeRotationY(yaw + Math.sin(t * 10) * 0.11))
-          .scale(new T.Vector3(maxW, maxH, 1));
-        spriteMesh.setMatrixAt(i, world);
-        spriteMesh.instanceMatrix.needsUpdate = true;
-        return;
-      }
-      const a = Math.atan2(-0.24 * Math.sin(t), Math.cos(t));
-      const world = local
-        .clone()
-        .multiply(
-          new T.Matrix4().makeTranslation(
-            Math.sin(t) * width * 0.29,
-            Math.sin(t * 1.75 + phase) * h * 0.19,
-            Math.cos(t) * d * 0.24,
-          ),
-        )
-        .multiply(new T.Matrix4().makeRotationY(-a))
-        .scale(new T.Vector3(size, size, size));
-      const bh = tall ? 1.05 : 0.56;
-      function part(mesh, index, x, y, z, w, h, d, rz = 0, ry = 0) {
-        dummy.position.set(x, y, z);
-        dummy.rotation.set(0, ry, rz);
-        dummy.scale.set(w, h, d);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(index, dummy.matrix.premultiply(world));
-      }
-      part(bodies, i * 4, 0, 0, 0, 1, bh, 0.34);
-      for (const dir of [-1, 1])
-        part(bodies, i * 4 + (dir === 1 ? 1 : 2), 0.64, bh * 0.24, dir * 0.245, 0.105, 0.105, 0.082);
-      part(bodies, i * 4 + 3, -0.24, 0, 0, 0.16, bh * 1.08, 0.37, -0.12);
-      part(fins, i, -1.11, 0, 0.16 * Math.sin(t * 13), 0.68, 1, 0.21, -Math.PI / 2, 0.32 * Math.sin(t * 13));
-      bodies.instanceMatrix.needsUpdate = fins.instanceMatrix.needsUpdate = true;
-    });
+          .multiply(new T.Matrix4().makeTranslation(posX, posY, posZ))
+          .multiply(new T.Matrix4().makeRotationY(-a))
+          .scale(new T.Vector3(size, size, size));
+        const bh = tall ? 1.05 : 0.56;
+        function part(mesh, index, x, y, z, w, h, d, rz = 0, ry = 0) {
+          dummy.position.set(x, y, z);
+          dummy.rotation.set(0, ry, rz);
+          dummy.scale.set(w, h, d);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(index, dummy.matrix.premultiply(world));
+        }
+        part(bodies, i * 4, 0, 0, 0, 1, bh, 0.34);
+        for (const dir of [-1, 1])
+          part(bodies, i * 4 + (dir === 1 ? 1 : 2), 0.64, bh * 0.24, dir * 0.245, 0.105, 0.105, 0.082);
+        part(bodies, i * 4 + 3, -0.24, 0, 0, 0.16, bh * 1.08, 0.37, -0.12);
+        part(fins, i, -1.11, 0, 0.16 * Math.sin(t * 13), 0.68, 1, 0.21, -Math.PI / 2, 0.32 * Math.sin(t * 13));
+        bodies.instanceMatrix.needsUpdate = fins.instanceMatrix.needsUpdate = true;
+      },
+    );
   }
   function reset() {
     mode = 'overview';
@@ -585,7 +611,7 @@ export function mountScene(canvas, props) {
   const wheel = (e) => {
     if (mode !== 'walk' || blocked || !walk) return;
     e.preventDefault();
-    walk.height = Math.max(20, Math.min(Math.max(20, room.h - 15), walk.height - e.deltaY * 0.15));
+    walk.height = Math.max(20, Math.min(Math.max(20, viewHeight - 15), walk.height - e.deltaY * 0.15));
     look();
   };
   canvas.addEventListener('pointerdown', start);

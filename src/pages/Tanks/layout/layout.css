@@ -817,3 +817,43 @@
     top: 58px;
   }
 }
+.aq-fields .bom-search-select input.MuiAutocomplete-input {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  outline: none !important;
+}
+.aq-tank-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.aq-tank-heading-actions button.aq-danger {
+  padding: 5px;
+  display: inline-flex;
+  align-items: center;
+}
+.aq-front-fish {
+  animation-name: aq-front-swim;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  transform-box: view-box;
+}
+@keyframes aq-front-swim {
+  0% {
+    transform: translate(var(--aq-swim-from), 0);
+  }
+  50% {
+    transform: translate(calc((var(--aq-swim-from) + var(--aq-swim-to)) / 2), var(--aq-swim-y));
+  }
+  100% {
+    transform: translate(var(--aq-swim-to), 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aq-front-fish {
+    animation: none !important;
+  }
+}

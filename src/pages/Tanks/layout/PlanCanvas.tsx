@@ -1,7 +1,7 @@
 import { displayGroup, displayFishCount, displaySizeFactor, rackOccupancy } from '../../../utils/layoutOccupancy';
 import { fishSprite } from './fishSprites';
 import { rackTop } from '../../../utils/shelves';
-import { useEffect, useRef, useState, PointerEvent } from 'react';
+import { useEffect, useRef, useState, PointerEvent, CSSProperties } from 'react';
 import type { Plan, Point, Room, Rack, Placement, Floor } from '../../../types/layout';
 import { extent, local, wallSegments, rackRemainingWidth } from '../../../utils/layout';
 import { partitions, sectionName, initialPartitions } from '../../../utils/partitions';
@@ -112,6 +112,7 @@ export default function PlanCanvas({
     [camera, setCamera] = useState<Box>(),
     [pan, setPan] = useState(false),
     [neighbor, setNeighbor] = useState(true);
+  const [swimming, setSwimming] = useState(true);
   const latest = useRef<Plan>(),
     gesture = useRef<Drag>(),
     last = useRef({ id: '', time: 0 });
@@ -259,12 +260,23 @@ export default function PlanCanvas({
           <pattern id="aq-grid" patternUnits="userSpaceOnUse" width={scale > 1 ? 50 : 10} height={scale > 1 ? 50 : 10}>
             <path d="M0 60V0H60" fill="none" stroke="#d1e1ec" strokeWidth={scale} />
           </pattern>
-          <linearGradient id="aq-water" x2="0" y2="1">
-            <stop stopColor="#d4f5ff" />
-            <stop offset="1" stopColor="#81cce3" />
+          <linearGradient id="aq-water" x1="0" y1="0" x2="0" y2="1">
+            <stop stopColor="#376b7c" />
+            <stop offset=".3" stopColor="#205367" />
+            <stop offset="1" stopColor="#17394b" />
+          </linearGradient>
+          <linearGradient id="aq-front-bg" x1="0" y1="0" x2="1" y2="1">
+            <stop stopColor="#0c2337" />
+            <stop offset="1" stopColor="#24475a" />
           </linearGradient>
         </defs>
-        <rect x="-60000" y="-60000" width="120000" height="120000" fill="url(#aq-grid)" />
+        <rect
+          x="-60000"
+          y="-60000"
+          width="120000"
+          height="120000"
+          fill={view === 'front' ? 'url(#aq-front-bg)' : 'url(#aq-grid)'}
+        />
         {view === 'floor' && (
           <polygon
             points={path(fl?.outline || [])}
@@ -323,7 +335,9 @@ export default function PlanCanvas({
                     key={r.id}
                     opacity=".45"
                     transform={'rotate(' + -rm.angle + ') translate(' + -rm.x + ' ' + -rm.z + ') ' + transform(r)}
-                    pointerEvents="none"
+                    data-object={readOnly && !drawing ? r.id : undefined}
+                    pointerEvents={readOnly && !drawing ? 'auto' : 'none'}
+                    cursor={readOnly && !drawing ? 'pointer' : undefined}
                   >
                     <polygon points={path(r.outline)} fill={colors[r.kind]} />
                     <Walls area={r} />
@@ -341,7 +355,17 @@ export default function PlanCanvas({
             {sets.map((r) => {
               const visible = live.filter((t) => plan.tanks.some((p) => p.id === t.id && p.rackId === r.id));
               const summary = rackOccupancy(visible, stocks);
-              const size = Math.min(12 * scale, r.d * 0.23, r.w / 8);
+              const details = [
+                summary.pairs ? summary.pairs + ' çift' : '',
+                summary.brood ? summary.brood + ' dam.' : '',
+              ]
+                .filter(Boolean)
+                .join(' · ');
+              const occupancy = summary.total ? summary.occupied + '/' + summary.total + ' dolu' : 'Taslak';
+              const widest = Math.max(r.name.length * 1.2, occupancy.length, details.length, 1);
+              const size = Math.min(12 * scale, r.d / (details ? 5.1 : 4.2), r.w / (widest * 0.65 + 2));
+              const arrowX = -r.w / 2 + Math.min(10, r.w * 0.13);
+              const arrowWidth = Math.min(8, r.w * 0.08);
               return (
                 <g key={r.id} data-object={r.id} transform={transform(r)} cursor="move">
                   <rect
@@ -352,14 +376,18 @@ export default function PlanCanvas({
                     rx={3}
                     strokeWidth={2 * scale}
                     stroke={rack?.id === r.id ? '#e18126' : '#137fa3'}
-                    fill={rack?.id === r.id ? '#ffebca' : summary.occupied ? '#9ad7c7' : '#bde8f2'}
+                    fill={rack?.id === r.id ? '#ffebca' : '#e3edf2'}
                   />
-                  <path d={`M -9 ${r.d / 2 - 5} h 18 l -9 5 z`} fill="#08637a" pointerEvents="none">
+                  <path
+                    d={`M ${arrowX - arrowWidth / 2} ${r.d / 2 - Math.min(4, r.d * 0.1)} h ${arrowWidth} l ${-arrowWidth / 2} ${Math.min(4, r.d * 0.1)} z`}
+                    fill="#08637a"
+                    pointerEvents="none"
+                  >
                     <title>Koridora bakan ön yüz</title>
                   </path>
                   <text
                     transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
-                    y={-size * 0.35}
+                    y={size * (details ? -0.85 : -0.275)}
                     fontWeight="700"
                     fill="#224962"
                     fontSize={size * 1.25}
@@ -368,21 +396,66 @@ export default function PlanCanvas({
                   </text>
                   <text
                     transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
-                    y={size * 1.1}
+                    y={size * (details ? 0.3 : 0.875)}
                     fontSize={size}
                     fill="#164554"
                   >
-                    {summary.total ? summary.occupied + '/' + summary.total + ' dolu' : 'Taslak'}
+                    {occupancy}
                   </text>
-                  {(summary.pairs > 0 || summary.brood > 0) && (
+                  {details && (
                     <text
                       transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
-                      y={size * 2.25}
+                      y={size * 1.45}
                       fontSize={size * 0.85}
                       fill="#144d48"
                     >
-                      {summary.pairs} çift · {summary.brood} dam.
+                      {details}
                     </text>
+                  )}
+                  {summary.total > 0 && (
+                    <g
+                      data-occupancy={summary.occupied + '/' + summary.total}
+                      pointerEvents="none"
+                      transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
+                    >
+                      {summary.total <= 24 ? (
+                        Array.from({ length: summary.total }, (_, i) => {
+                          const segment = (r.w * 0.72) / summary.total,
+                            gap = Math.min(segment * 0.15, 1.1);
+                          return (
+                            <rect
+                              key={i}
+                              data-occupancy-segment={i < summary.occupied ? 'full' : 'empty'}
+                              x={-r.w * 0.29 + i * segment}
+                              y={r.d * 0.35}
+                              width={segment - gap}
+                              height={r.d * 0.085}
+                              rx={Math.min(0.8, r.d * 0.025)}
+                              fill={i < summary.occupied ? '#278f68' : '#b9c9d0'}
+                            />
+                          );
+                        })
+                      ) : (
+                        <>
+                          <rect
+                            x={-r.w * 0.29}
+                            y={r.d * 0.35}
+                            width={r.w * 0.72}
+                            height={r.d * 0.085}
+                            fill="#b9c9d0"
+                            rx=".7"
+                          />
+                          <rect
+                            x={-r.w * 0.29}
+                            y={r.d * 0.35}
+                            width={(r.w * 0.72 * summary.occupied) / summary.total}
+                            height={r.d * 0.085}
+                            fill="#278f68"
+                            rx=".7"
+                          />
+                        </>
+                      )}
+                    </g>
                   )}
                   <title>
                     {r.name} · {summary.occupied}/{summary.total} dolu alan · {summary.pairs} çift · {summary.brood}{' '}
@@ -445,7 +518,7 @@ export default function PlanCanvas({
               const free = rackRemainingWidth(model, rack, i) >= 1;
               return (
                 <g key={'shelf-add-' + i} transform={`translate(${rack.w + 18 * scale} ${-h - 12 * scale})`}>
-                  <text y={-12 * scale} fontSize={10 * scale} fill="#365970">
+                  <text y={-12 * scale} fontSize={10 * scale} fill="#c1dbe5">
                     {i + 1}. raf
                   </text>
                   {free && !readOnly && (
@@ -495,8 +568,8 @@ export default function PlanCanvas({
                           width={Math.max(0, w - 0.8)}
                           height={t.h - 0.8}
                           rx=".9"
-                          fill={groups.length ? 'url(#aq-water)' : '#e3f4fa'}
-                          stroke={tank?.id === t.id ? '#f08c2e' : '#499bb2'}
+                          fill="url(#aq-water)"
+                          stroke={tank?.id === t.id ? '#f08c2e' : '#80b9c5'}
                           strokeDasharray={t.provisionalDimensions?.length ? '5 3' : undefined}
                           strokeWidth={tank?.id === t.id ? 2.6 : 1.4}
                           vectorEffect="non-scaling-stroke"
@@ -509,65 +582,123 @@ export default function PlanCanvas({
                           y={t.h - 3}
                           width={Math.max(0, w - 2)}
                           height={2.4}
-                          fill="#9b703e"
-                          opacity=".8"
+                          fill="#173340"
+                          opacity=".9"
                         />
                         <path
                           d={`M ${start + 1} 3 H ${start + w - 1}`}
-                          stroke="#fff"
-                          strokeOpacity=".8"
+                          stroke="#c4f0ef"
+                          strokeOpacity=".72"
                           strokeWidth=".8"
                         />
+                        <path
+                          d={`M ${start + 2} 2 V ${t.h - 2} H ${start + w - 2}`}
+                          stroke="#bfe8ee"
+                          strokeWidth=".6"
+                          opacity=".28"
+                          fill="none"
+                          pointerEvents="none"
+                        />
+                        {w > 12 && (
+                          <g opacity=".72" pointerEvents="none">
+                            <rect
+                              x={start + w * 0.78}
+                              y={t.h * 0.38}
+                              width={Math.max(1, w * 0.032)}
+                              height={t.h * 0.31}
+                              fill="#7398a0"
+                            />
+                            <rect
+                              x={start + w * 0.72}
+                              y={t.h * 0.57}
+                              width={w * 0.08}
+                              height={t.h * 0.12}
+                              rx={w * 0.018}
+                              fill="#122f3b"
+                            />
+                            <rect
+                              x={start + w * 0.81}
+                              y={t.h * 0.57}
+                              width={w * 0.08}
+                              height={t.h * 0.12}
+                              rx={w * 0.018}
+                              fill="#122f3b"
+                            />
+                          </g>
+                        )}
                         {groups.slice(0, 5).flatMap((stock, gi) => {
-                          const sample = displayFishCount(stock, groups.length);
+                          const sample = displayFishCount(
+                            stock,
+                            groups.length,
+                            Math.max(16, Math.min(48, Math.floor(720 / Math.max(1, tanks.length)))),
+                          );
                           const sprite = fishSprite(stock.fishTypeName, stock.categoryName, allowTestMascot);
                           return Array.from({ length: sample }, (_, fi) => {
                             const fraction = ((fi + 0.5) / sample + gi * 0.13) % 1;
                             const fw = Math.min(w * 0.18, t.h * 0.34, 14) * displaySizeFactor(stock),
                               fh = Math.min(t.h * 0.3, fw / (sprite?.aspect || 1.6));
                             const fx = start + fw / 2 + fraction * Math.max(0, w - fw * 2),
-                              fy = t.h * (0.26 + ((fi + gi) % 3) * 0.12);
-                            if (!sprite)
-                              return (
-                                <g key={stock.id + ':' + fi} pointerEvents="none" fill="#e2d39a">
-                                  <ellipse cx={fx} cy={fy} rx={fw * 0.35} ry={fh * 0.35} />
-                                  <path d={`M ${fx - fw * 0.25} ${fy} l ${-fw * 0.25} ${-fh * 0.35} v ${fh * 0.7} z`} />
-                                </g>
-                              );
-                            const [l, b, r, top] = sprite.uv;
-                            const aw = sprite.atlas === 'fahris' ? 1 : 1024,
-                              ah = sprite.atlas === 'fahris' ? 1 : 512;
+                              fy = t.h * (0.16 + ((fi + gi) % 5) * 0.095);
+                            const style = {
+                              '--aq-swim-from': Math.max(start + fw / 2 - fx, -w * 0.36) + 'px',
+                              '--aq-swim-to': Math.min(start + w - fw / 2 - fx, w * 0.36) + 'px',
+                              '--aq-swim-y': t.h * 0.025 + 'px',
+                              animationDuration: 5 + ((fi + gi * 2) % 5) * 1.4 + 's',
+                              animationDelay: -(fi * 1.37 + gi * 2.1) + 's',
+                              animationPlayState: swimming ? 'running' : 'paused',
+                            } as CSSProperties;
+                            const [l, b, r, top] = sprite?.uv || [0, 0, 1, 1];
+                            const aw = sprite?.atlas === 'fahris' ? 1 : 1024,
+                              ah = sprite?.atlas === 'fahris' ? 1 : 512;
                             return (
-                              <svg
-                                key={stock.id + ':' + fi}
-                                x={fx - fw / 2}
-                                y={fy - fh / 2}
-                                width={fw}
-                                height={fh}
-                                viewBox={`${l * aw} ${(1 - top) * ah} ${(r - l) * aw} ${(top - b) * ah}`}
-                                pointerEvents="none"
-                                overflow="hidden"
-                              >
-                                <image
-                                  href={
-                                    assetBase +
-                                    'assets/fish/' +
-                                    sprite.atlas +
-                                    (sprite.atlas === 'fahris' ? '.png' : '.webp')
-                                  }
-                                  width={aw}
-                                  height={ah}
-                                />
-                              </svg>
+                              <g key={stock.id + ':' + fi} className="aq-front-fish" style={style} pointerEvents="none">
+                                {!sprite ? (
+                                  <g fill="#e2d39a">
+                                    <ellipse cx={fx} cy={fy} rx={fw * 0.35} ry={fh * 0.35} />
+                                    <path
+                                      d={`M ${fx - fw * 0.25} ${fy} l ${-fw * 0.25} ${-fh * 0.35} v ${fh * 0.7} z`}
+                                    />
+                                  </g>
+                                ) : (
+                                  <svg
+                                    x={fx - fw / 2}
+                                    y={fy - fh / 2}
+                                    width={fw}
+                                    height={fh}
+                                    viewBox={`${l * aw} ${(1 - top) * ah} ${(r - l) * aw} ${(top - b) * ah}`}
+                                    overflow="hidden"
+                                  >
+                                    <image
+                                      href={
+                                        assetBase +
+                                        'assets/fish/' +
+                                        sprite.atlas +
+                                        (sprite.atlas === 'fahris' ? '.png' : '.webp')
+                                      }
+                                      width={aw}
+                                      height={ah}
+                                    />
+                                  </svg>
+                                )}
+                              </g>
                             );
                           });
                         })}
+                        <rect
+                          x={start + 0.7}
+                          y={t.h * (groups.length > 1 ? 0.64 : 0.69)}
+                          width={Math.max(0, w - 1.4)}
+                          height={t.h * (groups.length > 1 ? 0.35 : 0.3)}
+                          fill="#092738"
+                          opacity=".93"
+                          pointerEvents="none"
+                        />
                         <text
                           x={start + w / 2}
-                          y={Math.max(size, t.h * 0.15)}
+                          y={t.h * (groups.length > 1 ? 0.76 : 0.82)}
                           fontWeight="700"
                           fontSize={size * 0.82}
-                          fill="#194563"
+                          fill="#eefaff"
                         >
                           {t.code}{' '}
                           {ref
@@ -588,22 +719,22 @@ export default function PlanCanvas({
                               <text
                                 key={g.id}
                                 x={start + w / 2}
-                                y={t.h * (0.72 + i * 0.13)}
+                                y={t.h * (groups.length > 1 ? 0.86 + i * 0.09 : 0.94)}
                                 fontWeight="700"
                                 fontSize={available}
-                                fill="#123e53"
+                                fill="#d8edf6"
                               >
                                 {line}
                               </text>
                             );
                           })
                         ) : (
-                          <text x={start + w / 2} y={t.h * 0.75} fontSize={size * 0.7} fill="#27617b">
+                          <text x={start + w / 2} y={t.h * 0.94} fontSize={size * 0.7} fill="#b5d0dd">
                             {t.provisionalDimensions?.length ? 'Temsili ölçü' : !ref ? 'Taslak' : 'Boş'}
                           </text>
                         )}
                         {groups.length > 2 && (
-                          <text x={start + w / 2} y={t.h * 0.96} fontSize={size * 0.58} fill="#194563">
+                          <text x={start + w / 2} y={t.h * 0.99} fontSize={size * 0.4} fill="#d8edf6">
                             +{groups.length - 2} grup
                           </text>
                         )}
@@ -655,6 +786,11 @@ export default function PlanCanvas({
         <button aria-pressed={pan} onClick={() => setPan(!pan)}>
           Kaydır
         </button>
+        {view === 'front' && (
+          <button aria-pressed={!swimming} onClick={() => setSwimming((value) => !value)}>
+            {swimming ? 'Hareketi durdur' : 'Yüzdür'}
+          </button>
+        )}
         {view === 'plan' && (
           <button
             aria-pressed={neighbor}

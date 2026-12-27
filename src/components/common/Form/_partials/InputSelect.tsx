@@ -113,7 +113,15 @@ export default function InputSelect(props: IInputSelect) {
                   error={hasError}
                   placeholder={showSelectOptionText}
                   inputProps={{ ...params.inputProps, 'aria-labelledby': inputId + '-label' }}
-                  sx={{ '& .MuiInputBase-input': { fontSize: 16 } }}
+                  sx={{
+                    '& input.MuiAutocomplete-input': {
+                      fontSize: 16,
+                      border: '0 !important',
+                      boxShadow: 'none !important',
+                      background: 'transparent !important',
+                      outline: 'none !important',
+                    },
+                  }}
                 />
               )}
               ListboxProps={{ style: { maxWidth, maxHeight: 300 } }}

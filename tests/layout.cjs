@@ -206,24 +206,24 @@ test('purchases in a compartment cannot affect the same species in another compa
 });
 
 test('corner edits preserve door wall indices and reject deleting a door wall', () => {
-  const {utils, room, plan} = fixture();
-  room.doors = [{id: 'door', edge: 3, start: 30, width: 80}];
-  utils.editOutlineCorner(room, 1, {x: 630, z: 200});
+  const { utils, room, plan } = fixture();
+  room.doors = [{ id: 'door', edge: 3, start: 30, width: 80 }];
+  utils.editOutlineCorner(room, 1, { x: 630, z: 200 });
   assert.equal(room.doors[0].edge, 4);
   utils.validatePlan(plan);
   utils.editOutlineCorner(room, 2);
   assert.equal(room.doors[0].edge, 3);
   assert.throws(() => utils.editOutlineCorner(room, 0), /kapı var/);
-  assert.throws(() => utils.editOutlineCorner(room, 3, {x: 0, z: 200}), /kapı var/);
+  assert.throws(() => utils.editOutlineCorner(room, 3, { x: 0, z: 200 }), /kapı var/);
   utils.validatePlan(plan);
 });
 test('room and floor removal cascade geometry only, keeping unrelated rooms and tank counters', async () => {
-  const {utils, plan, init, state, id, add} = fixture();
-  plan.rooms.push({...plan.rooms[0], id: 'neighbor', doors: []});
+  const { utils, plan, init, state, id, add } = fixture();
+  plan.rooms.push({ ...plan.rooms[0], id: 'neighbor', doors: [] });
   await init();
   const stock = await add(12, 'stock');
   const copy = utils.removeGeometry(plan, 'room', 'room');
-  assert.equal(copy.rooms.map(x => x.id).join(','), 'neighbor');
+  assert.equal(copy.rooms.map((x) => x.id).join(','), 'neighbor');
   assert.equal(copy.racks.length, 0);
   assert.equal(copy.tanks.length, 0);
   assert.equal(copy.counters.E, 3);
@@ -237,36 +237,45 @@ test('room and floor removal cascade geometry only, keeping unrelated rooms and 
 });
 
 test('set clipboard preserves mixed geometry and creates independent ids across rooms and repeated pastes', () => {
-  const {utils, plan, room, rack, service} = fixture();
+  const { utils, plan, room, rack, service } = fixture();
   plan.tanks[0].w = 140;
   plan.tanks[0].h = 45;
   rack.material = 'wood';
   rack.sump = true;
-  const other = {...room, id: 'other', doors: []};
+  const other = { ...room, id: 'other', doors: [] };
   plan.rooms.push(other);
   const clip = utils.captureRack(plan, rack);
   plan.tanks[0].w = 130;
   const id1 = utils.pasteRack(plan, clip, other, service.newId);
-  const id2 = utils.pasteRack(plan, clip, other, service.newId, plan.racks.find(r => r.id === id1));
-  const a = plan.tanks.filter(t => t.rackId === id1), b = plan.tanks.filter(t => t.rackId === id2);
-  assert.equal(a.map(t => t.code).join(','), 'E4,E5,E6');
-  assert.equal(b.map(t => t.code).join(','), 'E7,E8,E9');
+  const id2 = utils.pasteRack(
+    plan,
+    clip,
+    other,
+    service.newId,
+    plan.racks.find((r) => r.id === id1),
+  );
+  const a = plan.tanks.filter((t) => t.rackId === id1),
+    b = plan.tanks.filter((t) => t.rackId === id2);
+  assert.equal(a.map((t) => t.code).join(','), 'E4,E5,E6');
+  assert.equal(b.map((t) => t.code).join(','), 'E7,E8,E9');
   assert.equal(a[0].w, 140);
   assert.equal(a[0].h, 45);
   assert.notEqual(a[0].id, plan.tanks[0].id);
-  assert.equal(plan.racks.find(r => r.id === id1).roomId, 'other');
-  assert.equal(plan.racks.find(r => r.id === id1).material, 'wood');
-  assert.equal(plan.racks.find(r => r.id === id1).sump, true);
+  assert.equal(plan.racks.find((r) => r.id === id1).roomId, 'other');
+  assert.equal(plan.racks.find((r) => r.id === id1).material, 'wood');
+  assert.equal(plan.racks.find((r) => r.id === id1).sump, true);
   utils.validatePlan(plan);
 });
 test('140 cm racks reject oversized or overfilled shelves but accept exact remaining space', () => {
-  const {utils, plan, rack, service} = fixture();
+  const { utils, plan, rack, service } = fixture();
   rack.w = 140;
-  plan.tanks.forEach(t => {t.w = 60;});
+  plan.tanks.forEach((t) => {
+    t.w = 60;
+  });
   assert.equal(utils.rackRemainingWidth(plan, rack, 0), 80);
   assert.equal(utils.rackRemainingWidth(plan, rack, 0, plan.tanks[0].id), 140);
   const before = structuredClone(plan);
-  const t = {...plan.tanks[0], id: service.newId(), code: utils.nextCode(plan, rack.prefix), x: 60, w: 80};
+  const t = { ...plan.tanks[0], id: service.newId(), code: utils.nextCode(plan, rack.prefix), x: 60, w: 80 };
   plan.tanks.push(t);
   utils.checkChangedRackCapacities(before, plan);
   t.w = 81;
@@ -279,33 +288,60 @@ test('140 cm racks reject oversized or overfilled shelves but accept exact remai
 });
 
 test('different tank sizes fit the same shelf without changing lower shelves', () => {
-  const {utils, plan, rack, service} = fixture();
-  rack.w=175;
-  plan.tanks = plan.tanks.filter(t=>t.level<2);
-  plan.tanks.forEach(t=>{t.w=175;t.x=0;});
-  const lower=JSON.stringify(plan.tanks);
-  for (const [w,d,h] of [[60,40,30],[65,50,45],[50,60,50]]) {
-    const t={id:service.newId(),code:utils.nextCode(plan,rack.prefix),rackId:rack.id,level:2,w,d,h,x:0,z:0,angle:0};
-    utils.autoPlaceTank(plan,rack,t);
+  const { utils, plan, rack, service } = fixture();
+  rack.w = 175;
+  plan.tanks = plan.tanks.filter((t) => t.level < 2);
+  plan.tanks.forEach((t) => {
+    t.w = 175;
+    t.x = 0;
+  });
+  const lower = JSON.stringify(plan.tanks);
+  for (const [w, d, h] of [
+    [60, 40, 30],
+    [65, 50, 45],
+    [50, 60, 50],
+  ]) {
+    const t = {
+      id: service.newId(),
+      code: utils.nextCode(plan, rack.prefix),
+      rackId: rack.id,
+      level: 2,
+      w,
+      d,
+      h,
+      x: 0,
+      z: 0,
+      angle: 0,
+    };
+    utils.autoPlaceTank(plan, rack, t);
     plan.tanks.push(t);
   }
-  assert.equal(JSON.stringify(plan.tanks.filter(t=>t.level<2)),lower);
-  assert.equal(plan.tanks.filter(t=>t.level===2).map(t=>t.x).join(','),'0,60,125');
-  assert.equal(utils.rackRemainingWidth(plan,rack,2),0);
-  utils.checkRackCapacity(plan,rack);
+  assert.equal(JSON.stringify(plan.tanks.filter((t) => t.level < 2)), lower);
+  assert.equal(
+    plan.tanks
+      .filter((t) => t.level === 2)
+      .map((t) => t.x)
+      .join(','),
+    '0,60,125',
+  );
+  assert.equal(utils.rackRemainingWidth(plan, rack, 2), 0);
+  utils.checkRackCapacity(plan, rack);
 });
 test('auto-place fills existing gaps or compacts only a fragmented shelf', () => {
-  const {utils, plan, rack, service} = fixture();
-  rack.w=140;
-  plan.tanks.forEach(t=>{t.w=40;t.x=50;});
-  const before=JSON.stringify(plan.tanks.filter(t=>t.level!==2));
-  const t={...plan.tanks[2],id:service.newId(),code:utils.nextCode(plan,rack.prefix),w:100};
-  utils.autoPlaceTank(plan,rack,t);
+  const { utils, plan, rack, service } = fixture();
+  rack.w = 140;
+  plan.tanks.forEach((t) => {
+    t.w = 40;
+    t.x = 50;
+  });
+  const before = JSON.stringify(plan.tanks.filter((t) => t.level !== 2));
+  const t = { ...plan.tanks[2], id: service.newId(), code: utils.nextCode(plan, rack.prefix), w: 100 };
+  utils.autoPlaceTank(plan, rack, t);
   plan.tanks.push(t);
-  assert.equal(plan.tanks[2].x,0);
-  assert.equal(t.x,40);
-  assert.equal(JSON.stringify(plan.tanks.filter(t=>t.level!==2)),before);
-  utils.checkRackCapacity(plan,rack);
+  assert.equal(plan.tanks[2].x, 0);
+  assert.equal(t.x, 40);
+  assert.equal(JSON.stringify(plan.tanks.filter((t) => t.level !== 2)), before);
+  utils.checkRackCapacity(plan, rack);
 });
 
 test('stock catalogue labels fall back for purchase records missing category without rewriting history', async () => {
@@ -314,7 +350,7 @@ test('stock catalogue labels fall back for purchase records missing category wit
   state['fishCategories/c'] = { name: 'Melek' };
   const before = JSON.stringify(state['tankStocks/s']);
   const stocks = await load('src/services/tankService.ts').tankService.getAllTankStocks();
-  const stock = stocks.find(s => s.id === 's');
+  const stock = stocks.find((s) => s.id === 's');
   assert.equal(stock.fishTypeName, 'Silver');
   assert.equal(stock.categoryName, 'Melek');
   assert.equal(JSON.stringify(state['tankStocks/s']), before);
@@ -334,4 +370,31 @@ test('undo-equivalent plans compare clean across Firestore key order but keep re
   changed.floors.push({ id: 'new', name: 'Kat', width: 400, depth: 300 });
   assert.equal(samePlan(plan, changed), false);
   assert.equal(samePlan(plan, JSON.parse(JSON.stringify(plan))), true);
+});
+
+test('quick removal publishes only geometry, leaves tank, stock, and production references unchanged', async () => {
+  const { state, plan, init, add, id, service, utils } = fixture();
+  await init();
+  const stockId = await add(12, 'brood', { purpose: 'breeding' });
+  state['breedingPairs/linked'] = { id: 'linked', tankId: id, isActive: true };
+  const before = JSON.stringify([state['tanks/' + id], state['tankStocks/' + stockId], state['breedingPairs/linked']]);
+  const next = utils.removeGeometry(plan, 'tank', id);
+  await service.publishPlan(next, 1, 'tester', 'quick-remove', 0);
+  assert.equal(
+    state['aquariumLayouts/current'].plan.tanks.some((t) => t.id === id),
+    false,
+  );
+  assert.equal(
+    JSON.stringify([state['tanks/' + id], state['tankStocks/' + stockId], state['breedingPairs/linked']]),
+    before,
+  );
+});
+test('rack may extend past the nominal room height but adjacent shelf overlap remains invalid', () => {
+  const { utils, plan, room, rack, service } = fixture();
+  room.h = 300;
+  rack.shelfHeights = [45, 130, 290];
+  assert.doesNotThrow(() => utils.checkRackCapacity(plan, rack));
+  assert.doesNotThrow(() => utils.appendShelf(plan, rack.id, service.newId));
+  rack.shelfHeights[1] = 50;
+  assert.throws(() => utils.checkRackCapacity(plan, rack), /üst rafa taşıyor/);
 });

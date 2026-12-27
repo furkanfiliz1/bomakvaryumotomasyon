@@ -23,22 +23,12 @@ export function displayGroup(s: TankStock) {
   return (s.fishTypeName || 'Tür bilinmiyor') + ' · ' + portion(s) + ' · ' + type;
 }
 // Sampling conveys relative density without rendering hundreds of meshes. Exact count always remains in the label.
-export function displayFishCount(s: Pick<TankStock, 'quantity' | 'unknown'>, groupCount = 1) {
+export function displayFishCount(s: Pick<TankStock, 'quantity' | 'unknown'>, groupCount = 1, sectionBudget = 48) {
   if (s.unknown) return 1;
   if (s.quantity <= 0) return 0;
   const n =
-    s.quantity <= 3
-      ? s.quantity
-      : s.quantity <= 10
-        ? 4
-        : s.quantity <= 40
-          ? 5
-          : s.quantity <= 100
-            ? 7
-            : s.quantity <= 300
-              ? 9
-              : 12;
-  return Math.min(n, Math.max(1, Math.floor(12 / Math.max(1, groupCount))));
+    s.quantity <= 12 ? s.quantity : s.quantity <= 40 ? 16 : s.quantity <= 100 ? 24 : s.quantity <= 200 ? 34 : 48;
+  return Math.min(s.quantity, n, Math.max(1, Math.floor(sectionBudget / Math.max(1, groupCount))));
 }
 export function rackOccupancy(tanks: Tank[], rows: TankStock[]) {
   let total = 0,
@@ -60,17 +50,17 @@ export function rackOccupancy(tanks: Tank[], rows: TankStock[]) {
 }
 
 export function displaySizeFactor(s: Pick<TankStock, 'grade' | 'size' | 'purpose'>) {
-  if (s.purpose === 'breeding' || s.grade?.startsWith('Çift')) return 1.25;
+  if (s.purpose === 'breeding' || s.grade?.startsWith('Çift')) return 1.5;
   const byGrade: Record<string, number> = {
-    Damızlık: 1.25,
-    'Damızlık altı': 1.12,
-    'Satış üstü': 1.05,
-    Satış: 0.9,
-    'Satış altı': 0.75,
-    'Satış altının altı': 0.62,
-    'Piç üstü': 0.52,
-    Piç: 0.42,
-    Yavru: 0.35,
+    Damızlık: 1.5,
+    'Damızlık altı': 1.2,
+    'Satış üstü': 1,
+    Satış: 0.72,
+    'Satış altı': 0.58,
+    'Satış altının altı': 0.48,
+    'Piç üstü': 0.39,
+    Piç: 0.31,
+    Yavru: 0.26,
   };
   return (s.grade && byGrade[s.grade]) || (s.size === 'small' ? 0.7 : s.size === 'large' ? 1.2 : 1);
 }

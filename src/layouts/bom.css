@@ -849,3 +849,19 @@ button.bom-metric {
     font-size: 12px;
   }
 }
+.bom-search-select {
+  min-width: 0;
+}
+.bom-search-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 5px;
+  color: inherit;
+}
+.bom-search-select input.MuiAutocomplete-input {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  outline: none !important;
+}

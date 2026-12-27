@@ -274,3 +274,10 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - 2D setlerde dolu/toplam alan ve çift/damızlık grubu özeti, önden ve 3D görünümlerde tür/adet/boy etiketi, temsili yoğunluk ve mevcut tür görselleri. Çift/yavru verileri yalnız fiziksel görünümde stoklara eklenir; satış stoku oluşturulmaz.
 - Sağ panelde net/tahmini adet, boy ve üretim etiketleri; ölçü notları ve tank bilgisi ikon ile açılır. Balık ve bölme işlemleri sağa, gezinme tuşları sahne içine taşındı.
 - Otomatik testler: 96 (açılış fiyatı, koloni taşıma, üçlü bölme, çift ve yoğunluk dahil). Gerçek Firebase yazması yapılmadı; fiziksel telefon ve büyük yerleşim performansı ayrıca doğrulanmalı.
+
+## 27 Aralık · Yerleşim kullanım geri bildirimleri
+- 2D set gövdesi nötr; dolu alanlar bölmeli yeşil/gri çubuk ve dolu/toplam etiketiyle ayrılıyor. Etiketler set ölçüsüne uyarlanıyor. Balık modunda komşu oda tıklanarak doğrudan seçilebiliyor.
+- Önden görünüm mevcut tür görselleriyle hareketli, duraklatılabilir akvaryumlar gösteriyor. 3D ve önden görünümde temsili balık sayısı yoğunluğa, balık boyutu boy grubuna bağlı; gerçek sayılar etikette, çizim bütçesi sınırlı.
+- Balık yönetiminden onayla akvaryumu plandan kaldırma doğrudan güncel planı uyguluyor; stok, çift ve satış bağlantıları korunuyor, tank yerleştirilmemiş kalıyor. Son tankı kaldırmak desteklenmiyor. Aramalı seçimde iç çerçeve kaldırıldı.
+- Kullanıcı talebiyle varsayılan oda yüksekliği set ekleme/düzenleme ve üst raf işlemlerinde engel değil; raflar arası çakışma, en ve derinlik kontrolleri devam ediyor. Oda ölçüsü değiştirilmedi.
+- 98 otomatik test, TypeScript ve lint geçti. Ortak Firebase'e yazılmadı; gerçek tarayıcı/WebGL ve fiziksel telefon kontrolü yapılmadı.
