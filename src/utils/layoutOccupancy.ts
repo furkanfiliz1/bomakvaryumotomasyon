@@ -58,7 +58,7 @@ export function rackOccupancy(tanks: Tank[], rows: TankStock[]) {
 }
 
 export function displaySizeFactor(s: Pick<TankStock, 'grade' | 'size' | 'purpose'>) {
-  if (s.purpose === 'breeding' || s.grade?.startsWith('Çift')) return 1.5;
+  if (s.grade?.startsWith('Çift')) return 1.5;
   const byGrade: Record<string, number> = {
     Damızlık: 1.5,
     'Damızlık altı': 1.2,
@@ -71,7 +71,17 @@ export function displaySizeFactor(s: Pick<TankStock, 'grade' | 'size' | 'purpose
     Piç: 0.31,
     Yavru: 0.26,
   };
-  return (s.grade && byGrade[s.grade]) || (s.size === 'small' ? 0.7 : s.size === 'large' ? 1.2 : 1);
+  return (
+    (s.grade && byGrade[s.grade]) ||
+    (s.purpose === 'breeding' ? 1.5 : s.size === 'small' ? 0.7 : s.size === 'large' ? 1.2 : 1)
+  );
+}
+
+// Fish size represents the grade in physical centimetres, not a percentage of its compartment.
+// Clamp only to available glass/water space and retain the sprite's native proportions.
+export function displayFishDimensions(factor: number, aspect: number, width: number, height: number, depth: number) {
+  const w = Math.min(14 * factor, width * 0.55, height * 0.42 * aspect, depth * 0.7);
+  return { width: w, height: w / aspect };
 }
 
 // Stock labels are mounted on the aisle side of the rack, not on recessed tank glass.

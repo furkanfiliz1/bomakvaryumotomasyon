@@ -4,7 +4,7 @@ import { stockPurpose, validPurpose } from '../utils/stockPurpose';
 import { collection, doc, getDocs, runTransaction, Timestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { activeTank } from './layoutService';
-import { resolveSection, stockKey, intakeKey } from '../utils/partitions';
+import { resolveSection, stockKey, intakeKey, grades } from '../utils/partitions';
 import type { StockPurpose, TankStock } from '../types/tank';
 import type { Destination } from '../types/layout';
 import type { PairInput } from './breedingService';
@@ -349,7 +349,7 @@ export function validateDistribution(
       variance < 0 ||
       loss ||
       outputs[0].estimated !== !!sources[0].estimated ||
-      outputs[0].grade !== (sources[0].grade || ''))
+      (outputs[0].grade !== (sources[0].grade || '') && !grades.includes(outputs[0].grade)))
   )
     throw Error('Taşıma adedi veya grup geçersiz.');
   if (loss > total) throw Error('Kayıp sayısı kaynak toplamını aşamaz.');
@@ -373,13 +373,18 @@ export async function distribute(
     const tanks = new Map(await Promise.all(ids.map(async (id) => [id, await activeTank(tx, id)] as const)));
     const first = sources[0],
       origin = originOf(first);
-    const priceByGrade = partial ? {} : (await tx.get(doc(db, 'fishes', first.fishTypeId))).data()?.gradePrices || {};
+    const gradeChanged = outputs.some((o) => o.grade !== (first.grade || ''));
+    const sameSection =
+      partial &&
+      first.tankId === outputs[0].tankId &&
+      resolveSection(tanks.get(first.tankId), first.sectionId)?.id === outputs[0].sectionId;
+    const priceByGrade =
+      !partial || gradeChanged ? (await tx.get(doc(db, 'fishes', first.fishTypeId))).data()?.gradePrices || {} : {};
 
     const list: Entry[] = outputs.map((o) => {
       const target = tanks.get(o.tankId)!;
       if (resolveSection(target, o.sectionId)?.id !== o.sectionId) throw Error('Bölme değişti. Hedefi tekrar seçin.');
-      if (partial && first.tankId === o.tankId && resolveSection(target, first.sectionId)?.id === o.sectionId)
-        throw Error('Farklı bir hedef seçin.');
+      if (sameSection && !gradeChanged) throw Error('Farklı bir hedef veya yeni boy grubu seçin.');
       return {
         ...o,
         purpose: stockPurpose(first),
@@ -391,7 +396,7 @@ export async function distribute(
         categoryName: first.categoryName || '',
         size: first.size || 'medium',
         estimatedPrice:
-          stockPurpose(first) === 'sale' && !partial
+          stockPurpose(first) === 'sale' && (!partial || gradeChanged)
             ? (priceByGrade[o.grade] ?? first.estimatedPrice ?? 0)
             : first.estimatedPrice || 0,
         unknown: false,
@@ -451,8 +456,8 @@ export async function distribute(
     }
     docs.forEach((s) => tx.set(s.ref, values.get(s.id)!));
     tx.set(history, {
-      type: partial ? 'transfer' : 'grade',
-      sources: sources.map((s) => ({ id: s.id, quantity: partial ? sent : s.quantity })),
+      type: partial && !sameSection ? 'transfer' : 'grade',
+      sources: sources.map((s) => ({ id: s.id, quantity: partial ? sent : s.quantity, grade: s.grade || '' })),
       outputs: list.map((o, i) => ({ ...o, stockId: targets[i] })),
       loss,
       note,

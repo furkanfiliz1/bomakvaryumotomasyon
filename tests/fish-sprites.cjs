@@ -23,8 +23,8 @@ test('fish atlas selects all 16 known variants and safe fallback', () => {
   ];
   names.forEach((n, i) => {
     const f = fishSprite(n, i < 8 ? 'Melek' : 'Ciklet');
-    assert.equal(f.atlas, i < 8 ? 'angelfish' : 'cichlids');
-    assert.equal(f.cell, i % 8);
+    assert.equal(f.atlas, i === 2 ? 'marble' : i === 3 ? 'marble-veil' : i < 8 ? 'angelfish' : 'cichlids');
+    assert.equal(f.cell, i === 2 || i === 3 ? 0 : i % 8);
     assert.ok(f.uv.every((v) => v >= 0 && v <= 1) && f.aspect > 0);
   });
   assert.equal(fishSprite('L144', 'Vatoz'), undefined);
@@ -66,4 +66,31 @@ test('3D swim waves stay within glass allowing for the whole sprite extent', () 
     assert.ok(Math.abs(swimAxis(8, 7, wave, 25, 6)) + 6 < 12.5);
   }
   assert.equal(swimAxis(0, 20, 1, 5, 3), 0);
+});
+
+test('adult fish in a narrow section are larger than sale fish in a wide tank at the same scale', () => {
+  const { displaySizeFactor, displayFishDimensions } = load('src/utils/layoutOccupancy.ts');
+  const adult = displayFishDimensions(displaySizeFactor({ grade: 'Damızlık', purpose: 'breeding' }), 1.7, 30, 40, 50);
+  const sale = displayFishDimensions(displaySizeFactor({ grade: 'Satış' }), 1.7, 140, 40, 50);
+  const fry = displayFishDimensions(displaySizeFactor({ grade: 'Piç üstü' }), 1.7, 30, 40, 50);
+  assert.ok(adult.width > sale.width);
+  assert.ok(sale.width > fry.width);
+  assert.equal(sale.width, displayFishDimensions(displaySizeFactor({ grade: 'Satış' }), 1.7, 40, 40, 50).width);
+  assert.ok(Math.abs(adult.width / adult.height - 1.7) < 1e-9);
+  assert.ok(displayFishDimensions(1.5, 1.7, 8, 40, 50).width <= 8 * 0.55);
+});
+
+test('blue zebra and dark marble variants use distinct transparent standalone images', () => {
+  const fs = require('node:fs');
+  for (const [fish, category, atlas] of [
+    ['Mavi Zebra', 'Ciklet', 'blue-zebra'],
+    ['Marble', 'Melek', 'marble'],
+    ['Marble Tül', 'Melek', 'marble-veil'],
+  ]) {
+    const sprite = fishSprite(fish, category);
+    assert.equal(sprite.atlas, atlas);
+    assert.equal(Array.from(sprite.uv).join(','), '0,0,1,1');
+    assert.ok(fs.statSync('public/assets/fish/' + atlas + '.webp').size > 1000);
+  }
+  assert.equal(fishSprite('Zebra', 'Ciklet').atlas, 'cichlids');
 });

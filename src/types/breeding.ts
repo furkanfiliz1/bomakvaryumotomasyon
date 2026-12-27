@@ -26,7 +26,7 @@ export interface GrowoutCheckpoint extends FryCheckpoint {
   pairCode: string;
   spawnEventId: string;
   eggCollectedOn: string;
-  freeSwimmingOn: string;
+  freeSwimmingOn: string | null;
   sourceTankId: string | null;
   tankId: string;
 }
@@ -56,6 +56,8 @@ export interface FryBatch {
   schemaVersion: 1;
   pairId: string | null;
   sourcePairId?: string;
+  intakeOn?: string;
+  intakeKind?: 'incubation' | 'existing';
   sourceEggCollectedOn?: string;
   pairCode: string;
   fishTypeId: string;
@@ -70,6 +72,7 @@ export interface FryBatch {
   eggCountKind: CountKind;
   sourceBatchIds?: string[];
   mixedAges?: boolean;
+  ageUncertain?: boolean;
   eggCollectedThrough?: string;
   freeSwimmingThrough?: string | null;
   trackingVersion?: 1;
@@ -92,8 +95,12 @@ export interface SpawnEvent {
   pairId?: string;
   eggCollectedOn?: string;
   fryBatchId?: string;
+  createdAt?: Timestamp;
+  date?: string | Timestamp;
+  quantity?: number;
 }
 export interface FryMovement {
+  timingWarning?: boolean;
   previousCheckpoint?: FryCheckpoint;
   correctedCheckpoint?: FryCheckpoint;
   id: string;

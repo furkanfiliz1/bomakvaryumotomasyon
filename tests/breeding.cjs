@@ -40,12 +40,16 @@ test('egg count stays separate from fry, new event creation is atomic and retrya
   assert.equal(state['spawnEvents/batch'].fryBatchId, 'batch');
   assert.equal(state['spawnEvents/old'].unknownLegacyField, 'leave alone');
 });
-test('unknown numbers are not zero, no loss before count and free swim', async () => {
+test('unknown numbers are not zero; count before free swim records only the observed count', async () => {
   const { service, move, input, state } = harness();
   await service.startBatch('batch', { ...input, countKind: 'unknown', quantity: null });
-  await assert.rejects(move('batch', 'count', 'count', { quantity: 10, countKind: 'exact' }), /serbest/);
   await assert.rejects(move('batch', 'loss', 'loss', { quantity: 1 }), /sayım/);
   assert.equal(state['fryBatches/batch'].quantity, null);
+  await move('batch', 'count', 'count', { quantity: 10, countKind: 'exact' });
+  assert.equal(state['fryBatches/batch'].quantity, 10);
+  assert.equal(state['fryBatches/batch'].freeSwimmingOn, null);
+  assert.equal(state['fryBatches/batch'].stage, 'growing');
+  assert.equal(state['fryBatches/batch'].firstCheck, undefined);
 });
 test('split, merge and stock release preserve total quantity and retries do not duplicate', async () => {
   const { state, growing, move } = harness();
@@ -325,4 +329,76 @@ test('unassigned pair filter only includes pairs without a stored tank assignmen
     ['new', 'archived-location'],
   );
   assert.equal(pairs.filter((p) => matchesPairTank(p, '')).length, 5);
+});
+
+test('incubator intake accepts three species with no pair, dates or known quantities and can count independently', async () => {
+  const { service, state, move, utils } = harness();
+  state['fishes/blue'] = { name: 'Mavi Prenses' };
+  state['fishes/dolphin'] = { name: 'Yunus' };
+  state['fishes/white'] = { name: 'Beyaz Prenses' };
+  const input = {
+    kind: 'incubation',
+    tankId: null,
+    notes: 'Kuluçka 1',
+    groups: ['blue', 'dolphin', 'white'].map((fishTypeId) => ({
+      id: fishTypeId,
+      fishTypeId,
+      countKind: 'unknown',
+      quantity: null,
+    })),
+  };
+  await service.startUnassignedBatches(input);
+  await service.startUnassignedBatches(input);
+  for (const g of input.groups) {
+    const b = state['fryBatches/' + g.id];
+    assert.equal(b.pairId, null);
+    assert.equal(b.quantity, null);
+    assert.equal(b.eggQuantity, null);
+    assert.equal(b.eggCollectedOn, '');
+    assert.equal(b.freeSwimmingOn, null);
+    assert.equal(b.stage, 'eggs');
+    assert.equal(b.trackingVersion, undefined);
+    assert.equal(state['spawnEvents/' + g.id], undefined);
+  }
+  assert.equal((await service.getUndatedBatches()).length, 3);
+  await move('blue', 'blue-count', 'count', { quantity: 23, countKind: 'estimated' });
+  assert.equal(state['fryBatches/blue'].quantity, 23);
+  assert.equal(state['fryBatches/dolphin'].quantity, null);
+  assert.equal(
+    utils.pairPerformance(
+      'p',
+      Object.values(state).filter((b) => b.schemaVersion === 1),
+    ).total,
+    0,
+  );
+  await move('blue', 'stock-blue', 'stock', { quantity: 10, tankId: 't', grade: 'Piç' });
+  const stock = state['tankStocks/' + state['fryMovements/stock-blue'].stockId];
+  assert.equal(stock.quantity, 10);
+  assert.equal(stock.ageUncertain, true);
+  assert.equal(stock.fryAgeFrom, undefined);
+  assert.equal(state['fryBatches/blue'].quantity, 13);
+});
+test('pair history includes new batches and old standalone events without using reused pair codes', async () => {
+  const { service, state, input, utils } = harness();
+  await service.startBatch('new', input);
+  const batches = [
+    { ...state['fryBatches/new'], id: 'new' },
+    { id: 'other', pairId: 'other', pairCode: '18', eggCollectedOn: '2026-01-01' },
+  ];
+  const events = [
+    { ...state['spawnEvents/new'], id: 'new' },
+    { id: 'legacy', pairId: 'p' },
+    { id: 'not-linked', pairId: 'other' },
+  ];
+  const history = utils.pairFryHistory('p', batches, events);
+  assert.equal(history.batches.map((b) => b.id).join(','), 'new');
+  assert.equal(history.events.map((e) => e.id).join(','), 'legacy');
+});
+test('out-of-order count is recorded without inventing a swimming date', async () => {
+  const { service, state, input, move } = harness();
+  await service.startBatch('b', input);
+  await move('b', 'old-count', 'count', { date: '2025-12-31', quantity: 15, countKind: 'estimated' });
+  assert.equal(state['fryBatches/b'].quantity, 15);
+  assert.equal(state['fryBatches/b'].freeSwimmingOn, null);
+  assert.equal(state['fryMovements/old-count'].timingWarning, true);
 });

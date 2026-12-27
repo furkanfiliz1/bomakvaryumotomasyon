@@ -1,3 +1,4 @@
+import { UnassignedFryDialog } from './UnassignedFryDialog';
 import { PairTrialDialog } from './PairTrialDialog';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import { productionTaskService } from '../../services/productionTaskService';
@@ -58,6 +59,7 @@ import { Tank, TankStock } from 'src/types/tank';
 import {
   batchCount,
   matchesPairTank,
+  pairFryHistory,
   PairTankFilter,
   countLabels,
   daysSince,
@@ -109,6 +111,17 @@ const empty: Data = {
   taskStates: [],
 };
 const stageName = (batch: FryBatch) => stages[batch.stage] || 'Bilinmeyen';
+function legacyDisplayDate(value: unknown) {
+  if (typeof value === 'string' || value instanceof Date) return displayDate(value);
+  if (value && typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function') {
+    try {
+      return displayDate(value.toDate());
+    } catch {
+      return '—';
+    }
+  }
+  return '—';
+}
 function age(day: string | null | undefined) {
   const n = daysSince(day);
   return n == null ? '—' : n + ' gün';
@@ -121,6 +134,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [tankFilter, setTankFilter] = useState<PairTankFilter>('');
+  const [intakeOpen, setIntakeOpen] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [trialPair, setTrialPair] = useState<BreedingPair>();
   const [taskEditor, setTaskEditor] = useState<{ task: ProductionTask; status: ProductionTaskState['status'] }>();
@@ -139,7 +153,12 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
       const [pairs, batchPage, events, tanks, fishes, stocks, taskStates] = await Promise.all([
         breedingService.getPairs(),
         view === 'fry'
-          ? breedingService.getBatchesPage(period)
+          ? Promise.all([breedingService.getBatchesPage(period), breedingService.getUndatedBatches()]).then(
+              ([page, undated]) => ({
+                ...page,
+                rows: [...new Map([...undated, ...page.rows].map((b) => [b.id, b])).values()],
+              }),
+            )
           : breedingService.getBatches().then((rows) => ({ rows, cursor: undefined, hasMore: false })),
         breedingService.getEvents(),
         tankService.getAllTanks(),
@@ -160,6 +179,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   }, [view, period]);
   const pairReason = useDeleteBlocks('pair', data.pairs);
   const batchReason = useDeleteBlocks('batch', data.batches);
+  const legacyReason = useDeleteBlocks('spawn', data.events);
   const pairDelete = useBulkDelete<BreedingPair>(
     (p) => 'Çift ' + p.pairCode,
     (ids) => deleteRecords('pair', ids),
@@ -168,6 +188,11 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   const batchDelete = useBulkDelete<FryBatch>(
     (b) => b.pairCode + ' · ' + b.fishTypeName,
     (ids) => deleteRecords('batch', ids),
+    load,
+  );
+  const legacyDelete = useBulkDelete<SpawnEvent>(
+    (e) => 'Eski yumurta kaydı ' + e.id.slice(0, 8),
+    (ids) => deleteRecords('spawn', ids),
     load,
   );
   async function moreBatches() {
@@ -194,7 +219,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
     void load();
   }, [load]);
   useEffect(() => {
-    setQuery(view === 'pairs' ? navState?.pairCode || '' : '');
+    setQuery(view !== 'work' ? navState?.pairCode || '' : '');
     setStatus('');
     setTankFilter('');
     setEditor(null);
@@ -220,11 +245,11 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
     .filter(
       (b) =>
         b.schemaVersion === 1 &&
-        inPeriod(b.eggCollectedOn, period) &&
+        inPeriod(b.eggCollectedOn || b.intakeOn, period) &&
         matchesSearch(query, b.pairCode, b.fishTypeName, b.id) &&
         (!status || b.stage === status),
     )
-    .sort((a, b) => b.eggCollectedOn.localeCompare(a.eggCollectedOn));
+    .sort((a, b) => (b.eggCollectedOn || b.intakeOn || '').localeCompare(a.eggCollectedOn || a.intakeOn || ''));
   const listed = batches.filter((b) => b.stage !== 'closed');
   const tankName = (id?: string | null, slot?: string) =>
     id
@@ -377,13 +402,19 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               Yeni çift
             </Button>
           ) : (
-            <Button variant="contained" onClick={() => navigate('/breeding-pairs')}>
-              Çiftten yumurta kaydet
-            </Button>
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+              <Button variant="outlined" onClick={() => navigate('/breeding-pairs')}>
+                Çiftten yumurta kaydet
+              </Button>
+              <Button variant="contained" startIcon={<Add />} onClick={() => setIntakeOpen(true)}>
+                Yavru / kuluçka ekle
+              </Button>
+            </Box>
           )
         }
         filters={
           <FilterBar
+            singleRow
             query={query}
             setQuery={setQuery}
             active={Number(!!status) + Number(view === 'pairs' && !!tankFilter)}
@@ -392,45 +423,35 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               setTankFilter('');
             }}
           >
-            <TextField
-              select
-              size="small"
-              label="Durum"
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              sx={{ minWidth: 170 }}
-            >
-              <MenuItem value="">Tümü</MenuItem>
+            <select aria-label="Durum" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">Tüm durumlar</option>
               {view === 'pairs'
                 ? [
-                    <MenuItem key="a" value="active">
+                    <option key="a" value="active">
                       Aktif
-                    </MenuItem>,
-                    <MenuItem key="p" value="inactive">
+                    </option>,
+                    <option key="p" value="inactive">
                       Pasif
-                    </MenuItem>,
+                    </option>,
                   ]
                 : Object.entries(stages).map(([key, label]) => (
-                    <MenuItem key={key} value={key}>
+                    <option key={key} value={key}>
                       {label}
-                    </MenuItem>
+                    </option>
                   ))}
-            </TextField>
+            </select>
             {view === 'pairs' && (
-              <TextField
-                select
-                size="small"
-                label="Tank durumu"
+              <select
+                aria-label="Tank durumu"
                 value={tankFilter}
                 onChange={(e) => setTankFilter(e.target.value as PairTankFilter)}
-                sx={{ minWidth: 200 }}
               >
-                <MenuItem value="">Tüm çiftler</MenuItem>
-                <MenuItem value="assigned">Tankı atanmış çiftler</MenuItem>
-                <MenuItem value="unassigned">
+                <option value="">Tüm tank durumları</option>
+                <option value="assigned">Tankı atanmış çiftler</option>
+                <option value="unassigned">
                   Tankı atanmamış çiftler ({data.pairs.filter((p) => matchesPairTank(p, 'unassigned')).length})
-                </MenuItem>
-              </TextField>
+                </option>
+              </select>
             )}
           </FilterBar>
         }
@@ -519,7 +540,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
         )}
         {view === 'pairs' ? (
           <RecordTable
-            key={'pairs-' + tankFilter}
+            key={JSON.stringify(['pairs', query, status, tankFilter])}
             rows={pairs}
             columns={[
               ['Çift', (p) => p.pairCode, (p) => p.pairCode],
@@ -602,6 +623,75 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                   <p>Sonraki eşleşme · {data.pairs.find((x) => x.id === p.nextPairId)?.pairCode || p.nextPairId}</p>
                 )}
                 <PairHistory pair={p} />
+                {(() => {
+                  const history = pairFryHistory(p.id, data.batches, data.events);
+                  return (
+                    <Box sx={{ mt: 1, mb: 2 }}>
+                      <strong>Yumurta ve yavru geçmişi · {history.batches.length + history.events.length}</strong>
+                      {!history.batches.length && !history.events.length && <p>Kayıt yok.</p>}
+                      {history.batches.map((b) => (
+                        <Box key={b.id} sx={{ borderBottom: '1px solid #d4e1e9', py: 1 }}>
+                          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+                            <span>
+                              {displayDate(b.eggCollectedOn)} · {b.fishTypeName} · {stageName(b)} · {batchCount(b)}
+                            </span>
+                            {b.eggQuantity != null && (
+                              <small>
+                                Yumurta: {b.eggCountKind === 'estimated' ? '≈ ' : ''}
+                                {b.eggQuantity}
+                              </small>
+                            )}
+                            <small>{tankName(b.tankId, b.sectionId)}</small>
+                            <Button
+                              size="small"
+                              disabled={
+                                b.schemaVersion !== 1 || (b.stage === 'closed' && !b.growoutCheckpoint && !b.firstCheck)
+                              }
+                              onClick={() =>
+                                open(
+                                  b.stage === 'closed'
+                                    ? b.growoutCheckpoint
+                                      ? 'correctGrowout'
+                                      : 'correctCheck'
+                                    : 'count',
+                                  undefined,
+                                  b,
+                                )
+                              }
+                            >
+                              İşlem
+                            </Button>
+                            <RecordActions remove={() => batchDelete.remove([b])} removeReason={batchReason(b)} />
+                          </Box>
+                          <LazyBatchHistory batch={b} />
+                        </Box>
+                      ))}
+                      {history.events.map((e) => (
+                        <Box
+                          key={e.id}
+                          sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 1,
+                            flexWrap: 'wrap',
+                            py: 1,
+                            borderBottom: '1px solid #d4e1e9',
+                          }}
+                        >
+                          <span>
+                            {e.schemaVersion === 1 ? 'Yumurta kaydı' : 'Eski yavrulama kaydı'} ·{' '}
+                            {e.eggCollectedOn ? legacyDisplayDate(e.eggCollectedOn) : 'Tarih doğrulanmadı'} ·{' '}
+                            {e.id.slice(0, 8)}
+                            {e.createdAt && ' · Oluşturma: ' + legacyDisplayDate(e.createdAt)}
+                            {e.date && ' · Eski tarih: ' + legacyDisplayDate(e.date)}
+                            {typeof e.quantity === 'number' && ' · Eski adet: ' + e.quantity}
+                          </span>
+                          <RecordActions remove={() => legacyDelete.remove([e])} removeReason={legacyReason(e)} />
+                        </Box>
+                      ))}
+                    </Box>
+                  );
+                })()}
                 {p.isActive && (
                   <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
                     <Button onClick={() => open('replaceMale', p)}>Erkeği değiştir</Button>
@@ -614,7 +704,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
 
                 <Button
                   onClick={() => {
-                    navigate('/fry-batches');
+                    navigate('/fry-batches', { state: { pairCode: p.pairCode } });
                   }}
                 >
                   Yavru takibine git
@@ -629,7 +719,11 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               ['Parti', (b) => b.id.slice(0, 8)],
               ['Çift', (b) => b.pairCode, (b) => b.pairCode],
               ['Tür', (b) => b.fishTypeName],
-              ['Yumurta alımı', (b) => displayDate(b.eggCollectedOn), (b) => b.eggCollectedOn],
+              [
+                'Yumurta alımı',
+                (b) => (b.eggCollectedOn ? displayDate(b.eggCollectedOn) : 'Bilinmiyor'),
+                (b) => b.eggCollectedOn,
+              ],
               ['Geçen süre', (b) => (b.mixedAges ? 'Karışık yaş' : age(b.eggCollectedOn))],
               ['Serbest yüzüş yaşı', (b) => (b.mixedAges ? 'Karışık yaş' : age(b.freeSwimmingOn))],
               ['Adet', batchCount, (b) => b.quantity ?? -1],
@@ -699,6 +793,19 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
           kayıtlara otomatik sonuç eklenmez.
         </Alert>
       </Workspace>
+      {intakeOpen && (
+        <UnassignedFryDialog
+          tanks={data.tanks}
+          fishes={data.fishes}
+          close={() => setIntakeOpen(false)}
+          done={() => {
+            setIntakeOpen(false);
+            setQuery('');
+            setStatus('');
+            void load();
+          }}
+        />
+      )}
       {trialPair && (
         <PairTrialDialog
           pair={trialPair}
@@ -797,11 +904,13 @@ function BreedingEditor({
             ? 'Değişim / kapanış günü'
             : mode === 'check'
               ? 'Kontrol günü'
-              : 'Serbest yüzüş başlangıcı',
+              : mode === 'count'
+                ? 'Sayım günü'
+                : 'Serbest yüzüş başlangıcı',
       )
       .meta({
         type: SchemaInputType.date,
-        visible: mode === 'spawn' || mode === 'swim' || lifecycle || mode === 'check',
+        visible: mode === 'spawn' || mode === 'swim' || lifecycle || mode === 'check' || mode === 'count',
       }),
     tankId: select(
       locations(data.tanks),
@@ -867,8 +976,6 @@ function BreedingEditor({
             b.id !== batch?.id &&
             b.stage !== 'closed' &&
             b.fishTypeId === batch?.fishTypeId &&
-            b.freeSwimmingOn != null &&
-            batch.freeSwimmingOn != null &&
             b.quantity != null &&
             batch.quantity != null &&
             b.countKind !== 'unknown' &&
@@ -932,6 +1039,13 @@ function BreedingEditor({
       notes: pairFields ? pair?.notes || '' : '',
     },
   });
+  const observationDate = form.watch('date');
+  const timingWarning =
+    batch &&
+    ['count', 'check', 'swim'].includes(mode) &&
+    observationDate &&
+    ((batch.eggCollectedOn && observationDate < batch.eggCollectedOn) ||
+      (batch.freeSwimmingOn && observationDate < batch.freeSwimmingOn));
   async function save(v: Values) {
     if (busy.current) return;
     busy.current = true;
@@ -987,7 +1101,7 @@ function BreedingEditor({
       } else {
         const input: MovementInput = {
           type: mode as BatchAction,
-          date: mode === 'swim' || mode === 'check' ? v.date : calendarDay(new Date()),
+          date: ['swim', 'check', 'count'].includes(mode) ? v.date || calendarDay(new Date()) : calendarDay(new Date()),
           note: v.notes,
           ...(mode === 'check' ? { outcome: v.outcome as FryCheck['outcome'] } : {}),
           ...(v.quantity != null ? { quantity: v.quantity } : {}),
@@ -1041,6 +1155,9 @@ function BreedingEditor({
             <p>
               Çift {batch.pairCode} · {batch.fishTypeName} · {batchCount(batch)}
             </p>
+            {mode === 'count' && !batch.freeSwimmingOn && (
+              <small>Serbest yüzüş tarihi bilinmiyorsa boş kalabilir; sayımı kaydedebilirsin.</small>
+            )}
             <TextField
               select
               label="İşlem"
@@ -1099,6 +1216,11 @@ function BreedingEditor({
                 ))}
             </TextField>
           </>
+        )}
+        {timingWarning && (
+          <Alert severity="warning" sx={{ mb: 1 }}>
+            Tarih sırası farklı görünüyor. Kaydı yapabilirsin; yaşı doğrulanana kadar kontrol et.
+          </Alert>
         )}
         {lifecycle && (
           <Alert severity="info" sx={{ mb: 2 }}>
@@ -1207,6 +1329,15 @@ function PairHistory({ pair }: { pair: BreedingPair }) {
     </>
   );
 }
+function LazyBatchHistory({ batch }: { batch: FryBatch }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <details onToggle={(e) => setExpanded(e.currentTarget.open)}>
+      <summary>Parti hareketleri</summary>
+      {expanded && <BatchHistory batch={batch} />}
+    </details>
+  );
+}
 function BatchHistory({ batch }: { batch: FryBatch }) {
   const [rows, setRows] = useState<FryMovement[]>([]);
   const [error, setError] = useState(false);
@@ -1243,6 +1374,7 @@ function BatchHistory({ batch }: { batch: FryBatch }) {
             {m.previousCheckpoint &&
               m.correctedCheckpoint &&
               ` · önce ${batchCount(m.previousCheckpoint)} → sonra ${batchCount(m.correctedCheckpoint)}`}
+            {m.timingWarning && ' · Tarih sırası kontrol edilmeli'}
             {m.note && ' · ' + m.note}
           </p>
         ))}

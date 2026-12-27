@@ -8,6 +8,7 @@ const collections = {
   stock: 'tankStocks',
   pair: 'breedingPairs',
   batch: 'fryBatches',
+  spawn: 'spawnEvents',
   customer: 'customers',
   supplier: 'suppliers',
   fish: 'fishes',
@@ -68,10 +69,32 @@ export async function deleteBlocks(kind: DeleteKind): Promise<Map<string, string
     const [batches, movements] = await Promise.all(['fryBatches', 'fryMovements'].map(read));
     for (const m of movements) if (m.type !== 'start') block(m.batchId, 'İşlem görmüş parti');
     for (const b of batches) {
-      if (b.stage !== 'eggs' || b.latestCheck || b.firstCheck) block(b.id, 'İşlem görmüş parti');
+      if (
+        (b.stage !== 'eggs' && !(b.intakeKind === 'existing' && b.stage === 'growing')) ||
+        b.latestCheck ||
+        b.firstCheck
+      )
+        block(b.id, 'İşlem görmüş parti');
       const sources = [b.parentBatchId, ...(b.sourceBatchIds || [])].filter(Boolean);
       if (sources.length) [b.id, ...sources].forEach((id) => block(id, 'Başka partiye bağlı'));
     }
+  } else if (kind === 'spawn') {
+    const [spawns, batches, movements, stocks] = await Promise.all(
+      ['spawnEvents', 'fryBatches', 'fryMovements', 'tankStocks'].map(read),
+    );
+    for (const e of spawns) {
+      if (e.schemaVersion === 1 || e.fryBatchId || e.batchId || e.stockId || !e.pairId)
+        block(e.id, 'Parti/stok bağlantısını kontrol edin');
+    }
+    for (const b of batches) {
+      block(b.spawnEventId, 'Yavru partisi var');
+      block(b.id, 'Yavru partisine bağlı');
+    }
+    for (const m of movements) {
+      block(m.spawnEventId, 'Yavru hareketi var');
+      block(m.batchId, 'Yavru hareketi var');
+    }
+    for (const s of stocks) for (const id of s.frySourceIds || []) block(id, 'Stok geçmişinde var');
   } else if (kind === 'customer') {
     const [sales, payments, expenses] = await Promise.all(['sales', 'collections', 'expenses'].map(read));
     for (const s of sales) block(s.customerId, 'Satışı var');
@@ -108,15 +131,18 @@ export async function deleteBlocks(kind: DeleteKind): Promise<Map<string, string
 
 async function removeOne(kind: DeleteKind, id: string) {
   const target = doc(db, collections[kind], id);
-  // Transactions cannot query, so the remaining egg dates are read first.
+  // Transactions cannot query, so remaining egg dates are read first.
   let lastEgg = '';
-  if (kind === 'batch') {
-    const pairId = (await getDoc(target)).data()?.pairId;
+  if (kind === 'batch' || kind === 'spawn') {
+    const row = (await getDoc(target)).data();
+    const pairId = row?.pairId;
+    const eventId = kind === 'spawn' ? id : row?.spawnEventId || id;
     if (pairId)
       lastEgg =
         (await getDocs(query(collection(db, 'spawnEvents'), where('pairId', '==', pairId)))).docs
-          .filter((d) => d.id !== id)
-          .map((d) => String(d.data().eggCollectedOn || ''))
+          .filter((d) => d.id !== eventId)
+          .map((d) => d.data().eggCollectedOn)
+          .filter((date): date is string => typeof date === 'string' && /^\d{4}-\d\d-\d\d$/.test(date))
           .sort()
           .pop() || '';
   }
@@ -134,11 +160,25 @@ async function removeOne(kind: DeleteKind, id: string) {
       const index = doc(db, 'breedingPairCodes', code);
       if ((await tx.get(index)).data()?.pairId === id) tx.delete(index);
     } else if (kind === 'batch') {
-      if (row.stage !== 'eggs' || row.latestCheck || row.firstCheck) throw Error('İşlem görmüş parti');
+      if (
+        (row.stage !== 'eggs' && !(row.intakeKind === 'existing' && row.stage === 'growing')) ||
+        row.latestCheck ||
+        row.firstCheck
+      )
+        throw Error('İşlem görmüş parti');
+      if (row.pairId) {
+        const pair = doc(db, 'breedingPairs', row.pairId);
+        if ((await tx.get(pair)).exists()) tx.update(pair, { lastEggCollectedOn: lastEgg });
+      }
+      if (row.spawnEventId || row.pairId) tx.delete(doc(db, 'spawnEvents', row.spawnEventId || id));
+      tx.delete(doc(db, 'fryMovements', id));
+    } else if (kind === 'spawn') {
+      if (row.schemaVersion === 1 || row.fryBatchId || row.batchId || row.stockId || !row.pairId)
+        throw Error('Parti/stok bağlantısını kontrol edin');
+      const linked = await tx.get(doc(db, 'fryBatches', id));
+      if (linked.exists()) throw Error('Yavru partisi var');
       const pair = doc(db, 'breedingPairs', row.pairId);
       if ((await tx.get(pair)).exists()) tx.update(pair, { lastEggCollectedOn: lastEgg });
-      tx.delete(doc(db, 'spawnEvents', row.spawnEventId || id));
-      tx.delete(doc(db, 'fryMovements', id));
     }
     tx.delete(target);
   });

@@ -25,6 +25,9 @@ export function batchLineage(batch: FryBatch): FryLineage {
     ...(batch.freeSwimmingOn
       ? { fryAgeFrom: batch.freeSwimmingOn, fryAgeThrough: batch.freeSwimmingThrough || batch.freeSwimmingOn }
       : {}),
-    ageUncertain: !batch.freeSwimmingOn,
+    ageUncertain:
+      !!batch.ageUncertain ||
+      !batch.freeSwimmingOn ||
+      (!!batch.eggCollectedOn && batch.freeSwimmingOn < batch.eggCollectedOn),
   };
 }

@@ -1,7 +1,9 @@
-export type FishAtlas = 'angelfish' | 'cichlids' | 'gold' | 'fahris';
+type PackedAtlas = 'angelfish' | 'cichlids';
+export type FishAtlas = PackedAtlas | 'gold' | 'fahris' | 'marble' | 'marble-veil' | 'blue-zebra';
+export const standaloneFishAtlas = (atlas: FishAtlas) => atlas !== 'angelfish' && atlas !== 'cichlids';
 export type FishSprite = { atlas: FishAtlas; cell: number; aspect: number; uv: [number, number, number, number] };
 
-const bounds: Record<Exclude<FishAtlas, 'fahris' | 'gold'>, number[][]> = {
+const bounds: Record<PackedAtlas, number[][]> = {
   angelfish: [
     [26, 5, 221, 247],
     [10, 7, 243, 250],
@@ -30,7 +32,7 @@ const normalize = (name = '') =>
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/ı/g, 'i');
 
-function sprite(atlas: Exclude<FishAtlas, 'fahris' | 'gold'>, cell: number): FishSprite {
+function sprite(atlas: PackedAtlas, cell: number): FishSprite {
   const [l, t, r, b] = bounds[atlas][cell];
   const x = (cell % 4) * 256,
     y = Math.floor(cell / 4) * 256;
@@ -58,6 +60,8 @@ export function fishSprite(name?: string, category?: string, allowTestMascot = f
   if (/demasoni/.test(n)) return sprite('cichlids', 4);
   if (/iceman|ice man/.test(n)) return sprite('cichlids', 5);
   if (/maswa|duboisi/.test(n)) return sprite('cichlids', 6);
+  if (/mavi zebra|blue zebra|blue convict/.test(n) && !angel)
+    return { atlas: 'blue-zebra', cell: 0, aspect: 484 / 291, uv: [0, 0, 1, 1] };
   if (/zebra/.test(n) && !/melek|angel/.test(n + c)) return sprite('cichlids', 7);
   if (/yunus|moorii/.test(n)) return sprite('cichlids', 0);
   if (/sari prenses|labidochromis/.test(n)) return sprite('cichlids', 1);
@@ -66,7 +70,8 @@ export function fishSprite(name?: string, category?: string, allowTestMascot = f
   if (/yarasa|jet black|siyah melek/.test(n)) return sprite('angelfish', 7);
   if (/pinoy/.test(n)) return sprite('angelfish', 5);
   if (/tri.?color|trikolor|koi melek/.test(n)) return sprite('angelfish', 4);
-  if (/marble|mermer/.test(n)) return sprite('angelfish', veil ? 3 : 2);
+  if (/marble|mermer/.test(n))
+    return { atlas: veil ? 'marble-veil' : 'marble', cell: 0, aspect: veil ? 484 / 456 : 455 / 484, uv: [0, 0, 1, 1] };
   if (/silver/.test(n)) return sprite('angelfish', veil ? 1 : 0);
   if (/\bblue\b|mavi melek/.test(n) && !/ciklet/.test(c)) return sprite('angelfish', 6);
   if (/melek|angel/.test(n + c)) return sprite('angelfish', veil ? 1 : 0);

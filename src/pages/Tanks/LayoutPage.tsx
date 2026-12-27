@@ -1574,6 +1574,7 @@ export default function LayoutPage() {
                               <button onClick={() => setPurposeStock(s)}>Kullanım amacı</button>
                               {!s.unknown && (
                                 <>
+                                  <button onClick={() => fishTask('regrade', s)}>Boy değiştir</button>
                                   <button onClick={() => setCarry(s)}>Taşı</button>
                                   <button
                                     onClick={() =>

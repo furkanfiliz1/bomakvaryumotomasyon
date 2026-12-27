@@ -9,6 +9,7 @@ import {
   displayGroup,
   displayFishCount,
   displaySizeFactor,
+  displayFishDimensions,
   rackLabelPlacement,
   swimAxis,
 } from '../../../utils/layoutOccupancy';
@@ -442,7 +443,15 @@ export function mountScene(canvas, props) {
     }
   }
   const loader = new T.TextureLoader();
-  for (const atlas of ['angelfish', 'cichlids', 'gold', ...(allowTestMascot ? ['fahris'] : [])]) {
+  for (const atlas of [
+    'angelfish',
+    'cichlids',
+    'gold',
+    'marble',
+    'marble-veil',
+    'blue-zebra',
+    ...(allowTestMascot ? ['fahris'] : []),
+  ]) {
     loader.load(
       import.meta.env.BASE_URL + 'assets/fish/' + atlas + (atlas === 'fahris' ? '.png' : '.webp'),
       (texture) => {
@@ -499,8 +508,7 @@ export function mountScene(canvas, props) {
           swimAxis(depthLane * d, swimZ, Math.cos(t), d, halfW),
         ];
         if (spriteMesh) {
-          const maxW = Math.min(16 * sizeFactor, width * 0.29, h * 0.48 * sprite.aspect, d * 0.6);
-          const maxH = maxW / sprite.aspect;
+          const { width: maxW, height: maxH } = displayFishDimensions(sizeFactor, sprite.aspect, width, h, d);
           const yaw = Math.atan2(-Math.sin(t) * swimZ, -Math.cos(t) * swimX);
           const world = local
             .clone()

@@ -326,3 +326,21 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Stok kartı ve stok listesinde Kopyala seçilen grubun tür, boy, sayım, adet, amaç, kaynak, maliyet ve fiyat bilgilerini yeni giriş formuna doldurur. Kaynak tank/bölme hedef seçiminde bulunmaz. Yeni hedef seçimi ve kaydetme zorunludur; kaynak miktarı, çift/yumurta/yavru geçmişi değişmez. Aynı hedefte aynı stok kimliği varsa normal giriş kurallarına göre birleşir. Kopya modunda sonraki tanka geçiş adet ve fiyatı korur; her kayıt yeni işlem kimliğiyle yazılır.
 - Canlı Firebase verisi değiştirilmedi; gerçek tarayıcı ve fiziksel cihaz kontrolü yapılamadı.
 - 109 otomatik test, TypeScript, lint ve test derlemesi başarılı.
+
+## 27 Aralık · Tek stokta boy değiştirme ve taşıma sırasında boylama
+- Yerleşim stok kartı ve stok listesinde Boy değiştir seçili sayılmış grubu aynı tank/bölmede yeni boy grubuna geçirir. Adet varsayılanı tüm grup; bir kısmı da seçilebilir. Taşı ekranında boy seçenekleri açık, mevcut boy varsayılan; farklı boy seçilirse tek transaction içinde taşıma ve boylama yapılır. Mevcut boyla aynı fiziksel bölmeye işlem engellenir.
+- Stok miktarı, maliyet, sayım kesinliği, kullanım amacı, koloni ve yavru kaynak/yaş bilgisi korunur; yeni boyda tanımlı satış fiyatı varsa uygulanır. Eski stok ID'si ve geçmiş hareketler korunur, uyumlu hedef grubu varsa bakiye birleşir. Sayılmamış grupta önce sayım gerekir. Toplu boylama değişmedi.
+- Servis testi kısmi boylama, hedefle birleşme, taşıyarak boylama, fiyat, maliyet, soy geçmişi ve tekrar işlem kontrollerini; DOM testi iki formdaki seçim ve gönderimi doğrular. Canlı Firebase verisi değiştirilmedi.
+
+## 27 Aralık · Üretim filtre çubuğu ve toplu silme kapsamı
+- Çift/yavru listesinde arama, durum, tank durumu ve temizleme masaüstünde tek satıra sığar. Mobilde arama/filtre/temizleme tek satır, açılan filtreler alt satırdadır; diğer ekranların filtreleri değişmedi.
+- Çift tablosunda arama/durum/tank filtresi değişince seçim sıfırlanır. Tümünü seç bütün filtrelenmiş sayfalardaki yalnız silinebilir kayıtları alır; atanmış ve yumurta geçmişiyle korunan kayıtlar atanmamış çiftlerin toplu silmesinden dışarıda kalır. DOM testinde 30 kayıt, filtre dışı kayıt ve silme engeli doğrulandı; canlı silme yapılmadı.
+- 112 otomatik test, TypeScript, lint ve test derlemesi başarılı. Chromium çalıştırıcısının ikili dosyası bulunamadığı için gerçek masaüstü/mobil tarayıcı doğrulaması yapılamadı.
+
+## 27 Aralık · Eksik tarihle yavru sayımı, çift geçmişi ve kuluçka girişi
+- Yavru sayımı serbest yüzüş tarihi olmadan başlayabilir; yumurta adedi ayrı kalır, bilinmeyen yaş uydurulmaz. Sayım günü düzenlenebilir; tarih sırası uyarısı hareket kaydında tutulur. Sayılmış parti doğrudan stok aktarabilir; negatif/eksik adet, mevcut stok ve bağlı geçmiş kontrolleri korunur. Büyütme çıkışı bilinmeyen serbest yüzüş tarihiyle kaydedilebilir; bu gözleme yaş hesaplanmaz.
+- Çift ayrıntılarında çift/ kaynak çift kimliğine ve doğrulanmış olay bağlantısına göre yeni yavru partileri ile eşleşen eski yumurtalama kayıtları listelenir. Parti hareketleri açılabilir. Bağlantısız eski olaylar tek tek onayla kaldırılabilir; yeni olaylar, işlenmiş partiler ve bağlı kayıtların mevcut silme koruması devam eder. Doğrulanmamış eski tarih/adet alanları yeni performans hesabına sokulmaz.
+- Yavru takibinde Yavru / kuluçka ekle: çift ataması, tank ve yumurta tarihi zorunlu değil; 1–20 tür grubu aynı transaction ile ayrı partiler olur. Sayılmadı null olarak, tahmini ve net ayrı tutulur. Kuluçka girişinde varsa yumurta adedi ayrıdır; çıkış sonrası her türün sayımı bağımsızdır. Bu girişler yapay çift/yumurta olayı üretmez. Belirsiz tarihler giriş gününe göre listelenir, yaş hesabına eklenmez.
+- Marble ve Marble Tül için siyah ağırlıklı, Mavi Zebra için ayrı şeffaf WebP sprite. 2D ön ve 3D ortak fiziksel boy ölçeği kullandığından dar bölmedeki damızlık gereksiz küçülmez. Görsel alan sınırına sığma korunur; aşırı küçük bölmelerde fiziksel sınır önceliklidir.
+- Yerel/izole test dışında canlı Firebase kaydı değiştirilmedi.
+- 118 otomatik test, TypeScript, lint ve test derlemesi başarılı. Gerçek tarayıcı/WebGL ve fiziksel mobil cihaz kontrolü yapılamadı.

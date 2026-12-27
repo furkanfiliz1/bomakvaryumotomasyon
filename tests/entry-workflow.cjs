@@ -251,3 +251,66 @@ test('renamed fry grades preserve price and stock keys; Sırtlanmış is an inde
   assert.equal(state['fishes/f'].gradePrices['Sırtlanmış'], 8);
   assert.equal(state['fishes/f'].gradePrices['Piç'], 3);
 });
+
+test('partial grade change in the same tank and during transfer preserves cost, lineage and estimates', async () => {
+  const { load, state } = store();
+  const { receive, distribute } = load('src/services/stockMovementService.ts');
+  state['fishes/f'].gradePrices = { 'Piç üstü': 5, Sırtlanmış: 12, 'Satış altı': 20 };
+  const input = {
+    tankId: 't',
+    sectionId: 'main',
+    fishTypeId: 'f',
+    grade: 'Piç üstü',
+    estimated: true,
+    quantity: 150,
+    estimatedPrice: 5,
+    unitCost: 2,
+    origin: 'purchase',
+    purpose: 'sale',
+    frySourceIds: ['batch-a'],
+    fryAgeFrom: '2026-11-01',
+    fryAgeThrough: '2026-11-01',
+  };
+  const id = await receive(input, 'grow-add');
+  const existing = await receive(
+    { ...input, grade: 'Sırtlanmış', quantity: 20, unitCost: 3, estimatedPrice: 12 },
+    'grow-existing',
+  );
+  const stock = (id) => ({ ...state['tankStocks/' + id], id });
+  const source = stock(id);
+  const out = { tankId: 't', sectionId: 'main', grade: 'Sırtlanmış', quantity: 100, estimated: true };
+  await assert.rejects(distribute([source], [{ ...out, grade: 'Piç üstü' }], 0, 'unchanged', true), /Farklı/);
+  await assert.rejects(distribute([source], [{ ...out, grade: 'Wrong' }], 0, 'invalid', true), /geçersiz/);
+  await assert.rejects(distribute([source], [{ ...out, quantity: 151 }], 0, 'overflow', true), /geçersiz/);
+  await assert.rejects(distribute([source], [{ ...out, estimated: false }], 0, 'precision', true), /geçersiz/);
+  await distribute([source], [out], 0, 'grow-same', true);
+  await distribute([source], [out], 0, 'grow-same', true);
+  assert.equal(stock(id).quantity, 50);
+  assert.equal(stock(id).grade, 'Piç üstü');
+  assert.equal(stock(id).estimatedPrice, 5);
+  assert.equal(stock(existing).quantity, 120);
+  assert.equal(stock(existing).totalCost + stock(id).totalCost, 360);
+  assert.equal(stock(existing).estimatedPrice, 12);
+  assert.equal(stock(existing).estimated, true);
+  assert.equal(stock(existing).frySourceIds.join(','), 'batch-a');
+  assert.equal(state['tankMovements/grow-same'].type, 'grade');
+  assert.equal(state['tankMovements/grow-same'].sources[0].grade, 'Piç üstü');
+  await assert.rejects(distribute([source], [out], 0, 'stale-grow', true), /değişti/);
+  await distribute(
+    [stock(existing)],
+    [{ ...out, tankId: 'u', grade: 'Satış altı', quantity: 40 }],
+    0,
+    'grow-move',
+    true,
+  );
+  const moved = stock(state['tankMovements/grow-move'].outputs[0].stockId);
+  assert.equal(moved.quantity, 40);
+  assert.equal(moved.grade, 'Satış altı');
+  assert.equal(moved.estimatedPrice, 20);
+  assert.equal(moved.estimated, true);
+  assert.equal(moved.frySourceIds.join(','), 'batch-a');
+  assert.equal(stock(existing).quantity, 80);
+  assert.ok(Math.abs(stock(existing).totalCost + moved.totalCost + stock(id).totalCost - 360) < 1e-8);
+  assert.equal(state['tankMovements/grow-move'].type, 'transfer');
+  assert.equal(state['tankMovements/grow-move'].loss, 0);
+});

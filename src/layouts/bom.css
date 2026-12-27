@@ -865,3 +865,51 @@ button.bom-metric {
   background: transparent !important;
   outline: none !important;
 }
+
+/* Production filters use one toolbar at desktop widths; on mobile the extra filters open below it. */
+.bom-filters.bom-filters-single {
+  flex-wrap: nowrap;
+}
+.bom-filters-single > .MuiButton-root {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.bom-filters-single .bom-fields select {
+  flex: 1 1 150px;
+  max-width: 260px;
+}
+@media (max-width: 720px) {
+  .bom-filters.bom-filters-single {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px;
+  }
+  .bom-filters-single > input[type='search'] {
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+  }
+  .bom-filters-single > .bom-refine {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .bom-filters.bom-filters-single > .MuiButton-root:last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .bom-filters-single .MuiButton-root {
+    padding-inline: 8px;
+  }
+  .bom-filters-single .MuiButton-startIcon {
+    display: none;
+  }
+  .bom-filters-single .bom-fields.expanded {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .bom-filters-single .bom-fields select {
+    max-width: none;
+  }
+}
