@@ -263,6 +263,10 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - `tests/delete.cjs` ve yerel Pages modunda stok sayfası kontrol edildi. Diğer sayfalar tarayıcıda tek tek denenmedi. Ortak Firebase ortamında silme izinleri doğrulanmadı.
 - Not: Aynı klasörde ikinci bir Vite sunucusu açmak ortak `node_modules/.vite` önbelleğini bozar; çalışan sunucuda 3D görünüm `504` verir.
 
+## Analiz listelerinde ilk 5
+- Panel Stok sekmesinde net ve tahmini tür listeleri tank listelerinden önce. Ortak analiz listeleri ilk 5 satırı gösterir; fazlası Daha fazla ile sağ drawer'da açılır.
+- `tests/breakdown.cjs` eklendi. Testler, TS, lint, derleme ve masaüstü/mobil web kontrolü henüz çalıştırılmadı; editörde değişen kaynak dosyalarda hata görünmüyor.
+
 ## Modal işlem düğmeleri
 - Form ile sarılı modallarda (balık ekle/taşı/sat, gider kategorisi, aylık gider) alttaki düğmeler kırpılıyordu. Ortak `bom-editor` stilinde düzeltildi.
 - Yerel Pages statik derlemesinde 390 ve 1280 px genişlikte balık ekle ile diğer ekleme modalları denendi. Tahsilat, kısmi ödeme ve düzenleme modalları ayrıca açılmadı; bunlarda düğmeler formun içinde değil.
