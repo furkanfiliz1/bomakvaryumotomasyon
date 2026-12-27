@@ -69,7 +69,7 @@ test('multi-entry form preserves separate group fields when collapsing cards and
   const target = { id: 't', name: 'O1', code: 'O1', isActive: true };
   const props = {
     task: { kind: 'add', target, slot: 'main', width: 140 },
-    tanks: [target],
+    tanks: [target, { id: 't2', name: 'O2', code: 'O2', isActive: true }],
     fishes: [
       { id: 'f', name: 'Silver', categoryId: 'm', categoryName: 'Melek', gradePrices: { Satış: 25 } },
       { id: 'g', name: 'Marble', categoryId: 'm', categoryName: 'Melek' },
@@ -83,14 +83,23 @@ test('multi-entry form preserves separate group fields when collapsing cards and
   };
   const ui = render(h(mod.exports.StockEntryDialog, props));
   try {
-    fireEvent.change(ui.getByLabelText('Balık kategorisi'), { target: { value: 'm' } });
-    fireEvent.change(ui.getByLabelText('Balık türü'), { target: { value: 'f' } });
+    fireEvent.click(ui.getByRole('button', { name: 'Melek' }));
+    fireEvent.click(ui.getByRole('button', { name: 'Silver' }));
     fireEvent.change(ui.getByLabelText('Eklenecek adet'), { target: { value: '25' } });
     assert.equal(ui.getByLabelText('Tahmini fiyat · TL').value, '25');
+    fireEvent.click(ui.getByRole('button', { name: '+50' }));
+    assert.equal(ui.getByLabelText('Eklenecek adet').value, '75');
+    fireEvent.click(ui.getByRole('button', { name: 'Bir azalt' }));
+    assert.equal(ui.getByLabelText('Eklenecek adet').value, '74');
+    fireEvent.change(ui.getByLabelText('Eklenecek adet'), { target: { value: '25' } });
+    fireEvent.click(ui.getByRole('button', { name: 'Tahmini · Satış · Kendi üretim' }));
+    fireEvent.click(ui.getByRole('button', { name: 'Net' }));
+    assert.equal(ui.getByRole('button', { name: 'Net' }).getAttribute('aria-pressed'), 'true');
+    fireEvent.click(ui.getByRole('button', { name: 'Net · Satış · Kendi üretim' }));
     fireEvent.click(ui.getByRole('button', { name: 'Balık grubu ekle' }));
-    assert.equal(ui.getByLabelText('Balık kategorisi').value, 'm');
-    fireEvent.change(ui.getByLabelText('Balık türü'), { target: { value: 'g' } });
-    fireEvent.change(ui.getByLabelText('Giriş şekli'), { target: { value: 'colony' } });
+    assert.equal(ui.getByRole('button', { name: 'Melek' }).getAttribute('aria-pressed'), 'true');
+    fireEvent.click(ui.getByRole('button', { name: 'Marble' }));
+    fireEvent.click(ui.getByRole('button', { name: 'Koloni' }));
     fireEvent.change(ui.getByLabelText('Eklenecek adet'), { target: { value: '12' } });
     fireEvent.click(ui.getByRole('button', { name: 'Tümünü kaydet' }));
     await waitFor(() => assert.equal(done.length, 1));
@@ -102,6 +111,23 @@ test('multi-entry form preserves separate group fields when collapsing cards and
     assert.equal(submitted[0][0][1].input.colony, true);
     assert.equal(submitted[0][0][1].input.fishTypeId, 'g');
     assert.equal(submitted[0][0][0].input.tankId, 't');
+    assert.equal(submitted[0][0][0].input.estimated, false);
+    ui.unmount();
+    const nextUi = render(h(mod.exports.StockEntryDialog, props));
+    fireEvent.click(nextUi.getByRole('button', { name: 'Melek' }));
+    fireEvent.click(nextUi.getByRole('button', { name: 'Silver' }));
+    fireEvent.click(nextUi.getByRole('button', { name: '+100' }));
+    fireEvent.click(nextUi.getByRole('button', { name: 'Kaydet ve sonraki tanka geç' }));
+    await waitFor(() => assert.equal(nextUi.getByLabelText('Hedef akvaryum').value, 't2|main'));
+    assert.equal(nextUi.getByLabelText('Eklenecek adet').value, '');
+    assert.equal(nextUi.getByRole('button', { name: 'Silver' }).getAttribute('aria-pressed'), 'true');
+    fireEvent.change(nextUi.getByLabelText('Eklenecek adet'), { target: { value: '7' } });
+    fireEvent.click(nextUi.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => assert.equal(done.length, 2));
+    assert.equal(submitted[1][0][0].input.quantity, 100);
+    assert.equal(submitted[2][0][0].input.quantity, 7);
+    assert.equal(submitted[2][0][0].input.tankId, 't2');
+    assert.notEqual(submitted[1][1], submitted[2][1]);
   } finally {
     cleanup();
     dom.window.close();

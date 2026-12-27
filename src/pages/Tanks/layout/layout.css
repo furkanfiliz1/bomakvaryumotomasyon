@@ -950,3 +950,119 @@
   margin-right: auto;
   color: #507080;
 }
+
+.aq-fields.aq-entry-fields {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.aq-choice-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.aq-choice-label {
+  font-weight: 600;
+  line-height: 1.5;
+}
+.aq-choice-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.aq-choice-grid.three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.aq-choice-grid button,
+.aq-quantity-stepper button,
+.aq-quantity-shortcuts button,
+.aq-entry-details-toggle {
+  border: 1px solid #d3e1e6;
+  border-radius: 7px;
+  background: #fff;
+  color: #244660;
+  font: inherit;
+  font-weight: 500;
+  min-height: 36px;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.aq-choice-grid button[aria-pressed='true'] {
+  background: #e2f3f9;
+  color: #075f84;
+  border-color: #1682a8;
+  font-weight: 650;
+}
+.aq-choice-grid button:focus-visible,
+.aq-entry-quantity button:focus-visible,
+.aq-entry-details-toggle:focus-visible {
+  outline: 2px solid #147ca1;
+  outline-offset: 2px;
+}
+.aq-entry-fields button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.aq-entry-quantity {
+  display: grid;
+  gap: 5px;
+}
+.aq-quantity-stepper {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 6px;
+  align-items: stretch;
+}
+.aq-fields .aq-quantity-stepper input {
+  margin: 0;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 600;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.aq-quantity-stepper input::-webkit-inner-spin-button,
+.aq-quantity-stepper input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.aq-quantity-stepper button {
+  font-size: 20px;
+}
+.aq-quantity-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.aq-entry-details-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  color: #416577;
+  background: #f5f9fb;
+}
+.aq-entry-details {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.aq-entry-notice {
+  display: block;
+  color: #19734b;
+  margin-top: 8px;
+}
+.aq-entry-actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 480px) {
+  .aq-choice-grid button {
+    padding-inline: 4px;
+    font-size: 13px;
+    min-height: 42px;
+  }
+  .aq-entry-actions .aq-entry-total {
+    flex-basis: 100%;
+  }
+}

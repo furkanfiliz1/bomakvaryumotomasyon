@@ -297,3 +297,9 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Yeni şeffaf 512×512 WebP Gold melek görseli; beyaz gövde, altın sarı kafa, açık yüzgeçler. Gold/Golden/Altın Melek isimleri 2D ön ve 3D görünümlerinde bu görsele bağlanır; mevcut görseller değişmez.
 - Önden görünümde her tank bölümünün su alanı ayrı SVG clipPath ile sınırlandı, ayna dönüşü balığın kendi viewport merkezinde. 3D yüzme eksenleri, gövde ölçüsü ve cam payı dahil edilerek genlik sınırlandırılıyor.
 - Otomatik testlerde görsel eşleşmesi, clipPath ve her eksenin sınırı kontrol edildi. Gerçek tarayıcı/WebGL ve fiziksel cihaz doğrulaması yapılmadı; Firebase'e yazılmadı.
+
+## 27 Aralık · Seri stok girişi
+- Stok/çift/koloni, kategori, tür ve boy grubu kısa seçim kutularına dönüştürüldü. Türler üç sütun; uzun tür listelerinde arama var. Sayı alanı elle düzenlenebilir, ±1 ve +10/+50/+100 kısayolları var; sayım, amaç ve kaynak özetin altından açılır.
+- İsteğe bağlı sonraki tank/bölmeye geçiş, başarılı kayıttan sonra doğal isim sırasındaki hedefi açar. Tek grubun seçimleri korunur, adet/çift kodu ve fiyat hatırlatma sıfırlanır; çoklu gruptan sonra yeni boş grup açılır. Bir sonraki kaydetme yeni işlem kimliği kullanır.
+- Canlı stok ve çift verileri değiştirilmedi; bölmelerin bağımsız D1/D2 isimlendirmesi ayrı eşleştirme/onay gerektirir.
+- 105 otomatik test, TypeScript, lint ve test derlemesi başarılı; gerçek tarayıcı ve fiziksel mobil cihaz kontrolü yapılamadı.

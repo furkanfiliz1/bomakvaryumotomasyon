@@ -3,7 +3,6 @@ import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconB
 import { Add, DeleteOutline, ExpandMore, ExpandLess } from '@mui/icons-material';
 import SearchSelect from '../../../components/shared/SearchSelect';
 import { gradePrice } from '../../../utils/saleSuggestions';
-import { purposeLabels } from '../../../utils/stockPurpose';
 import { destination, grades, locationName, locations, resolveSection, sectionName } from '../../../utils/partitions';
 import { receiveMany, EntryGroup } from '../../../services/stockMovementService';
 import { newId } from '../../../services/layoutService';
@@ -27,6 +26,8 @@ type Row = {
   priceOverride: string | null;
   rememberPrice: boolean;
   pairCode: string;
+  detailsOpen: boolean;
+  fishSearch: string;
 };
 function freshRow(category = ''): Row {
   return {
@@ -44,20 +45,72 @@ function freshRow(category = ''): Row {
     priceOverride: null,
     rememberPrice: false,
     pairCode: '',
+    detailsOpen: false,
+    fishSearch: '',
   };
 }
+type Choice = { id: string; name: string; disabled?: boolean };
+function Choices({
+  label,
+  options,
+  value,
+  onChange,
+  three = false,
+}: {
+  label: string;
+  options: Choice[];
+  value: string;
+  onChange: (id: string) => void;
+  three?: boolean;
+}) {
+  return (
+    <div className="aq-choice-field" role="group" aria-label={label}>
+      <span className="aq-choice-label">{label}</span>
+      <div className={three ? 'aq-choice-grid three' : 'aq-choice-grid'}>
+        {options.map((option) => (
+          <button
+            type="button"
+            key={option.id}
+            aria-pressed={value === option.id}
+            disabled={option.disabled}
+            onClick={() => onChange(option.id)}
+          >
+            {option.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+const counts = [
+  { id: 'estimated', name: 'Tahmini' },
+  { id: 'exact', name: 'Net' },
+  { id: 'unknown', name: 'Sayılmadı' },
+];
+const purposes = [
+  { id: 'sale', name: 'Satış' },
+  { id: 'breeding', name: 'Üretim' },
+];
+const origins = [
+  { id: 'own', name: 'Kendi üretim' },
+  { id: 'purchase', name: 'Alış' },
+];
 export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fishes, close, done }: StockDialogProps) {
-  const [op] = useState(newId);
+  const [op, setOp] = useState(newId);
   const [rows, setRows] = useState<Row[]>(() => [freshRow()]);
   const [expanded, setExpanded] = useState<string | null>(rows[0].id);
   const [targetKey, setTargetKey] = useState(task.target.id + '|' + task.slot);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const dest = destination(targetKey);
   const target = tanks.find((t) => t.id === dest.tankId);
   const section = resolveSection(target, dest.sectionId);
   const pairCode = [target?.code || target?.name, sectionName(target, dest.sectionId)].filter(Boolean).join('-');
   const options = locations(tanks);
+  const ordered = [...options].sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
+  const currentIndex = ordered.findIndex((o) => o.id === targetKey);
+  const nextTarget = currentIndex >= 0 ? ordered[currentIndex + 1] : undefined;
   const categories = [
     ...new Map(fishes.map((f) => [f.categoryId || 'uncategorized', f.categoryName || 'Kategorisiz'])).entries(),
   ].map(([id, name]) => ({ id, name }));
@@ -106,10 +159,11 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
         unknown: r.mode !== 'pair' && r.count === 'unknown',
       })),
   ];
-  async function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function save(e?: FormEvent<HTMLFormElement>, advance = false) {
+    e?.preventDefault();
     if (busy) return;
     setError('');
+    setNotice('');
     const groups: EntryGroup[] = [];
     let pair: PairInput | undefined;
     if (!target || !section) return setError('Hedef akvaryum seçin.');
@@ -163,6 +217,7 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
         }
       } catch (e) {
         setExpanded(r.id);
+        if ((e as Error).message.includes('fiyat')) update(r.id, { detailsOpen: true });
         setError(i + 1 + '. grup: ' + (e as Error).message);
         return;
       }
@@ -170,15 +225,34 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
     setBusy(true);
     try {
       await receiveMany(groups, op, pair);
-      done(
+      const message =
         rows.length === 1
           ? pair
             ? 'Üretim çifti kaydedildi.'
             : 'Stok eklendi.'
-          : rows.length + ' balık grubu kaydedildi.',
-        dest.tankId,
-        dest.sectionId,
-      );
+          : rows.length + ' balık grubu kaydedildi.';
+      if (advance && nextTarget) {
+        const row =
+          rows.length === 1
+            ? {
+                ...rows[0],
+                id: newId(),
+                qty: '',
+                pairCode: '',
+                rememberPrice: false,
+                priceOverride: null,
+                fishSearch: '',
+              }
+            : freshRow(rows[0].category);
+        setRows([row]);
+        setExpanded(row.id);
+        setTargetKey(nextTarget.id);
+        setOp(newId());
+        setNotice(locationName(target, dest.sectionId) + ' · ' + message);
+        setBusy(false);
+      } else {
+        done(message, dest.tankId, dest.sectionId);
+      }
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -210,6 +284,17 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
             {rows.map((r, i) => {
               const isOpen = expanded === r.id;
               const fish = fishes.find((f) => f.id === r.fishId);
+              const fishOptions = fishes
+                .filter((f) => (f.categoryId || 'uncategorized') === r.category)
+                .map((f) => ({ id: f.id!, name: f.name }));
+              const query = r.fishSearch.trim().toLocaleLowerCase('tr');
+              const visibleFish = fishOptions.filter(
+                (f) => f.id === r.fishId || f.name.toLocaleLowerCase('tr').includes(query),
+              );
+              const adjust = (delta: number) => {
+                const next = Math.max(1, Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(Number(r.qty) || 0) + delta));
+                update(r.id, { qty: String(next) });
+              };
               return (
                 <section className="aq-entry-group" key={r.id}>
                   <div className="aq-entry-heading">
@@ -247,47 +332,78 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
                   </div>
                   {isOpen && (
                     <fieldset className="aq-fields aq-entry-fields" disabled={busy}>
-                      <label className="span">
-                        Giriş şekli
-                        <select
-                          value={r.mode}
-                          onChange={(e) => {
-                            const mode = e.target.value as Row['mode'];
+                      <Choices
+                        label="Giriş şekli"
+                        three
+                        value={r.mode}
+                        options={[
+                          { id: 'stock', name: 'Stok' },
+                          { id: 'pair', name: 'Çift', disabled: rows.some((x) => x.id !== r.id && x.mode === 'pair') },
+                          { id: 'colony', name: 'Koloni' },
+                        ]}
+                        onChange={(id) => {
+                          const mode = id as Row['mode'];
+                          update(r.id, {
+                            mode,
+                            purpose: mode === 'stock' ? 'sale' : 'breeding',
+                            grade: mode === 'stock' ? 'Satış' : 'Damızlık',
+                            count: mode === 'stock' ? 'estimated' : 'exact',
+                            priceOverride: null,
+                            rememberPrice: false,
+                          });
+                        }}
+                      />
+                      {categories.length > 12 ? (
+                        <SearchSelect
+                          label="Balık kategorisi"
+                          options={categories}
+                          value={r.category}
+                          disabled={busy}
+                          required
+                          onChange={(id) =>
                             update(r.id, {
-                              mode,
-                              purpose: mode === 'stock' ? 'sale' : 'breeding',
-                              grade: mode === 'stock' ? 'Satış' : 'Damızlık',
-                              count: mode === 'stock' ? 'estimated' : 'exact',
+                              category: id,
+                              fishId: '',
+                              femaleId: '',
                               priceOverride: null,
-                              rememberPrice: false,
-                            });
-                          }}
-                        >
-                          <option value="stock">Mevcut yavru / balık stoku</option>
-                          <option value="pair" disabled={rows.some((x) => x.id !== r.id && x.mode === 'pair')}>
-                            Üretim çifti (2 balık)
-                          </option>
-                          <option value="colony">Üretim kolonisi</option>
-                        </select>
-                      </label>
-                      <SearchSelect
-                        label="Balık kategorisi"
-                        options={categories}
-                        value={r.category}
-                        disabled={busy}
-                        required
-                        onChange={(id) => update(r.id, { category: id, fishId: '', femaleId: '', priceOverride: null })}
-                      />
-                      <SearchSelect
-                        label={r.mode === 'pair' ? 'Erkek türü' : 'Balık türü'}
-                        options={fishes
-                          .filter((f) => (f.categoryId || 'uncategorized') === r.category)
-                          .map((f) => ({ id: f.id!, name: f.name }))}
-                        value={r.fishId}
-                        disabled={!r.category || busy}
-                        required
-                        onChange={(id) => update(r.id, { fishId: id, femaleId: '', priceOverride: null })}
-                      />
+                              fishSearch: '',
+                            })
+                          }
+                        />
+                      ) : (
+                        <Choices
+                          label="Balık kategorisi"
+                          options={categories}
+                          value={r.category}
+                          onChange={(id) =>
+                            update(r.id, {
+                              category: id,
+                              fishId: '',
+                              femaleId: '',
+                              priceOverride: null,
+                              fishSearch: '',
+                            })
+                          }
+                        />
+                      )}
+                      {fishOptions.length > 12 && (
+                        <input
+                          type="search"
+                          aria-label="Balık türü ara"
+                          placeholder="Tür ara…"
+                          value={r.fishSearch}
+                          onChange={(e) => update(r.id, { fishSearch: e.target.value })}
+                        />
+                      )}
+                      {r.category && (
+                        <Choices
+                          label={r.mode === 'pair' ? 'Erkek türü' : 'Balık türü'}
+                          three
+                          options={visibleFish}
+                          value={r.fishId}
+                          onChange={(id) => update(r.id, { fishId: id, femaleId: '', priceOverride: null })}
+                        />
+                      )}
                       {r.mode === 'pair' ? (
                         <>
                           <SearchSelect
@@ -307,97 +423,121 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
                         </>
                       ) : (
                         <>
-                          <label>
-                            Boy grubu
-                            <select
-                              value={r.grade}
-                              onChange={(e) => update(r.id, { grade: e.target.value, priceOverride: null })}
-                            >
-                              {grades.map((g) => (
-                                <option key={g}>{g}</option>
-                              ))}
-                            </select>
-                          </label>
-                          {r.mode === 'stock' && (
-                            <label>
-                              Kullanım amacı
-                              <select
-                                value={r.purpose}
-                                onChange={(e) => update(r.id, { purpose: e.target.value as StockPurpose })}
-                              >
-                                {Object.entries(purposeLabels).map(([id, label]) => (
-                                  <option key={id} value={id}>
-                                    {label}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          )}
-                          <label>
-                            Sayım
-                            <select
-                              value={r.count}
-                              onChange={(e) => update(r.id, { count: e.target.value as Row['count'] })}
-                            >
-                              <option value="estimated">Tahmini</option>
-                              <option value="exact">Net</option>
-                              <option value="unknown">Sayılmadı</option>
-                            </select>
-                          </label>
+                          <Choices
+                            label="Boy grubu"
+                            three
+                            options={grades.map((g) => ({ id: g, name: g }))}
+                            value={r.grade}
+                            onChange={(id) => update(r.id, { grade: id, priceOverride: null })}
+                          />
                           {r.count !== 'unknown' && (
-                            <label>
-                              Eklenecek adet
-                              <input
-                                type="number"
-                                min="1"
-                                value={r.qty}
-                                onChange={(e) => update(r.id, { qty: e.target.value })}
-                              />
-                            </label>
-                          )}
-                          <label>
-                            Kaynak
-                            <select
-                              value={r.origin}
-                              onChange={(e) => update(r.id, { origin: e.target.value as Row['origin'] })}
-                            >
-                              <option value="own">Kendi üretim</option>
-                              <option value="purchase">Alış · açılış stoku</option>
-                            </select>
-                          </label>
-                          {r.origin === 'purchase' && (
-                            <label>
-                              Alış birim maliyeti · TL
-                              <input
-                                type="number"
-                                min="0"
-                                step=".01"
-                                value={r.cost}
-                                onChange={(e) => update(r.id, { cost: e.target.value })}
-                              />
-                            </label>
+                            <div className="aq-entry-quantity">
+                              <label htmlFor={'qty-' + r.id}>Eklenecek adet</label>
+                              <div className="aq-quantity-stepper">
+                                <button
+                                  type="button"
+                                  aria-label="Bir azalt"
+                                  disabled={Number(r.qty) <= 1 || !r.qty}
+                                  onClick={() => adjust(-1)}
+                                >
+                                  −
+                                </button>
+                                <input
+                                  id={'qty-' + r.id}
+                                  type="number"
+                                  inputMode="numeric"
+                                  min="1"
+                                  step="1"
+                                  placeholder="0"
+                                  value={r.qty}
+                                  onChange={(e) => update(r.id, { qty: e.target.value })}
+                                />
+                                <button type="button" aria-label="Bir artır" onClick={() => adjust(1)}>
+                                  +
+                                </button>
+                              </div>
+                              <div className="aq-quantity-shortcuts">
+                                {[10, 50, 100].map((n) => (
+                                  <button key={n} type="button" onClick={() => adjust(n)}>
+                                    +{n}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
                           )}
                           {r.mode === 'stock' && r.purpose === 'sale' && (
-                            <>
-                              <label>
-                                Tahmini fiyat · TL
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step=".01"
-                                  value={price(r)}
-                                  onChange={(e) => update(r.id, { priceOverride: e.target.value })}
+                            <label>
+                              Tahmini fiyat · TL
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                min="0"
+                                step=".01"
+                                value={price(r)}
+                                onChange={(e) => update(r.id, { priceOverride: e.target.value })}
+                              />
+                            </label>
+                          )}
+                          <button
+                            type="button"
+                            className="aq-entry-details-toggle"
+                            aria-expanded={r.detailsOpen}
+                            onClick={() => update(r.id, { detailsOpen: !r.detailsOpen })}
+                          >
+                            <span>
+                              {counts.find((c) => c.id === r.count)?.name} ·{' '}
+                              {r.mode === 'colony' ? 'Üretim' : purposes.find((c) => c.id === r.purpose)?.name} ·{' '}
+                              {origins.find((c) => c.id === r.origin)?.name}
+                            </span>
+                            {r.detailsOpen ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}
+                          </button>
+                          {r.detailsOpen && (
+                            <div className="aq-entry-details">
+                              <Choices
+                                label="Sayım"
+                                three
+                                options={counts}
+                                value={r.count}
+                                onChange={(id) => update(r.id, { count: id as Row['count'] })}
+                              />
+                              {r.mode === 'stock' && (
+                                <Choices
+                                  label="Kullanım amacı"
+                                  options={purposes}
+                                  value={r.purpose}
+                                  onChange={(id) => update(r.id, { purpose: id as StockPurpose })}
                                 />
-                              </label>
-                              <label className="span">
-                                <input
-                                  type="checkbox"
-                                  checked={r.rememberPrice}
-                                  onChange={(e) => update(r.id, { rememberPrice: e.target.checked })}
-                                />{' '}
-                                Varsayılan tür/boy fiyatı olarak hatırla
-                              </label>
-                            </>
+                              )}
+                              <Choices
+                                label="Kaynak"
+                                options={origins}
+                                value={r.origin}
+                                onChange={(id) => update(r.id, { origin: id as Row['origin'] })}
+                              />
+                              {r.origin === 'purchase' && (
+                                <label>
+                                  Alış birim maliyeti · TL
+                                  <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    min="0"
+                                    step=".01"
+                                    value={r.cost}
+                                    onChange={(e) => update(r.id, { cost: e.target.value })}
+                                  />
+                                </label>
+                              )}
+                              {r.mode === 'stock' && r.purpose === 'sale' && (
+                                <label>
+                                  <input
+                                    type="checkbox"
+                                    checked={r.rememberPrice}
+                                    onChange={(e) => update(r.id, { rememberPrice: e.target.checked })}
+                                  />{' '}
+                                  Varsayılan tür/boy fiyatı olarak hatırla
+                                </label>
+                              )}
+                            </div>
                           )}
                         </>
                       )}
@@ -417,13 +557,18 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
           >
             Balık grubu ekle
           </Button>
+          {notice && (
+            <small className="aq-entry-notice" role="status">
+              {notice}
+            </small>
+          )}
           {error && (
             <Alert severity="error" sx={{ mt: 1 }}>
               {error}
             </Alert>
           )}
         </DialogContent>
-        <DialogActions>
+        <DialogActions className="aq-entry-actions">
           {rows.length > 1 && (
             <small className="aq-entry-total">
               {rows.length} grup · {net} net{estimated > 0 ? ' · ≈ ' + estimated + ' tahmini' : ''}
@@ -432,6 +577,11 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
           <Button onClick={close} disabled={busy}>
             İptal
           </Button>
+          {nextTarget && (
+            <Button type="button" disabled={busy} variant="outlined" onClick={() => void save(undefined, true)}>
+              Kaydet ve sonraki tanka geç
+            </Button>
+          )}
           <Button type="submit" variant="contained" disabled={busy}>
             {busy ? 'Kaydediliyor…' : rows.length > 1 ? 'Tümünü kaydet' : 'Kaydet'}
           </Button>
