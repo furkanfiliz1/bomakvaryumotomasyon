@@ -83,3 +83,25 @@ test('visual occupancy includes actual active pairs, estimated counts and relati
   assert.equal(displayFishCount({ quantity: 350 }, 1, 16), 16);
   assert.match(displayGroup({ fishTypeName: 'Silver', quantity: 300, estimated: true, grade: 'Piç' }), /≈ 300.*Piç/);
 });
+
+test('3D stock labels sit in front of shelf boards even for recessed tanks and divided sections', () => {
+  const { load } = store();
+  const { rackLabelPlacement } = load('src/utils/layoutOccupancy.ts');
+  const rack = { w: 200, d: 65, shelfHeights: [20, 150] };
+  const tank = { x: 20, z: 0, w: 160, d: 40, h: 35, angle: 0, level: 1 };
+  const left = rackLabelPlacement(rack, tank, -40, 80, 0.4);
+  const right = rackLabelPlacement(rack, tank, 40, 80, 0.4);
+  assert.ok(left.z > rack.d / 2 + 1.5);
+  assert.equal(left.y - left.height / 2, rack.shelfHeights[1] + 2);
+  assert.equal(right.x - left.x, 80);
+  assert.equal(left.z, right.z);
+  assert.ok(left.width < 80);
+  assert.ok(Math.abs(left.height / left.width - 0.4) < 1e-9);
+  const { displayGroup } = load('src/utils/layoutOccupancy.ts');
+  assert.equal(
+    displayGroup({ fishTypeName: 'Mavi Prenses', quantity: 2, grade: 'Damızlık', purpose: 'breeding' }),
+    'Mavi Prenses · 2 · Damızlık',
+  );
+  const rotated = rackLabelPlacement(rack, { ...tank, angle: 90 }, 0, 80, 0.4);
+  assert.ok(rotated.z > rack.d / 2 + 1.5);
+});

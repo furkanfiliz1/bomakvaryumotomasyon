@@ -67,8 +67,16 @@ test('fish mode allows tank selection and double click while dragging only pans 
     shelfHeights: [0, 70, 140],
   };
   const tank = { id: 'tank', rackId: 'rack', code: 'E1', x: 0, w: 100, d: 50, h: 50, level: 0 };
-  const other = { ...room, id: 'neighbor', name: 'Çift', x: 500 };
-  const plan = { floors: [floor], rooms: [room, other], racks: [rack], tanks: [tank], counters: {} };
+  const other = { ...room, id: 'neighbor', name: 'Çift', x: 850, angle: 90 };
+  const otherRack = { ...rack, id: 'neighbor-rack', roomId: other.id, name: 'FF5' };
+  const otherTank = { ...tank, id: 'neighbor-tank', rackId: otherRack.id, code: 'FF5' };
+  const plan = {
+    floors: [floor],
+    rooms: [room, other],
+    racks: [rack, otherRack],
+    tanks: [tank, otherTank],
+    counters: {},
+  };
   const selected = [];
   let writes = 0;
   const props = {
@@ -85,6 +93,7 @@ test('fish mode allows tank selection and double click while dragging only pans 
         isActive: true,
         partitions: Array.from({ length: 4 }, (_, i) => ({ id: 'p' + i, slots: ['p' + i], share: 2500 })),
       },
+      { id: 'neighbor-tank', isActive: true },
     ],
     stocks: [
       {
@@ -141,12 +150,29 @@ test('fish mode allows tank selection and double click while dragging only pans 
     assert.equal(swimmers[0].style.animationPlayState, 'paused');
     rerender(React.createElement(PlanCanvas, { ...props, view: 'plan' }));
     assert.equal(container.querySelectorAll('[data-occupancy-segment="full"]').length, 1);
-    assert.equal(container.querySelectorAll('[data-occupancy-segment="empty"]').length, 3);
+    assert.equal(container.querySelectorAll('[data-occupancy-segment="empty"]').length, 4);
+    const neighborRack = container.querySelector('[data-object="neighbor-rack"]');
+    assert.ok(neighborRack);
+    assert.match(neighborRack.getAttribute('transform'), /translate\(850 0\) rotate\(90\)/);
+    assert.ok(neighborRack.querySelector('[data-occupancy="0/1"]'));
+    fireEvent.pointerDown(neighborRack, { button: 0, clientX: 5, clientY: 5 });
+    fireEvent.pointerUp(neighborRack, { button: 0, clientX: 5, clientY: 5 });
+    assert.equal(selected.at(-1)[0], 'neighbor-rack');
     const neighbor = container.querySelector('[data-object="neighbor"]');
     assert.ok(neighbor);
     fireEvent.pointerDown(neighbor, { button: 0, clientX: 5, clientY: 5 });
     fireEvent.pointerUp(neighbor, { button: 0, clientX: 5, clientY: 5 });
     assert.equal(selected.at(-1)[0], 'neighbor');
+    fireEvent.click(getByRole('button', { name: 'Komşular' }));
+    assert.equal(container.querySelector('[data-object="neighbor-rack"]'), null);
+    fireEvent.click(getByRole('button', { name: 'Komşular' }));
+    rerender(
+      React.createElement(PlanCanvas, { ...props, view: 'plan', room: other, rack: otherRack, tank: otherTank }),
+    );
+    assert.ok(container.querySelector('[data-object="rack"]'));
+    assert.ok(container.querySelector('[data-object="neighbor-rack"]'));
+    rerender(React.createElement(PlanCanvas, { ...props, view: 'plan', readOnly: false }));
+    assert.equal(container.querySelector('[data-object="neighbor-rack"]'), null);
     assert.equal(writes, 0);
   } finally {
     cleanup();

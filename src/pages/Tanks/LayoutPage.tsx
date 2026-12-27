@@ -313,6 +313,12 @@ export default function LayoutPage() {
   }
   function pick(id: string, enter = false, slot?: string) {
     const next = focus(plan, id, enter ? undefined : view, slot);
+    // A set represents stacked aquariums in 2D; open its front on one tap in fish mode.
+    if (!layoutMode && view === 'plan' && next.rack && !next.tank) {
+      const members = plan.tanks.filter((t) => t.rackId === next.rack);
+      setSel(focus(plan, members.length === 1 ? members[0].id : next.rack, 'front'));
+      return;
+    }
     setSel(next);
     if (!layoutMode && enter && next.tank && !liveError && !conflict) {
       const t = active.find((t) => t.id === id);

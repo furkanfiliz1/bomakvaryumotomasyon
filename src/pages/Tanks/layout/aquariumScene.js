@@ -5,7 +5,7 @@ import { wallSegments, extent } from '../../../utils/layout';
 import { moveWalk, walkable, walkSpawn, rackViewpoint } from '../../../utils/walkNavigation';
 import { partitions, sectionName, initialPartitions } from '../../../utils/partitions';
 import { fishSprite } from './fishSprites';
-import { displayGroup, displayFishCount, displaySizeFactor } from '../../../utils/layoutOccupancy';
+import { displayGroup, displayFishCount, displaySizeFactor, rackLabelPlacement } from '../../../utils/layoutOccupancy';
 
 export function mountScene(canvas, props) {
   const { plan, room } = props();
@@ -212,7 +212,7 @@ export function mountScene(canvas, props) {
       const frame = base
         .clone()
         .multiply(pose(t.x + t.w / 2 - r.w / 2, r.shelfHeights[t.level] + t.h / 2, t.z + t.d / 2 - r.d / 2, t.angle));
-      tanks.push({ t, frame });
+      tanks.push({ t, frame, rack: r, base });
       block(back, 0, 0, -t.d / 2, t.w, t.h, 0.6, 0, frame);
       block(bottom, 0, -t.h / 2, 0, t.w, 0.65, t.d, 0, frame);
       // Only a thin horizontal water surface below the rim; no solid top or filled water box.
@@ -306,7 +306,7 @@ export function mountScene(canvas, props) {
         .map((s) => s.tankId + '|' + (s.sectionId || 'main')),
     ).size;
     const sectionBudget = Math.max(16, Math.min(48, Math.floor(2400 / Math.max(1, occupied))));
-    for (const { t, frame } of tanks) {
+    for (const { t, frame, rack, base } of tanks) {
       const tank = live.find((r) => r.id === t.id);
       let left = -t.w / 2;
       const segments = tank ? partitions(tank) : initialPartitions(t.initialCompartments);
@@ -329,13 +329,21 @@ export function mountScene(canvas, props) {
               (t.provisionalDimensions?.length ? ' *' : ''),
             rows,
           ),
-          ww = Math.min(width * 0.94, t.h * 2, 100),
-          hh = Math.min(t.h * 0.46, (ww * tag.material.map.image.height) / tag.material.map.image.width);
+          labelPose = rackLabelPlacement(
+            rack,
+            t,
+            left + width / 2,
+            width,
+            tag.material.map.image.height / tag.material.map.image.width,
+          );
         tag.matrixAutoUpdate = false;
         tag.matrix
-          .copy(local)
-          .multiply(new T.Matrix4().makeTranslation(0, -t.h / 2 + hh / 2 + 1, t.d / 2 + 1.2))
-          .scale(new T.Vector3(ww, hh, 1));
+          .copy(base)
+          .multiply(new T.Matrix4().makeTranslation(labelPose.x, labelPose.y, labelPose.z))
+          .scale(new T.Vector3(labelPose.width, labelPose.height, 1));
+        // The label can be in front of the tank footprint. Clicking it still selects its own compartment.
+        tag.userData = { ...region.userData, region };
+        targets.push(tag);
         school.add(tag);
         if (left > -t.w / 2) {
           const pane = new T.Mesh(unit, trim);
@@ -581,7 +589,7 @@ export function mountScene(canvas, props) {
     const picked = ray.intersectObjects(targets, false)[0]?.object;
     if (!picked) return;
     outline.visible = true;
-    outline.matrix.copy(picked.matrix);
+    outline.matrix.copy((picked.userData.region || picked).matrix);
     outline.matrixWorldNeedsUpdate = true;
     dirty = true;
     props().select(picked.userData.id, picked.userData.slot);

@@ -1,3 +1,4 @@
+import type { Placement, Rack } from '../types/layout';
 import type { BreedingPair } from '../types/breeding';
 import type { Tank, TankStock } from '../types/tank';
 import { partitions, portion } from './partitions';
@@ -19,7 +20,13 @@ export function pairOccupancy(pairs: BreedingPair[]): TankStock[] {
 export function displayGroup(s: TankStock) {
   const grade = s.grade || { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium'];
   const type =
-    s.purpose === 'breeding' && !s.id?.startsWith('pair:') ? grade + (s.colony ? ' · koloni' : ' · damızlık') : grade;
+    s.purpose === 'breeding' && !s.id?.startsWith('pair:')
+      ? s.colony
+        ? grade + ' · koloni'
+        : grade === 'Damızlık'
+          ? grade
+          : grade + ' · damızlık'
+      : grade;
   return (s.fishTypeName || 'Tür bilinmiyor') + ' · ' + portion(s) + ' · ' + type;
 }
 // Sampling conveys relative density without rendering hundreds of meshes. Exact count always remains in the label.
@@ -63,4 +70,30 @@ export function displaySizeFactor(s: Pick<TankStock, 'grade' | 'size' | 'purpose
     Yavru: 0.26,
   };
   return (s.grade && byGrade[s.grade]) || (s.size === 'small' ? 0.7 : s.size === 'large' ? 1.2 : 1);
+}
+
+// Stock labels are mounted on the aisle side of the rack, not on recessed tank glass.
+// Keep normal depth testing so other racks and walls still occlude the label naturally.
+export function rackLabelPlacement(
+  rack: Pick<Rack, 'w' | 'd' | 'shelfHeights'>,
+  tank: Pick<Placement, 'x' | 'z' | 'w' | 'd' | 'h' | 'angle' | 'level'>,
+  offset: number,
+  sectionWidth: number,
+  textureAspect: number,
+) {
+  const angle = (tank.angle * Math.PI) / 180;
+  const maxWidth = Math.min(sectionWidth * 0.94, tank.h * 2, 100);
+  const height = Math.min(tank.h * 0.46, maxWidth * textureAspect);
+  // Resize the whole plate instead of vertically compressing multiline text.
+  const width = height / textureAspect;
+  const cx = tank.x + tank.w / 2 - rack.w / 2;
+  const cz = tank.z + tank.d / 2 - rack.d / 2;
+  const tankFront = cz + (Math.abs(Math.sin(angle)) * tank.w) / 2 + (Math.abs(Math.cos(angle)) * tank.d) / 2;
+  return {
+    x: cx + offset * Math.cos(angle),
+    y: rack.shelfHeights[tank.level] + height / 2 + 2,
+    z: Math.max(rack.d / 2 + 3, tankFront + 1.2),
+    width,
+    height,
+  };
 }

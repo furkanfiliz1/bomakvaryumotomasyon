@@ -281,3 +281,8 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Balık yönetiminden onayla akvaryumu plandan kaldırma doğrudan güncel planı uyguluyor; stok, çift ve satış bağlantıları korunuyor, tank yerleştirilmemiş kalıyor. Son tankı kaldırmak desteklenmiyor. Aramalı seçimde iç çerçeve kaldırıldı.
 - Kullanıcı talebiyle varsayılan oda yüksekliği set ekleme/düzenleme ve üst raf işlemlerinde engel değil; raflar arası çakışma, en ve derinlik kontrolleri devam ediyor. Oda ölçüsü değiştirilmedi.
 - 98 otomatik test, TypeScript ve lint geçti. Ortak Firebase'e yazılmadı; gerçek tarayıcı/WebGL ve fiziksel telefon kontrolü yapılmadı.
+
+## 27 Aralık · Odalar arası hızlı seçim ve raf etiketleri
+- Balık yönetiminde 2D komşu oda setleri doluluklarıyla görünür ve seçilebilir. Bir set seçildiğinde ön görünüm açılır; tek tanklı setin tankı otomatik seçilir. Düzenleme modunda komşu setler hareket ettirilemez; Komşular kapalıysa diğer oda setleri gizlenir.
+- 3D stok tabelaları rafın koridor tarafındaki ön yüzüne taşındı. Raf tahtası sığ tank etiketlerini örtemez; etiket tıklaması kendi tank bölmesini seçer. Çok satırlı tabelada en-boy oranı korunur ve tekrar eden damızlık sözcüğü kaldırıldı.
+- 99 otomatik test (komşu set dönüşümü, seçim, komşu görünürlüğü ve etiket geometrisi dahil). Firebase verileri değiştirilmedi. Gerçek tarayıcı/WebGL ve fiziksel cihaz kontrolü Chromium kurulum eksikliği nedeniyle yapılmadı.

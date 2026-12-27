@@ -120,7 +120,15 @@ export default function PlanCanvas({
     rooms = model.rooms.filter((r) => r.floorId === floor?.id);
   const fl = model.floors.find((f) => f.id === floor?.id);
   const rm = rooms.find((r) => r.id === room?.id);
-  const sets = model.racks.filter((r) => r.roomId === room?.id);
+  // In fish mode the room context is not a navigation barrier: every visible room has selectable sets.
+  const neighborRooms = readOnly && neighbor && !drawing ? rooms.filter((r) => r.id !== rm?.id) : [];
+  const sets = [
+    ...neighborRooms.flatMap((r) => model.racks.filter((k) => k.roomId === r.id)),
+    ...model.racks.filter((r) => r.roomId === room?.id),
+  ];
+  const liveById = new Map(live.map((t) => [t.id, t]));
+  const roomTransform = (r: Room) =>
+    rm && r.id !== rm.id ? 'rotate(' + -rm.angle + ') translate(' + -rm.x + ' ' + -rm.z + ') ' + transform(r) : '';
   const tanks = model.tanks.filter((t) => t.rackId === rack?.id);
   const front = view === 'front' && rack;
   const outlines = rooms.flatMap((r) => r.outline.map((p) => local(p, r)));
@@ -334,14 +342,18 @@ export default function PlanCanvas({
                   <g
                     key={r.id}
                     opacity=".45"
-                    transform={'rotate(' + -rm.angle + ') translate(' + -rm.x + ' ' + -rm.z + ') ' + transform(r)}
+                    transform={roomTransform(r)}
                     data-object={readOnly && !drawing ? r.id : undefined}
                     pointerEvents={readOnly && !drawing ? 'auto' : 'none'}
                     cursor={readOnly && !drawing ? 'pointer' : undefined}
                   >
                     <polygon points={path(r.outline)} fill={colors[r.kind]} />
                     <Walls area={r} />
-                    <text x={extent(r.outline).w / 2} y={extent(r.outline).d / 2} fontSize={14 * scale}>
+                    <text
+                      x={extent(r.outline).x + extent(r.outline).w / 2}
+                      y={extent(r.outline).z + extent(r.outline).d / 2}
+                      fontSize={14 * scale}
+                    >
                       {r.name}
                     </text>
                   </g>
@@ -350,10 +362,18 @@ export default function PlanCanvas({
             {drawing === 'room' ? (
               <polygon points={path(rm.outline)} fill="none" stroke="#087ea8" strokeWidth={2 * scale} />
             ) : (
-              <Walls area={rm} edit />
+              <Walls area={rm} edit={!readOnly} />
             )}
             {sets.map((r) => {
-              const visible = live.filter((t) => plan.tanks.some((p) => p.id === t.id && p.rackId === r.id));
+              const owner = rooms.find((q) => q.id === r.roomId) || rm;
+              const visible = model.tanks
+                .filter((p) => p.rackId === r.id)
+                .flatMap((p) => {
+                  const t = liveById.get(p.id);
+                  return t ? [t] : [];
+                });
+              const rackTransform = [roomTransform(owner), transform(r)].filter(Boolean).join(' ');
+              const textAngle = (((r.angle + owner.angle - rm.angle) % 360) + 360) % 360;
               const summary = rackOccupancy(visible, stocks);
               const details = [
                 summary.pairs ? summary.pairs + ' çift' : '',
@@ -367,7 +387,7 @@ export default function PlanCanvas({
               const arrowX = -r.w / 2 + Math.min(10, r.w * 0.13);
               const arrowWidth = Math.min(8, r.w * 0.08);
               return (
-                <g key={r.id} data-object={r.id} transform={transform(r)} cursor="move">
+                <g key={r.id} data-object={r.id} transform={rackTransform} cursor={readOnly ? 'pointer' : 'move'}>
                   <rect
                     x={-r.w / 2}
                     y={-r.d / 2}
@@ -386,7 +406,7 @@ export default function PlanCanvas({
                     <title>Koridora bakan ön yüz</title>
                   </path>
                   <text
-                    transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
+                    transform={textAngle === 180 ? 'rotate(180)' : undefined}
                     y={size * (details ? -0.85 : -0.275)}
                     fontWeight="700"
                     fill="#224962"
@@ -395,7 +415,7 @@ export default function PlanCanvas({
                     {r.name}
                   </text>
                   <text
-                    transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
+                    transform={textAngle === 180 ? 'rotate(180)' : undefined}
                     y={size * (details ? 0.3 : 0.875)}
                     fontSize={size}
                     fill="#164554"
@@ -404,7 +424,7 @@ export default function PlanCanvas({
                   </text>
                   {details && (
                     <text
-                      transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
+                      transform={textAngle === 180 ? 'rotate(180)' : undefined}
                       y={size * 1.45}
                       fontSize={size * 0.85}
                       fill="#144d48"
@@ -416,7 +436,7 @@ export default function PlanCanvas({
                     <g
                       data-occupancy={summary.occupied + '/' + summary.total}
                       pointerEvents="none"
-                      transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
+                      transform={textAngle === 180 ? 'rotate(180)' : undefined}
                     >
                       {summary.total <= 24 ? (
                         Array.from({ length: summary.total }, (_, i) => {
