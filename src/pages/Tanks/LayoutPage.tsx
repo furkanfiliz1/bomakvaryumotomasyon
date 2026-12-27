@@ -1,3 +1,4 @@
+import { useSaleCart } from '../../components/sales/SaleCartProvider';
 import { pairOccupancy } from '../../utils/layoutOccupancy';
 import { refreshShelves } from '../../utils/shelves';
 import { fryOccupancy } from '../../utils/tankRisk';
@@ -96,6 +97,7 @@ function focus(p: Plan, id?: string, view?: View, slot?: string): Selection {
 }
 const text = (e: unknown) => (e instanceof Error ? e.message : 'İşlem tamamlanamadı.');
 export default function LayoutPage() {
+  const cart = useSaleCart();
   const author = useAppSelector((s) => s.auth.user?.userName) || 'local';
   const key = 'bom-layout-draft-' + encodeURIComponent(author);
   const navigate = useNavigate(),
@@ -1577,13 +1579,10 @@ export default function LayoutPage() {
                                   <button onClick={() => fishTask('regrade', s)}>Boy değiştir</button>
                                   <button onClick={() => setCarry(s)}>Taşı</button>
                                   <button
-                                    onClick={() =>
-                                      navigate('/sales', {
-                                        state: { bomCreate: true, layoutTank: ref.id, layoutStock: s.id },
-                                      })
-                                    }
+                                    disabled={!s.id || s.quantity <= cart.reserved(s.id)}
+                                    onClick={() => cart.openStock(s.id!)}
                                   >
-                                    Sat
+                                    Sat{cart.reserved(s.id || '') > 0 ? ' · Sepette ' + cart.reserved(s.id || '') : ''}
                                   </button>
                                 </>
                               )}

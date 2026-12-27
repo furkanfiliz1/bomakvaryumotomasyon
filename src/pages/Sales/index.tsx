@@ -1,9 +1,8 @@
+import { useSaleCart } from '../../components/sales/SaleCartProvider';
 import { SaleLineTotal } from './SaleLineTotal';
 import SearchSelect from '../../components/shared/SearchSelect';
 import { suggestedSalePrice, saleSuggestions } from '../../utils/saleSuggestions';
-import { useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { newId } from '../../services/layoutService';
 import { watchInventory } from '../../services/tankService';
 import { saleAmounts, stockLabel } from '../../utils/partitions';
 import { getTopProducts } from '../Dashboard/dashboard-analytics.utils';
@@ -53,7 +52,7 @@ import { oneByOne, useBulkDelete } from 'src/hooks/useDelete';
 
 const SalesPage = () => {
   const theme = useTheme();
-  const submission = useRef('');
+  const cart = useSaleCart();
   const navState = useLocation().state;
   const [focusedStock, setFocusedStock] = useState('');
   const notice = useNotice();
@@ -105,24 +104,13 @@ const SalesPage = () => {
     {},
   );
 
-  // Add Form
-  const addForm = useForm({
-    resolver: yupResolver(saleSchema),
-    defaultValues: {
-      customerId: '',
-      date: calendarDay(new Date()),
-      discount: 0,
-      notes: '',
-    },
-  });
-
   // Edit Form
   const editForm = useForm({
     resolver: yupResolver(saleSchema),
   });
 
   // Watch discount for auto-calculation
-  const watchDiscount = addForm.watch('discount');
+  const watchDiscount = editForm.watch('discount');
 
   const tankStocks = allTankStocks.filter(
     (s) => s.tankId === currentItem.tankId && !s.unknown && s.quantity > 0 && (!focusedStock || s.id === focusedStock),
@@ -379,7 +367,7 @@ const SalesPage = () => {
   useEffect(() => {
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [cart.revision]);
 
   const bulkDelete = useBulkDelete<Sale>(
     (x) => x.customerName,
@@ -387,28 +375,7 @@ const SalesPage = () => {
     loadData,
   );
 
-  const handleAddSale = () => {
-    setEditingSaleId(null);
-    addForm.reset({
-      customerId: '',
-      date: calendarDay(new Date()),
-      discount: 0,
-      notes: '',
-    });
-    setSaleItems([]);
-    submission.current = newId();
-    setFocusedStock('');
-    setFishInputs({});
-    setCurrentItem({
-      categoryId: '',
-      fishId: '',
-      quantity: 1,
-      gift: 0,
-      unitPrice: 0,
-      tankId: '',
-    });
-    setOpenDialog(true);
-  };
+  const handleAddSale = () => cart.openCart();
 
   const handleEditSale = (sale: Sale) => {
     if (!sale.id) return;
@@ -426,7 +393,7 @@ const SalesPage = () => {
     }
 
     // Set editing ID first
-    setFocusedStock('');
+    handleTankChange('');
     setEditingSaleId(sale.id);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -526,24 +493,14 @@ const SalesPage = () => {
         items: itemsWithNames,
       };
 
-      if (editingSaleId) {
-        await salesService.updateSale(editingSaleId, saleData);
-        notice({
-          variant: 'success',
-          title: 'Başarılı',
-          message: 'Satış güncellendi',
-          buttonTitle: 'Tamam',
-        });
-      } else {
-        await salesService.addSale(saleData, (submission.current ||= newId()));
-
-        notice({
-          variant: 'success',
-          title: 'Başarılı',
-          message: 'Satış eklendi ve stoklar güncellendi',
-          buttonTitle: 'Tamam',
-        });
-      }
+      if (!editingSaleId) throw Error('Düzenlenecek satış bulunamadı.');
+      await salesService.updateSale(editingSaleId, saleData);
+      notice({
+        variant: 'success',
+        title: 'Başarılı',
+        message: 'Satış güncellendi',
+        buttonTitle: 'Tamam',
+      });
 
       setOpenDialog(false);
       await loadData();
@@ -565,11 +522,8 @@ const SalesPage = () => {
   const paid = (sale: Sale) => received.get(sale.id || '') || 0;
   const due = (sale: Sale) => Math.max(0, sale.total - paid(sale));
   useQuickEntry(() => {
-    handleAddSale();
-    if (navState?.layoutTank) {
-      handleTankChange(navState.layoutTank);
-      setFocusedStock(navState.layoutStock || '');
-    }
+    if (navState?.layoutStock) cart.openStock(navState.layoutStock);
+    else cart.openCart();
   });
   const received = new Map<string, number>();
   for (const entry of collections)
@@ -754,10 +708,10 @@ const SalesPage = () => {
           }}
         />
         <Dialog className="bom-editor" open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="md" fullWidth>
-          <DialogTitle>{editingSaleId ? 'Satış Güncelle' : 'Yeni Satış Ekle'}</DialogTitle>
+          <DialogTitle>Satış Güncelle</DialogTitle>
           <DialogContent>
             {/* Main Form */}
-            <Form form={editingSaleId ? editForm : addForm} onSubmit={handleSaveSale} schema={saleSchemaWithOptions} />
+            <Form form={editForm} onSubmit={handleSaveSale} schema={saleSchemaWithOptions} />
 
             {/* Items Section */}
             <Box sx={{ mt: 3 }}>
@@ -1122,12 +1076,8 @@ const SalesPage = () => {
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setOpenDialog(false)}>İptal</Button>
-            <Button
-              variant="contained"
-              color="primary"
-              onClick={editingSaleId ? editForm.handleSubmit(handleSaveSale) : addForm.handleSubmit(handleSaveSale)}
-            >
-              {editingSaleId ? 'Güncelle' : 'Kaydet'}
+            <Button variant="contained" color="primary" onClick={editForm.handleSubmit(handleSaveSale)}>
+              Güncelle
             </Button>
           </DialogActions>
         </Dialog>

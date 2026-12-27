@@ -44,3 +44,27 @@ test('purchase weighted cost and reversal', async () => {
  await save('purchases', 'one', null); assert.equal(state['tankStocks/stock'].quantity, 100); assert.equal(state['tankStocks/stock'].unitCost, 20);
 });
 test('negative quantities rejected', async () => { const { save } = harness(); await assert.rejects(save('sales', 'one', { items: [item(-1)] }, true)); });
+
+test('multi-tank cart commits all inventory effects together, retains estimates and idempotent retry, and rolls back on shortage', async () => {
+  const { state, save } = harness();
+  state['tankStocks/stock'].estimated = true;
+  state['tanks/u'] = { isActive: true };
+  state['tankStocks/other'] = { tankId:'u',fishTypeId:'f',size:'medium',quantity:50,unitCost:5,totalCost:250 };
+  const items = [
+    {...item(20,2),stockId:'stock',sectionId:'main',unitCost:20,tankName:'FF69'},
+    {tankId:'u',fishId:'f',quantity:30,gift:3,stockId:'other',sectionId:'main',unitCost:5,tankName:'FF72'},
+  ];
+  await assert.rejects(save('sales','multi',{items:[items[0],{...items[1],quantity:60}]},true),/Stok yetersiz/);
+  assert.equal(state['tankStocks/stock'].quantity,100);
+  assert.equal(state['tankStocks/other'].quantity,50);
+  assert.equal(state['sales/multi'],undefined);
+  await save('sales','multi',{items},true);
+  assert.equal(state['tankStocks/stock'].quantity,78);
+  assert.equal(state['tankStocks/other'].quantity,17);
+  assert.equal(state['tankStocks/stock'].estimated,true);
+  assert.equal(state['sales/multi'].items[0].tankName,'FF69');
+  assert.equal(state['sales/multi'].items[1].tankName,'FF72');
+  await save('sales','multi',{items},true);
+  assert.equal(state['tankStocks/stock'].quantity,78);
+  assert.equal(state['tankStocks/other'].quantity,17);
+});

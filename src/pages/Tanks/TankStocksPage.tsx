@@ -1,3 +1,4 @@
+import { useSaleCart } from '../../components/sales/SaleCartProvider';
 import SearchSelect from '../../components/shared/SearchSelect';
 import { StockDialog, FishTask } from './layout/StockDialog';
 import { breedingService } from '../../services/breedingService';
@@ -49,6 +50,7 @@ import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
 import { deleteRecords } from 'src/services/deleteService';
 
 const TankStocksPage = () => {
+  const cart = useSaleCart();
   const notice = useNotice();
 
   const [tanks, setTanks] = useState<Tank[]>([]);
@@ -438,6 +440,13 @@ const TankStocksPage = () => {
               )}
               {!x.unknown && x.quantity > 0 && (
                 <>
+                  <Button
+                    size="small"
+                    disabled={!x.id || x.quantity <= cart.reserved(x.id)}
+                    onClick={() => cart.openStock(x.id!)}
+                  >
+                    Sat{cart.reserved(x.id || '') > 0 ? ' · Sepette ' + cart.reserved(x.id || '') : ''}
+                  </Button>
                   {(['regrade', 'move'] as const).map((kind) => (
                     <Button
                       key={kind}

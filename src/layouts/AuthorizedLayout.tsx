@@ -1,3 +1,4 @@
+import { SaleCartProvider } from '../components/sales/SaleCartProvider';
 import { PeriodProvider } from '../components/Workspace';
 import './bom.css';
 import { useAppSelector, useResponsive } from '@hooks';
@@ -12,7 +13,7 @@ export default function AuthorizedLayout() {
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const isDesktop = useResponsive('up', 'lg');
 
-  const { token } = useAppSelector((state) => state.auth);
+  const { token, user } = useAppSelector((state) => state.auth);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -42,8 +43,9 @@ export default function AuthorizedLayout() {
 
   if (import.meta.env.MODE === 'pages-firebase' && !token) return null;
 
+  const cartKey = 'bom-sale-cart:' + import.meta.env.MODE + ':' + encodeURIComponent(user?.userName || 'local');
   return (
-    <>
+    <SaleCartProvider key={cartKey} storageKey={cartKey} enabled={!!token}>
       <Sidebar isOpenSidebar={open} onCloseSidebar={onCloseSideBar} desktopCollapsed={desktopCollapsed} />
 
       <Navbar
@@ -60,7 +62,7 @@ export default function AuthorizedLayout() {
         sx={{
           ml: isDesktop && !desktopCollapsed ? `${DRAWER_WIDTH}px` : 0,
           mt: `${APPBAR_HEIGHT}px`,
-          pb: 2,
+          pb: 10,
           backgroundColor: '#f3f7fb',
         }}
       >
@@ -78,6 +80,6 @@ export default function AuthorizedLayout() {
           <Outlet />
         </PeriodProvider>
       </Box>
-    </>
+    </SaleCartProvider>
   );
 }
