@@ -96,3 +96,57 @@ export function rackViewpoint(space: WalkSpace, r: Rack): { position: Point; yaw
     }
   }
 }
+
+export type FlightPosition = Point & { height: number };
+export type FlightSpace = WalkSpace & { tops: Record<string, number>; ceiling: number };
+export function flightable(space: FlightSpace, p: FlightPosition) {
+  const radius = space.radius ?? 8;
+  if (!Number.isFinite(p.height) || p.height < radius + 7 || p.height > space.ceiling) return false;
+  return walkable(
+    { ...space, radius, racks: space.racks.filter((r) => p.height < (space.tops[r.id] ?? space.ceiling) + radius) },
+    p,
+  );
+}
+export function moveFlight(
+  space: FlightSpace,
+  start: FlightPosition,
+  dx: number,
+  dz: number,
+  dy: number,
+): FlightPosition {
+  let p = { ...start };
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz, dy) / 4));
+  for (let i = 0; i < steps; i++) {
+    const h = Math.max((space.radius ?? 8) + 7, Math.min(space.ceiling, p.height + dy / steps));
+    const next = { x: p.x + dx / steps, z: p.z + dz / steps, height: h };
+    if (flightable(space, next)) p = next;
+    else {
+      for (const q of [{ height: h }, { x: next.x }, { z: next.z }])
+        if (flightable(space, { ...p, ...q })) p = { ...p, ...q };
+    }
+  }
+  return p;
+}
+export function joystickVector(dx: number, dy: number, radius: number) {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(radius) || radius <= 0) return { x: 0, y: 0 };
+  const length = Math.hypot(dx, dy);
+  if (length < radius * 0.1) return { x: 0, y: 0 };
+  const scale = Math.min(1, radius / length) / radius;
+  return { x: dx * scale, y: dy * scale };
+}
+
+export function tankViewpoint(space: WalkSpace, r: Rack, offset: number) {
+  const radius = space.radius ?? WALK_RADIUS;
+  const front = rackPoint(r, offset, r.d / 2);
+  for (const distance of [65, 45, 30, radius + 4])
+    for (const shift of [0, -20, 20, -45, 45]) {
+      const lateral = Math.max(-r.w / 2, Math.min(r.w / 2, offset + shift));
+      const position = rackPoint(r, lateral, r.d / 2 + distance);
+      if (walkable(space, position))
+        return { position, yaw: Math.atan2(front.x - position.x, front.z - position.z), front };
+    }
+  const fallback = rackViewpoint(space, r);
+  return (
+    fallback && { ...fallback, yaw: Math.atan2(front.x - fallback.position.x, front.z - fallback.position.z), front }
+  );
+}

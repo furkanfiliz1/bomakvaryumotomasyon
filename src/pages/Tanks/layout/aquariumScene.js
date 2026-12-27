@@ -3,7 +3,15 @@ import { rackTop } from '../../../utils/shelves';
 import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { wallSegments, extent } from '../../../utils/layout';
-import { moveWalk, walkable, walkSpawn, rackViewpoint } from '../../../utils/walkNavigation';
+import {
+  moveWalk,
+  walkable,
+  walkSpawn,
+  rackViewpoint,
+  flightable,
+  moveFlight,
+  tankViewpoint,
+} from '../../../utils/walkNavigation';
 import { partitions, locationName, initialPartitions } from '../../../utils/partitions';
 import { fishSprite, surfaceMotionForSprite, fishSpeciesSizeScale } from './fishSprites';
 import {
@@ -35,11 +43,26 @@ export function mountScene(canvas, props) {
   const racks = plan.racks.filter((r) => r.roomId === room.id);
   const viewHeight = Math.max(room.h, ...racks.map((r) => rackTop(r, plan.tanks) + 30));
   const walkSpace = { room, racks };
+  const flightSpace = {
+    room,
+    racks,
+    radius: 8,
+    tops: Object.fromEntries(racks.map((r) => [r.id, rackTop(r, plan.tanks)])),
+    ceiling: viewHeight + 140,
+  };
+  let analog = { x: 0, y: 0 },
+    speedFactor = 1,
+    quality = 'balanced';
+  let wallMeshes = [],
+    wallsVisible = true,
+    filterKeys = new Set(),
+    filterActive = false;
   let mode = 'overview',
     walk,
     blocked = false,
     keys = new Set(),
     lastMap = 0;
+  let down;
   const notify = (force = false) => {
     const now = performance.now();
     if (!force && now - lastMap < 80) return;
@@ -51,6 +74,10 @@ export function mountScene(canvas, props) {
       z: camera.position.z,
       height: camera.position.y,
       yaw: Math.atan2(direction.x, direction.z),
+      pitch: Math.asin(Math.max(-1, Math.min(1, direction.y))),
+      ...(mode === 'overview'
+        ? { target: { x: controls.target.x, z: controls.target.z, height: controls.target.y } }
+        : {}),
     });
   };
   function look() {
@@ -67,19 +94,40 @@ export function mountScene(canvas, props) {
     notify();
   }
   const eyeHeight = () => Math.max(20, Math.min(145, viewHeight - 15));
-  function enterWalk(position, yaw) {
+  function enterWalk(position, yaw, pitch = 0) {
     if (blocked) return false;
     const p = position || (walk && walkable(walkSpace, walk) ? walk : walkSpawn(walkSpace));
     if (!p || !walkable(walkSpace, p)) return false;
     mode = 'walk';
     controls.enabled = false;
-    keys.clear();
+    clear();
     walk = {
       x: p.x,
       z: p.z,
-      height: position ? eyeHeight() : walk?.height || eyeHeight(),
+      height: eyeHeight(),
       yaw: yaw ?? walk?.yaw ?? Math.atan2(x + w / 2 - p.x, z + d / 2 - p.z),
-      pitch: position ? 0 : walk?.pitch || 0,
+      pitch: position ? pitch : walk?.pitch || 0,
+    };
+    look();
+    notify(true);
+    canvas.focus({ preventScroll: true });
+    return true;
+  }
+  function enterFly(position, yaw, pitch = 0) {
+    if (blocked) return false;
+    const p = position ||
+      (walk && flightable(flightSpace, walk) ? walk : undefined) || {
+        ...(walkSpawn({ ...walkSpace, racks: [], radius: 8 }) || { x: x + w / 2, z: z + d / 2 }),
+        height: viewHeight + 55,
+      };
+    if (!flightable(flightSpace, p)) return false;
+    mode = 'fly';
+    controls.enabled = false;
+    clear();
+    walk = {
+      ...p,
+      yaw: yaw ?? walk?.yaw ?? Math.atan2(x + w / 2 - p.x, z + d / 2 - p.z),
+      pitch: position ? pitch : (walk?.pitch ?? -0.75),
     };
     look();
     notify(true);
@@ -89,30 +137,83 @@ export function mountScene(canvas, props) {
   function goToRack(id) {
     const rack = racks.find((r) => r.id === id),
       target = rack && rackViewpoint(walkSpace, rack);
-    return !!target && enterWalk(target.position, target.yaw);
+    if (!target) return false;
+    return mode === 'fly'
+      ? enterFly({ ...target.position, height: eyeHeight() }, target.yaw)
+      : enterWalk(target.position, target.yaw);
+  }
+  function goToTank(id, slot) {
+    const tank = plan.tanks.find((t) => t.id === id),
+      rack = tank && racks.find((r) => r.id === tank.rackId);
+    if (!tank || !rack) return false;
+    const live = props().live.find((t) => t.id === id),
+      parts = live ? partitions(live) : initialPartitions(tank.initialCompartments);
+    let offset = tank.x - rack.w / 2,
+      found = parts[0];
+    for (const part of parts) {
+      if (part.id === slot || part.slots.includes(slot)) {
+        found = part;
+        break;
+      }
+      offset += (tank.w * part.share) / 10000;
+    }
+    if (!parts.some((p) => p.id === slot || p.slots.includes(slot))) offset = tank.x - rack.w / 2;
+    offset += (tank.w * found.share) / 20000;
+    const target = tankViewpoint(walkSpace, rack, offset);
+    if (!target) return false;
+    const y = rack.shelfHeights[tank.level] + tank.h / 2;
+    const dist = Math.hypot(target.front.x - target.position.x, target.front.z - target.position.z);
+    if (mode === 'fly')
+      return enterFly({ ...target.position, height: Math.max(20, Math.min(flightSpace.ceiling, y)) }, target.yaw);
+    return enterWalk(target.position, target.yaw, Math.max(-1.35, Math.min(1.35, Math.atan2(y - eyeHeight(), dist))));
   }
   function moveKey(key, on) {
-    if (on && mode === 'walk' && !blocked) keys.add(key);
+    if (on && mode !== 'overview' && !blocked) keys.add(key);
     else keys.delete(key);
   }
   function stepWalk(dt) {
-    if (mode !== 'walk' || blocked || !walk || !keys.size) return;
-    const forward = Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown'));
-    const side = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
+    if (mode === 'overview' || blocked || !walk || (!keys.size && !analog.x && !analog.y)) return;
+    const forward =
+      Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown')) - analog.y;
+    const side =
+      Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')) + analog.x;
     const height = Number(keys.has('e')) - Number(keys.has('q'));
     if (!forward && !side && !height) return;
-    const speed = ((keys.has('shift') ? 245 : 120) * dt) / Math.max(1, Math.hypot(forward, side));
-    const p = moveWalk(
-      walkSpace,
-      walk,
-      (Math.sin(walk.yaw) * forward - Math.cos(walk.yaw) * side) * speed,
-      (Math.cos(walk.yaw) * forward + Math.sin(walk.yaw) * side) * speed,
-    );
-    const y = Math.max(20, Math.min(Math.max(20, viewHeight - 15), walk.height + height * 80 * dt));
-    if (p.x !== walk.x || p.z !== walk.z || y !== walk.height) {
-      Object.assign(walk, p, { height: y });
+    const speed = ((keys.has('shift') ? 245 : 120) * speedFactor * dt) / Math.max(1, Math.hypot(forward, side));
+    const dx = (Math.sin(walk.yaw) * forward - Math.cos(walk.yaw) * side) * speed;
+    const dz = (Math.cos(walk.yaw) * forward + Math.sin(walk.yaw) * side) * speed;
+    const p =
+      mode === 'fly'
+        ? moveFlight(flightSpace, walk, dx, dz, height * 100 * speedFactor * dt)
+        : { ...moveWalk(walkSpace, walk, dx, dz), height: eyeHeight() };
+    if (p.x !== walk.x || p.z !== walk.z || p.height !== walk.height) {
+      Object.assign(walk, p);
       look();
     }
+  }
+  function restore(value) {
+    if (
+      !value ||
+      !Number.isFinite(value.x) ||
+      !Number.isFinite(value.z) ||
+      !Number.isFinite(value.height) ||
+      !Number.isFinite(value.yaw) ||
+      !Number.isFinite(value.pitch)
+    )
+      return false;
+    if (value.mode === 'walk') return enterWalk(value, value.yaw, value.pitch);
+    if (value.mode === 'fly') return enterFly(value, value.yaw, value.pitch);
+    const t = value.target;
+    if (value.mode !== 'overview' || !t || ![t.x, t.z, t.height].every(Number.isFinite)) return false;
+    mode = 'overview';
+    clear();
+    controls.enabled = true;
+    controls.target.set(t.x, t.height, t.z);
+    camera.position.set(value.x, value.height, value.z);
+    controls.update();
+    dirty = true;
+    notify(true);
+    return true;
   }
 
   const ground = new T.Shape(room.outline.map((p) => new T.Vector2(p.x, -p.z)));
@@ -139,6 +240,8 @@ export function mountScene(canvas, props) {
   }
   const material = (color, opacity = 1) =>
     new T.MeshLambertMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 });
+  const wallMaterial = material(0x233e50),
+    doorMaterial = material(0xf38c3a);
   const trim = material(0x8bc5cd),
     dark = material(0x233e50),
     wood = material(0xba8251),
@@ -174,8 +277,17 @@ export function mountScene(canvas, props) {
   for (const { from: a, to: b, door } of wallSegments(room)) {
     const len = Math.hypot(b.x - a.x, b.z - a.z),
       angle = Math.atan2(b.z - a.z, b.x - a.x);
-    block(door ? metal : dark, (a.x + b.x) / 2, door ? 1 : 15, (a.z + b.z) / 2, len, door ? 2 : 30, 5, angle);
-    if (door) for (const p of [a, b]) block(metal, p.x, 42, p.z, 4, 84, 4);
+    block(
+      door ? doorMaterial : wallMaterial,
+      (a.x + b.x) / 2,
+      door ? 1 : 15,
+      (a.z + b.z) / 2,
+      len,
+      door ? 2 : 30,
+      5,
+      angle,
+    );
+    if (door) for (const p of [a, b]) block(doorMaterial, p.x, 42, p.z, 4, 84, 4);
   }
   // Clip grid lines against the actual polygon, including recesses.
   for (const [u, v] of [
@@ -248,6 +360,7 @@ export function mountScene(canvas, props) {
     const mesh = new T.InstancedMesh(mat === sponge || mat === pipe ? cylinder : unit, mat, matrices.length);
     matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
     scene.add(mesh);
+    if (mat === wallMaterial || mat === doorMaterial) wallMeshes.push(mesh);
   }
   const pickMat = new T.MeshBasicMaterial({ visible: false });
   const outline = new T.LineSegments(new T.EdgesGeometry(unit), new T.LineBasicMaterial({ color: 0xffc144 }));
@@ -255,7 +368,24 @@ export function mountScene(canvas, props) {
   outline.visible = false;
   scene.add(outline);
   const school = new T.Group();
-  scene.add(school);
+  const highlights = new T.Group();
+  scene.add(school, highlights);
+  const highlightGeo = new T.EdgesGeometry(unit);
+  const highlightMat = new T.LineBasicMaterial({ color: 0x51f3a1, depthTest: false, transparent: true, opacity: 0.9 });
+  function redrawHighlights() {
+    highlights.clear();
+    if (filterActive)
+      for (const region of targets.filter(
+        (t) => !t.userData.region && filterKeys.has(t.userData.id + '|' + t.userData.slot),
+      )) {
+        const line = new T.LineSegments(highlightGeo, highlightMat);
+        line.matrixAutoUpdate = false;
+        line.matrix.copy(region.matrix);
+        line.renderOrder = 12;
+        highlights.add(line);
+      }
+    dirty = true;
+  }
   const atlasTextures = new Map();
   const requestedAtlases = new Set();
   const loader = new T.TextureLoader();
@@ -350,6 +480,15 @@ export function mountScene(canvas, props) {
         ctx.fillText(text, w - bw / 2, h * 0.69, bw - 8);
       }
     }, pose);
+  }
+  function setSelected(key) {
+    const region = key && targets.find((t) => !t.userData.region && t.userData.id + '|' + t.userData.slot === key);
+    outline.visible = !!region;
+    if (region) {
+      outline.matrix.copy(region.matrix);
+      outline.matrixWorldNeedsUpdate = true;
+    }
+    dirty = true;
   }
   function refresh(live, stocks, indicators = props().indicators) {
     if (live === lastLive && stocks === lastStocks && indicators === lastIndicators) return;
@@ -455,6 +594,8 @@ export function mountScene(canvas, props) {
         }
       }
     }
+    redrawHighlights();
+    setSelected(props().selected);
     const groups = new Map(),
       generic = [];
     for (const f of fish) {
@@ -617,7 +758,8 @@ export function mountScene(canvas, props) {
   }
   function reset() {
     mode = 'overview';
-    keys.clear();
+    clear();
+    if (document.pointerLockElement === canvas) document.exitPointerLock?.();
     controls.enabled = true;
     const distance = Math.max(w / Math.min(camera.aspect, 1.3), d, 250) * 1.33;
     controls.target.set(x + w / 2, 65, z + d / 2);
@@ -646,17 +788,24 @@ export function mountScene(canvas, props) {
     if (mode === 'overview') notify();
   });
   const ray = new T.Raycaster();
-  let down;
   function start(e) {
-    if (!e.isPrimary || blocked) return;
-    down = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, dragged: false };
-    if (mode === 'walk') {
-      canvas.setPointerCapture(e.pointerId);
+    if (blocked || down || (mode === 'overview' && !e.isPrimary) || e.button !== 0) return;
+    down = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, dragged: false };
+    if (mode !== 'overview') {
+      canvas.setPointerCapture?.(e.pointerId);
       canvas.focus({ preventScroll: true });
     }
   }
   function drag(e) {
-    if (!down || mode !== 'walk' || blocked || !walk || !e.isPrimary) return;
+    if (
+      !down ||
+      down.pointerId !== e.pointerId ||
+      mode === 'overview' ||
+      blocked ||
+      !walk ||
+      document.pointerLockElement === canvas
+    )
+      return;
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.dragged = true;
     if (down.dragged) {
       walk.yaw -= (e.clientX - down.lastX) * 0.0045;
@@ -668,12 +817,15 @@ export function mountScene(canvas, props) {
   }
   function hit(e) {
     const previous = down;
+    if (previous?.pointerId !== e.pointerId) return;
     down = undefined;
     if (blocked || !previous || previous.dragged || Math.hypot(e.clientX - previous.x, e.clientY - previous.y) > 5)
       return;
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(
-      new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2),
+      document.pointerLockElement === canvas
+        ? new T.Vector2(0, 0)
+        : new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2),
       camera,
     );
     const picked = ray.intersectObjects(targets, false)[0]?.object;
@@ -682,16 +834,18 @@ export function mountScene(canvas, props) {
     outline.matrix.copy((picked.userData.region || picked).matrix);
     outline.matrixWorldNeedsUpdate = true;
     dirty = true;
+    if (document.pointerLockElement === canvas) document.exitPointerLock?.();
     props().select(picked.userData.id, picked.userData.slot);
   }
   const keyset = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift']);
   function keydown(e) {
     const k = e.key.toLowerCase();
-    if (mode !== 'walk' || blocked || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (mode === 'overview' || blocked || e.ctrlKey || e.metaKey || e.altKey) return;
     if (k === 'escape') {
       e.preventDefault();
       e.stopPropagation();
-      reset();
+      clear();
+      if (document.pointerLockElement === canvas) document.exitPointerLock?.();
       return;
     }
     if (!keyset.has(k)) return;
@@ -704,14 +858,25 @@ export function mountScene(canvas, props) {
   }
   function clear() {
     keys.clear();
+    analog = { x: 0, y: 0 };
     down = undefined;
   }
   const wheel = (e) => {
-    if (mode !== 'walk' || blocked || !walk) return;
+    if (mode === 'overview' || blocked || !walk) return;
     e.preventDefault();
-    walk.height = Math.max(20, Math.min(Math.max(20, viewHeight - 15), walk.height - e.deltaY * 0.15));
-    look();
+    if (mode === 'fly') {
+      Object.assign(walk, moveFlight(flightSpace, walk, 0, 0, -e.deltaY * 0.15));
+      look();
+    }
   };
+  function mouseLook(e) {
+    if (document.pointerLockElement !== canvas || blocked || mode === 'overview' || !walk) return;
+    walk.yaw -= e.movementX * 0.0035;
+    walk.pitch = Math.max(-1.35, Math.min(1.35, walk.pitch - e.movementY * 0.0035));
+    look();
+  }
+  document.addEventListener('mousemove', mouseLook);
+  document.addEventListener('pointerlockchange', clear);
   canvas.addEventListener('pointerdown', start);
   canvas.addEventListener('pointermove', drag);
   canvas.addEventListener('pointerup', hit);
@@ -730,7 +895,14 @@ export function mountScene(canvas, props) {
     const dt = Math.min(0.05, (now - lastTick) / 1000);
     lastTick = now;
     if (!document.hidden) stepWalk(dt);
-    if (document.hidden || (!dirty && (paused || !fish.length || now - last < (fish.length > 90 ? 65 : 34)))) return;
+    if (
+      document.hidden ||
+      (!dirty &&
+        (paused ||
+          !fish.length ||
+          now - last < (quality === 'low' ? 80 : quality === 'high' ? 25 : fish.length > 90 ? 65 : 34)))
+    )
+      return;
     if (!paused) time += Math.min(0.09, (now - last) / 1000);
     last = now;
     waveMap.offset.set(time * 0.012, time * 0.008);
@@ -742,12 +914,59 @@ export function mountScene(canvas, props) {
   return {
     reset,
     enterWalk: () => enterWalk(),
-    jump: (p) => enterWalk(p, walk?.yaw),
+    enterFly: () => enterFly(),
+    restore,
+    jump: (p) =>
+      mode === 'fly' ? enterFly({ ...p, height: walk?.height || viewHeight + 55 }, walk?.yaw) : enterWalk(p, walk?.yaw),
     goToRack,
+    goToTank,
     moveKey,
+    moveAnalog: (x, y) => {
+      analog =
+        blocked || mode === 'overview'
+          ? { x: 0, y: 0 }
+          : { x: Math.max(-1, Math.min(1, x || 0)), y: Math.max(-1, Math.min(1, y || 0)) };
+    },
+    setSpeed: (value) => {
+      speedFactor = Math.max(0.4, Math.min(2, value || 1));
+    },
+    setQuality: (value) => {
+      quality = value;
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, value === 'low' ? 0.8 : value === 'high' ? 1.8 : 1.3));
+      resize();
+    },
+    setWalls: (value) => {
+      wallsVisible = value;
+      for (const mesh of wallMeshes) mesh.visible = wallsVisible;
+      dirty = true;
+    },
+    setFilter: (keys, enabled) => {
+      filterKeys = new Set(keys);
+      filterActive = enabled;
+      redrawHighlights();
+    },
+    setSelected,
+    lockMouse: () => {
+      if (blocked || mode === 'overview' || !canvas.requestPointerLock) return false;
+      canvas.focus({ preventScroll: true });
+      try {
+        const result = canvas.requestPointerLock();
+        result?.catch?.(() => {});
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    unlockMouse: () => {
+      if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+    },
+
     block: (val) => {
       blocked = val;
-      if (val) clear();
+      if (val) {
+        clear();
+        if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+      }
       controls.enabled = !val && mode === 'overview';
     },
     refresh,
@@ -758,6 +977,12 @@ export function mountScene(canvas, props) {
       disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+      document.removeEventListener('mousemove', mouseLook);
+      document.removeEventListener('pointerlockchange', clear);
+      highlights.clear();
+      highlightGeo.dispose();
+      highlightMat.dispose();
       controls.dispose();
       canvas.removeEventListener('pointerdown', start);
       canvas.removeEventListener('pointerup', hit);
@@ -776,7 +1001,9 @@ export function mountScene(canvas, props) {
       atlasTextures.clear();
       pickMat.dispose();
       trim.dispose();
-      [dark, wood, metal, water, glass, bottom, back, grid, sponge, pipe].forEach((m) => m.dispose());
+      [dark, wood, metal, wallMaterial, doorMaterial, water, glass, bottom, back, grid, sponge, pipe].forEach((m) =>
+        m.dispose(),
+      );
       renderer.dispose();
     },
   };

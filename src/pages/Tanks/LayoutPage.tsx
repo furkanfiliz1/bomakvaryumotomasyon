@@ -1,3 +1,5 @@
+import { sceneTargets, type SceneTarget, type SceneFilter } from '../../utils/sceneTour';
+import type { CameraState } from './layout/Scene';
 import { groupedRackLabels } from '../../utils/tankGrouping';
 import { tankIndicators, indicatorColors } from '../../utils/tankIndicators';
 import { calendarDay } from '../../utils/reportPeriod';
@@ -107,6 +109,13 @@ export default function LayoutPage() {
     location = useLocation();
   const initial = useRef(location.state?.tank as string | undefined);
   const viewportMemory = useRef(new Map<string, CanvasViewport>());
+  const sceneMemory = useRef(new Map<string, CameraState>());
+  const [sceneExpanded, setSceneExpanded] = useState(false);
+  const [sceneFilter, setSceneFilter] = useState<SceneFilter>('all');
+  const [sceneRequest, setSceneRequest] = useState<{ target: SceneTarget; serial: number }>();
+  const sceneSerial = useRef(0);
+  const [sceneTour, setSceneTour] = useState<{ items: SceneTarget[]; index: number; done: string[] }>();
+
   const [plan, setPlan] = useState<Plan>(emptyPlan),
     [base, setBase] = useState(0),
     [version, setVersion] = useState(0),
@@ -159,6 +168,12 @@ export default function LayoutPage() {
   const [inventoryReady, setInventoryReady] = useState(false);
   const [recovery, setRecovery] = useState<Plan>();
   const { view } = sel;
+  useEffect(() => {
+    if (view !== 'three') {
+      setSceneExpanded(false);
+      setSceneRequest(undefined);
+    }
+  }, [view]);
   const floor = plan.floors.find((f) => f.id === sel.floor);
   const room = plan.rooms.find((q) => q.id === sel.room && q.floorId === floor?.id);
   const rack = plan.racks.find((q) => q.id === sel.rack && q.roomId === room?.id);
@@ -173,6 +188,15 @@ export default function LayoutPage() {
     () => tankIndicators(active, data.stocks, pairs, batches, cart.reserved, today),
     [active, data.stocks, pairs, batches, cart, today],
   );
+  const [pairsReady, setPairsReady] = useState(false);
+  const [batchesReady, setBatchesReady] = useState(false);
+  const tourTargets = useMemo(
+    () =>
+      sceneTargets(plan, active, data.stocks, pairs, batches, indicators).map((t) =>
+        pairsReady && batchesReady && inventoryReady ? t : { ...t, filters: t.filters.filter((f) => f === 'all') },
+      ),
+    [plan, active, data.stocks, pairs, batches, indicators, pairsReady, batchesReady, inventoryReady],
+  );
   const free = active.filter((t) => t.inventoryId && !plan.tanks.some((a) => a.id === t.id));
   const ref = active.find((t) => t.id === tank?.id && !!t.inventoryId);
   const parts = partitions(ref),
@@ -183,8 +207,7 @@ export default function LayoutPage() {
   const oldActive = data.tanks.filter((t) => !t.inventoryId && t.isActive);
   const existing = new Set(active.map((t) => t.id));
   const hasStock = data.stocks.some((stock) => stock.unknown || stock.quantity > 0);
-  const [pairsReady, setPairsReady] = useState(false);
-  const [batchesReady, setBatchesReady] = useState(false);
+
   const linkedProduction =
     pairs.some((pair) => pair.isActive && pair.tankId && existing.has(pair.tankId)) ||
     batches.some((batch) => batch.stage !== 'closed' && batch.tankId && existing.has(batch.tankId));
@@ -697,6 +720,54 @@ export default function LayoutPage() {
     drawing,
   ].join('/');
   const navigationLocked = !!drawing || editing || busy;
+  function sceneGoRoom(id: string) {
+    if (navigationLocked || !plan.rooms.some((r) => r.id === id)) return;
+    setSel(focus(plan, id, 'three'));
+    setSceneRequest(undefined);
+    setRightOpen(false);
+  }
+  function sceneGoTarget(target: SceneTarget) {
+    if (navigationLocked) return;
+    if (!tourTargets.some((t) => t.key === target.key)) {
+      setToast('Bu akvaryum veya bölme artık mevcut değil.');
+      return;
+    }
+    setSel(focus(plan, target.id, 'three', target.slot));
+    setRightOpen(true);
+    setSceneRequest({ target, serial: ++sceneSerial.current });
+  }
+  function startSceneTour() {
+    if (navigationLocked || sceneFilter === 'all') return;
+    const items = tourTargets.filter((t) => t.filters.includes(sceneFilter));
+    if (!items.length) return;
+    setSceneTour({ items, index: 0, done: [] });
+    sceneGoTarget(items[0]);
+  }
+  function stepSceneTour(direction: -1 | 1, completed = false) {
+    if (navigationLocked || !sceneTour) return;
+    const { items, index, done } = sceneTour;
+    if (completed && tank?.id + '|' + section.id !== items[index].key) {
+      setToast('Önce turdaki hedef akvaryumu seç.');
+      return;
+    }
+    const nextDone = completed && !done.includes(items[index].key) ? [...done, items[index].key] : done;
+    const next = index + direction;
+    if (next >= items.length) {
+      setSceneTour(undefined);
+      setToast(
+        'Tur bitti · ' +
+          nextDone.length +
+          '/' +
+          items.length +
+          ' kontrol tamamlandı. Stokta otomatik değişiklik yapılmadı.',
+      );
+      return;
+    }
+    if (next < 0) return;
+    setSceneTour({ items, index: next, done: nextDone });
+    sceneGoTarget(items[next]);
+  }
+
   function goTo(id: string, slot?: string) {
     if (navigationLocked) return;
     setSel(focus(plan, id, undefined, slot));
@@ -769,7 +840,7 @@ export default function LayoutPage() {
   const inSection = (s: { tankId?: string | null; sectionId?: string }) =>
     s.tankId === tank?.id && section.slots.includes(s.sectionId || 'main');
   return (
-    <div className="aq" aria-busy={busy}>
+    <div className={'aq' + (sceneExpanded && view === 'three' ? ' aq-three-expanded' : '')} aria-busy={busy}>
       <div className="aq-head">
         <div>
           <h1>Yerleşim</h1>
@@ -1221,8 +1292,38 @@ export default function LayoutPage() {
                   stocks={visibleStock}
                   indicators={indicators}
                   rackLabels={rackLabels}
-                  select={(id, slot) => pick(id, false, slot)}
-                  pause={editing}
+                  select={(id, slot) => {
+                    pick(id, false, slot);
+                    setRightOpen(true);
+                  }}
+                  pause={editing || busy || !!trialPair || !!pairRemoval || namingOpen || notesOpen}
+                  navigationMemory={sceneMemory.current}
+                  navigationScope={current?.inventoryId || 'draft'}
+                  expanded={sceneExpanded}
+                  setExpanded={(value) => {
+                    setSceneExpanded(value);
+                    if (value) setRightOpen(false);
+                  }}
+                  navigateRoom={sceneGoRoom}
+                  targets={tourTargets}
+                  focusTarget={sceneGoTarget}
+                  requestedTarget={sceneRequest}
+                  selected={tank ? tank.id + '|' + section.id : undefined}
+                  filter={sceneFilter}
+                  setFilter={setSceneFilter}
+                  tour={
+                    sceneTour
+                      ? {
+                          index: sceneTour.index,
+                          total: sceneTour.items.length,
+                          target: sceneTour.items[sceneTour.index],
+                          done: sceneTour.done.length,
+                        }
+                      : undefined
+                  }
+                  startTour={startSceneTour}
+                  tourStep={stepSceneTour}
+                  stopTour={() => setSceneTour(undefined)}
                 />
               </Suspense>
             ) : (
@@ -1271,6 +1372,11 @@ export default function LayoutPage() {
             </div>
           </section>
           <aside className="aq-info" id="aq-inspector" hidden={!showInspector} ref={inspectorPanel}>
+            {sceneExpanded && (
+              <button className="aq-expanded-close" onClick={() => setRightOpen(false)}>
+                Paneli kapat ×
+              </button>
+            )}
             {drawing && area ? (
               <>
                 <b>{area.name} · Köşeler</b>
