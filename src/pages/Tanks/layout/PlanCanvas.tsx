@@ -6,7 +6,7 @@ import {
   fishMotionVariation,
   rackOccupancy,
 } from '../../../utils/layoutOccupancy';
-import { fishSprite, standaloneFishAtlas, isSurfaceAnimal } from './fishSprites';
+import { fishSprite, standaloneFishAtlas, surfaceMotionForSprite, fishSpeciesSizeScale } from './fishSprites';
 import { rackTop } from '../../../utils/shelves';
 import { useEffect, useId, useRef, useState, PointerEvent, CSSProperties } from 'react';
 import type { Plan, Point, Room, Rack, Placement, Floor } from '../../../types/layout';
@@ -681,17 +681,17 @@ export default function PlanCanvas({
                               groups.length,
                               Math.max(10, Math.min(24, Math.floor(480 / Math.max(1, tanks.length)))),
                             );
-                            const sprite = fishSprite(stock.fishTypeName, stock.categoryName, allowTestMascot);
                             return Array.from({ length: sample }, (_, fi) => {
+                              const sprite = fishSprite(stock.fishTypeName, stock.categoryName, allowTestMascot, fi);
                               const variation = fishMotionVariation(
                                 t.id + '|' + seg.id + '|' + (stock.id || stock.fishTypeId) + '|' + gi,
                                 fi,
-                                isSurfaceAnimal(sprite),
+                                surfaceMotionForSprite(sprite),
                               );
                               const fraction =
                                 sample > 12 ? ((fi + variation.x) / sample + variation.route * 0.13) % 1 : variation.x;
                               const { width: fw, height: fh } = displayFishDimensions(
-                                displaySizeFactor(stock) * (sprite?.atlas === 'snail' ? 0.38 : 1),
+                                displaySizeFactor(stock) * fishSpeciesSizeScale(sprite),
                                 sprite?.aspect || 1.6,
                                 w,
                                 t.h,

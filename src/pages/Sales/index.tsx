@@ -1,3 +1,4 @@
+import { SaleLineTotal } from './SaleLineTotal';
 import SearchSelect from '../../components/shared/SearchSelect';
 import { suggestedSalePrice, saleSuggestions } from '../../utils/saleSuggestions';
 import { useRef } from 'react';
@@ -951,6 +952,7 @@ const SalesPage = () => {
                             </Box>
                           </Box>
 
+                          <SaleLineTotal {...inputs} />
                           <Button
                             fullWidth
                             variant="contained"

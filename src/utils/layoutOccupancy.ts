@@ -119,7 +119,7 @@ export function swimAxis(center: number, amplitude: number, wave: number, span: 
 
 export type FishMotion = 'swim' | 'bottom' | 'glass';
 // A deterministic per-fish seed makes movements independent between compartments, but stable on rerender.
-export function fishMotionVariation(key: string, index: number, surface = false) {
+export function fishMotionVariation(key: string, index: number, surface: boolean | 'bottom' = false) {
   let state = 2166136261;
   for (const ch of key + ':' + index) {
     state ^= ch.charCodeAt(0);
@@ -131,7 +131,7 @@ export function fishMotionVariation(key: string, index: number, surface = false)
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const mode: FishMotion = surface ? (next() < 0.46 ? 'glass' : 'bottom') : 'swim';
+  const mode: FishMotion = surface === 'bottom' ? 'bottom' : surface ? (next() < 0.46 ? 'glass' : 'bottom') : 'swim';
   const x = next(),
     y = next(),
     z = next(),

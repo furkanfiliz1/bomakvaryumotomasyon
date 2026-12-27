@@ -367,3 +367,15 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Kartın sağ üstündeki toplam ilk beş değil tüm filtrelenmiş türleri kapsar; Daha fazla drawer'ında da gösterilir. Ortak analiz bileşeninde toplam opt-in; diğer kartlara yeni toplam eklenmedi. Mevcut filtreler ve dönem korunur. Canlı veriye yazılmadı.
 - Hedefli DOM ve hesap testleri başarılı. Gerçek tarayıcı/telefon kontrolü Chromium ikili dosyası bulunamadığından yapılamadı.
 - 124 otomatik test başarılı.
+
+## 27 Aralık · Tür kataloğundaki eksik balık görselleri (inceleme paketi)
+- Kullanıcının paylaştığı 45 katalog adı doğrulandı; 28 yeni şeffaf WebP dosyası ile 14 lepistes varyantı, Oranda, Plati, Moli, Kılıç Koi/Marble, Transgenetik Tetra, Beta, albino melek, kara vatoz, çöpçü, elma salyangozu ve karides görselleri tamamlandı. Genel japon ve albino koi melek için de ayrı görsel hazırlandı. Sürmeli Yunus mevcut Yunus görselini, iki albino melek adı aynı görseli kullanır; çizimler temsili fenotiptir.
+- Karışık Lepistes 14 renk varyantını, Karışık Melek farklı melek varyantlarını kullanır; Blue Glass/Neon/Moscow, Albino Koi ve Kılıç(Marble) artık yanlış melek görseline düşmez. Ön ve 3D görünüm ortak eşleştirme ve fiziksel boy ölçeği kullanır.
+- Çöpçüler yalnız dipte gezinir; vatoz, salyangoz ve karides yavaş yüzey/dip rotalarına sahiptir. 3D yalnız odada kullanılan görselleri yükler ve önbellekte tutar. Her adın eşleştirmesi, görsel dosyası ve önden görünüm DOM senaryosu test edildi. Canlı Firebase verisine müdahale edilmedi.
+- Görseller ayrı önizleme halinde hazırlandı ve kullanıcı tarafından onaylandı. Gerçek tarayıcı/WebGL veya fiziksel mobil cihaz kontrolü yapılamadı.
+
+## 27 Aralık · Kompakt tür bazlı stok değeri ve satış satırı toplamı
+- Net/tahmini sayım kartları korunur; ayrı iki satış değeri kartı kaldırıldı. Tür satırı adet / satış değeri, açılır boy grupları adet / değer, fiyat çarpımları, üretim ve tanımsız fiyat adetlerini gösterir. Kart toplamı ve Daha fazla paneli ilk beşle sınırlanmaz; tüm filtrelenmiş türlerin değerini sayım kesinliğine göre ayrı toplar. Üretim stoku adette kalır, satış değerine eklenmez; bilinmeyen adet ve fiyatlar değer üretmez. Eski boy etiketleri ortak dönüştürücü ile gösterilir. Sıfır adetli satırlar tür grafiğini kalabalıklaştırmaz.
+- Satış seçimindeki her stok kartında adet ve fiyat değiştikçe satır toplamı güncellenir. Hediye satış tutarına dahil edilmez; sepet hesabıyla aynı yuvarlama kullanılır. Mevcut stok doğrulamaları ve yazma işlemleri değişmedi.
+- Canlı veriye yazılmadı; gerçek masaüstü/mobil tarayıcı kontrolü Chromium ikili dosyası bulunamadığından yapılamadı. Yeni DOM testleri boy detayları, fiyat hesapları, filtreli toplam ve satış satırının anlık güncellenmesini doğrular.
+- 128 otomatik test, TypeScript, lint ve test derlemesi başarılı. Kullanıcı görsel paketi dahil develop-v2 gönderimini onayladı.

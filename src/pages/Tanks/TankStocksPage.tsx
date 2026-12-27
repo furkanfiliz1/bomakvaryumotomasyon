@@ -5,13 +5,8 @@ import { fryOccupancy } from '../../utils/tankRisk';
 import { pairOccupancy } from '../../utils/layoutOccupancy';
 import type { FryBatch, BreedingPair } from '../../types/breeding';
 import { StockPurposeDialog } from './layout/StockPurposeDialog';
-import {
-  estimatedSaleValue,
-  includedInSaleValue,
-  purposeLabels,
-  saleValueRowsByCount,
-  stockPurpose,
-} from '../../utils/stockPurpose';
+import { includedInSaleValue, purposeLabels, stockPurpose } from '../../utils/stockPurpose';
+import { stockSpeciesSeries } from '../../utils/stockAnalysis';
 import { useRef } from 'react';
 import { newId } from '../../services/layoutService';
 import { recount } from '../../services/stockMovementService';
@@ -244,7 +239,6 @@ const TankStocksPage = () => {
   );
   const exact = filteredStocks.filter((x) => !x.estimated && !x.unknown);
   const estimates = filteredStocks.filter((x) => x.estimated && !x.unknown);
-  const saleValueRows = saleValueRowsByCount(filteredStocks);
   const quantity = (rows: TankStock[]) => rows.reduce((n, x) => n + x.quantity, 0).toLocaleString('tr-TR');
   useQuickEntry(handleOpenAddDialog);
   const deleteReason = useDeleteBlocks('stock', tankStocks);
@@ -262,38 +256,8 @@ const TankStocksPage = () => {
         count={filteredStocks.length}
         loading={loading}
         series={[
-          group(
-            'Türlere göre net adet',
-            exact,
-            (x) => x.fishTypeName,
-            (x) => x.quantity,
-            false,
-          ),
-          group(
-            'Türlere göre tahmini adet',
-            estimates,
-            (x) => x.fishTypeName,
-            (x) => x.quantity,
-            false,
-          ),
-          {
-            ...group(
-              'Net sayım · tahmini satış değeri',
-              saleValueRows.exact,
-              (x) => x.fishTypeName,
-              estimatedSaleValue,
-            ),
-            showTotal: true,
-          },
-          {
-            ...group(
-              'Tahmini sayım · satış değeri',
-              saleValueRows.estimated,
-              (x) => x.fishTypeName,
-              estimatedSaleValue,
-            ),
-            showTotal: true,
-          },
+          stockSpeciesSeries('Türlere göre net adet', exact),
+          stockSpeciesSeries('Türlere göre tahmini adet', estimates),
           group(
             'Tanklara göre net adet',
             exact,

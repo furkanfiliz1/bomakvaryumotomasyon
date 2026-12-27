@@ -54,7 +54,7 @@ test('gold angelfish uses a dedicated white-body yellow-head sprite without matc
     assert.deepEqual(Array.from(f.uv), [0, 0, 1, 1]);
     assert.equal(f.aspect, 1);
   }
-  assert.equal(fishSprite('Goldfish', 'Japon'), undefined);
+  assert.equal(fishSprite('Goldfish', 'Japon').atlas, 'goldfish');
   assert.equal(fishSprite('Gold', 'Ciklet'), undefined);
 });
 
@@ -110,8 +110,8 @@ test('surface animals have distinct sprites and the catalog distinguishes generi
     assert.ok(fs.statSync('public/assets/fish/' + atlas + '.webp').size > 1000);
   }
   assert.equal(fishVisualStatus('Helena', 'Omurgasızlar'), 'generic');
-  assert.equal(fishVisualStatus('Albino Melek', 'Melek'), 'generic');
-  assert.equal(fishVisualStatus('Lepistes', 'Canlı Doğuran'), 'missing');
+  assert.equal(fishVisualStatus('Albino Melek', 'Melek'), 'specific');
+  assert.equal(fishVisualStatus('Lepistes', 'Canlı Doğuran'), 'generic');
   assert.equal(isSurfaceAnimal(fishSprite('Silver', 'Melek')), false);
 });
 
@@ -128,4 +128,108 @@ test('individual fish in different tanks have stable independent timing and slow
   assert.equal(new Set(surface.map((v) => v.mode)).size, 2);
   assert.ok(surface.every((v) => v.duration >= 75 && v.duration <= 170));
   assert.ok(new Set(surface.map((v) => v.phase)).size === surface.length);
+});
+
+test('albino angels, koi, betta and goldfish have distinct artwork; mixed angels vary by individual', () => {
+  const { fishVisualStatus } = load('src/pages/Tanks/layout/fishSprites.ts');
+  const fs = require('node:fs');
+  for (const [name, category, atlas] of [
+    ['Albino Melek', 'Melek', 'albino-angel'],
+    ['Albino(Melek)', 'Melek', 'albino-angel'],
+    ['Albino Koi', 'Melek', 'albino-koi'],
+    ['Betta', 'Labirentli Balıklar', 'betta'],
+    ['Beta', 'Labirentli Balıklar', 'betta'],
+    ['Japon', 'Japon', 'goldfish'],
+  ]) {
+    const sprite = fishSprite(name, category);
+    assert.equal(sprite.atlas, atlas);
+    assert.equal(fishVisualStatus(name, category), 'specific');
+    assert.ok(fs.statSync('public/assets/fish/' + atlas + '.webp').size > 1000);
+  }
+  const mixed = Array.from({ length: 5 }, (_, i) => fishSprite('Karışık Melek', 'Melek', false, i));
+  assert.equal(new Set(mixed.map((x) => x.atlas + ':' + x.cell)).size, 5);
+  assert.equal(fishVisualStatus('Karışık Melek', 'Melek'), 'specific');
+  assert.equal(fishVisualStatus('Oranda', 'Japon'), 'specific');
+  assert.equal(fishVisualStatus('Mavi Lepistes', 'Canlı Doğuran'), 'generic');
+  assert.equal(fishVisualStatus('Albino Koi Lepistes', 'Canlı Doğuran'), 'specific');
+});
+
+test('every species from the supplied live catalog has a specific, existing visual', () => {
+  const { fishVisualStatus, fishTextureAtlases, surfaceMotionForSprite } = load(
+    'src/pages/Tanks/layout/fishSprites.ts',
+  );
+  const fs = require('node:fs');
+  const catalog = {
+    Ciklet: [
+      'Beyaz Prenses',
+      'Yunus',
+      'Mavi Zebra',
+      'Sarı Prenses',
+      'Sürmeli Yunus',
+      'Mavi Prenses',
+      'Tropheus (Maswa)',
+    ],
+    Melek: [
+      'Yarasa',
+      'Karışık Melek',
+      'Blue',
+      'Tri Color',
+      'Gold Melek',
+      'Pinoy',
+      'Albino Melek',
+      'Marble',
+      'Silver',
+      'Albino(Melek)',
+    ],
+    'Canlı Doğuran': [
+      'Yellow Tuxedo',
+      'Red Tail Dumbo',
+      'Plati',
+      'Moli',
+      'Kılıç(Koi)',
+      'Karışık Lepistes',
+      'Half Black',
+      'Kılıç(Marble)',
+      'Red Tuxedo Koi',
+      'Albino Koi',
+      'Full Platinum',
+      'Full Red',
+      'Blue Glass',
+      'Red Rose',
+      'Blue Neon',
+      'Hp White',
+      'Blue Moscow',
+      'Red Blonde',
+      'Snow White',
+    ],
+    Japon: ['Oranda'],
+    Vatoz: ['Kara Vatoz', 'L144(Mavi Göz)', 'Çöpçü', 'Cüce Vatoz'],
+    Omurgasızlar: ['Elma Salyongoz', 'Karides'],
+    'Amerikan Tetralar': ['Transgenetik Tetra'],
+    'Labirentli Balıklar': ['Beta'],
+  };
+  for (const [category, names] of Object.entries(catalog)) {
+    for (const name of names) {
+      assert.equal(fishVisualStatus(name, category), 'specific', name);
+      assert.ok(fishTextureAtlases.includes(fishSprite(name, category).atlas), name);
+    }
+  }
+  for (const atlas of fishTextureAtlases)
+    assert.ok(fs.statSync('public/assets/fish/' + atlas + '.webp').size > 1000, atlas);
+  const mixed = Array.from({ length: 14 }, (_, i) => fishSprite('Karışık Lepistes', 'Canlı Doğuran', false, i).atlas);
+  assert.equal(new Set(mixed).size, 14);
+  assert.ok(mixed.every((atlas) => atlas.startsWith('guppy-')));
+  for (const [name, atlas] of [
+    ['Blue Glass', 'guppy-blue-glass'],
+    ['Blue Neon', 'guppy-blue-neon'],
+    ['Blue Moscow', 'guppy-blue-moscow'],
+    ['Albino Koi', 'guppy-albino-koi'],
+    ['Kılıç(Marble)', 'swordtail-marble'],
+  ]) {
+    assert.equal(fishSprite(name, 'Canlı Doğuran').atlas, atlas);
+  }
+  assert.equal(surfaceMotionForSprite(fishSprite('Çöpçü', 'Vatoz')), 'bottom');
+  assert.equal(surfaceMotionForSprite(fishSprite('Elma Salyongoz', 'Omurgasızlar')), true);
+  assert.equal(surfaceMotionForSprite(fishSprite('Karides', 'Omurgasızlar')), true);
+  assert.equal(surfaceMotionForSprite(fishSprite('Kara Vatoz', 'Vatoz')), true);
 });

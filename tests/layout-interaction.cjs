@@ -199,6 +199,35 @@ test('fish mode allows tank selection and double click while dragging only pans 
       assert.ok(parseFloat(animal.style.animationDuration) >= 75);
       assert.ok(animal.querySelector('image[href$="/' + atlas + '.webp"]'));
     }
+    rerender(
+      React.createElement(PlanCanvas, {
+        ...props,
+        stocks: [
+          { ...props.stocks[0], fishTypeName: 'Karışık Lepistes', categoryName: 'Canlı Doğuran' },
+          {
+            ...props.stocks[0],
+            id: 'swordtail',
+            sectionId: 'p1',
+            fishTypeName: 'Kılıç(Marble)',
+            categoryName: 'Canlı Doğuran',
+          },
+          { ...props.stocks[0], id: 'cory', sectionId: 'p2', fishTypeName: 'Çöpçü', categoryName: 'Vatoz' },
+          {
+            ...props.stocks[0],
+            id: 'apple-snail',
+            sectionId: 'p3',
+            fishTypeName: 'Elma Salyongoz',
+            categoryName: 'Omurgasızlar',
+          },
+        ],
+      }),
+    );
+    const mixedGuppies = Array.from(container.querySelectorAll('[data-swim-area="p0"] .aq-front-fish image'));
+    assert.equal(new Set(mixedGuppies.map((image) => image.getAttribute('href'))).size, 2);
+    assert.ok(mixedGuppies.every((image) => image.getAttribute('href').includes('/guppy-')));
+    assert.ok(container.querySelector('[data-swim-area="p1"] image[href$="/swordtail-marble.webp"]'));
+    assert.ok(container.querySelector('[data-swim-area="p2"] [data-motion="bottom"] image[href$="/cory.webp"]'));
+    assert.ok(container.querySelector('[data-swim-area="p3"] image[href$="/apple-snail.webp"]'));
     rerender(React.createElement(PlanCanvas, { ...props, view: 'plan' }));
     assert.equal(container.querySelectorAll('[data-occupancy-segment="full"]').length, 1);
     assert.equal(container.querySelectorAll('[data-occupancy-segment="empty"]').length, 4);

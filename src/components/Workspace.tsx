@@ -2,6 +2,8 @@ import { PageHeader } from './shared/PageHeader';
 import RestartAlt from '@mui/icons-material/RestartAlt';
 import Tune from '@mui/icons-material/Tune';
 import Close from '@mui/icons-material/Close';
+import ExpandMore from '@mui/icons-material/ExpandMore';
+import type { StockSpeciesValue } from '../utils/stockAnalysis';
 import { Button, Drawer, IconButton } from '@mui/material';
 import { useLocation } from 'react-router-dom';
 import { createContext, useContext, useState, ReactNode } from 'react';
@@ -65,7 +67,13 @@ export function Summary({ items }: { items: [string, ReactNode][] }) {
     </div>
   );
 }
-type Series = { title: string; data: [string, number][]; currency: boolean; showTotal?: boolean };
+type Series = {
+  title: string;
+  data: [string, number][];
+  currency: boolean;
+  showTotal?: boolean;
+  stockDetails?: Map<string, StockSpeciesValue>;
+};
 export function group<T>(
   title: string,
   rows: T[],
@@ -82,16 +90,114 @@ export function group<T>(
 }
 const PREVIEW_COUNT = 5;
 
-function BreakdownRows({ data, currency, limit }: Omit<Series, 'title'> & { limit?: number }) {
+const countText = (value: number) => value.toLocaleString('tr-TR');
+const saleText = (value: number) => (value > 0 ? formatTurkishCurrency(value) : '—');
+
+function StockSpeciesRow({ name, detail, children }: { name: string; detail: StockSpeciesValue; children: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <Box
+        component="button"
+        type="button"
+        aria-label={name + ' boy grupları'}
+        aria-expanded={expanded}
+        onClick={() => setExpanded((old) => !old)}
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 0.5,
+          width: '100%',
+          border: 0,
+          p: 0,
+          mb: 0.6,
+          color: 'inherit',
+          font: 'inherit',
+          fontSize: 13,
+          lineHeight: 1.5,
+          textAlign: 'left',
+          background: 'transparent',
+          cursor: 'pointer',
+          borderRadius: 1,
+          '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+        }}
+      >
+        <Box component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+          {name}
+        </Box>
+        <Box
+          component="span"
+          sx={{
+            ml: 'auto',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 0.5,
+            fontWeight: 600,
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          <span>
+            {countText(detail.quantity)} / {saleText(detail.saleValue)}
+          </span>
+          <ExpandMore
+            fontSize="small"
+            sx={{ color: 'text.secondary', transform: expanded ? 'rotate(180deg)' : undefined }}
+          />
+        </Box>
+      </Box>
+      {children}
+      {expanded && (
+        <Box sx={{ bgcolor: '#f1f7fa', px: 1.25, py: 1, borderRadius: 1.5, mt: 1 }}>
+          <Box display="flex" justifyContent="space-between" gap={1} mb={0.5}>
+            <Typography variant="caption" color="text.secondary">
+              Boy grubu
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Adet / satış değeri
+            </Typography>
+          </Box>
+          {detail.grades.map((grade) => (
+            <Box key={grade.name} sx={{ py: 0.7, '&:not(:last-child)': { borderBottom: '1px solid #dfeaf0' } }}>
+              <Box display="flex" justifyContent="space-between" flexWrap="wrap" gap={0.5} fontSize={13}>
+                <span>{grade.name}</span>
+                <Box component="span" sx={{ ml: 'auto', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+                  {countText(grade.quantity)} / {saleText(grade.saleValue)}
+                </Box>
+              </Box>
+              {grade.prices.size > 0 && (
+                <Typography variant="caption" color="text.secondary" display="block">
+                  {[...grade.prices]
+                    .map(([price, qty]) => countText(qty) + ' × ' + formatTurkishCurrency(price))
+                    .join(' + ')}
+                </Typography>
+              )}
+              {grade.productionQuantity > 0 && (
+                <Typography variant="caption" color="text.secondary" display="block">
+                  {countText(grade.productionQuantity)} adet · Üretim, satış değeri dışında
+                </Typography>
+              )}
+              {grade.unpricedQuantity > 0 && (
+                <Typography variant="caption" color="text.secondary" display="block">
+                  {countText(grade.unpricedQuantity)} adet · Fiyat tanımsız
+                </Typography>
+              )}
+            </Box>
+          ))}
+        </Box>
+      )}
+    </>
+  );
+}
+
+function BreakdownRows({ data, currency, stockDetails, limit }: Omit<Series, 'title'> & { limit?: number }) {
   const max = Math.max(...data.map((x) => Math.abs(x[1])), 1);
   return (
     <>
-      {data.slice(0, limit).map(([name, value]) => (
-        <Box key={name} mb={2}>
-          <div className="bom-pair">
-            <span>{name}</span>
-            <b>{currency ? formatTurkishCurrency(value) : value.toLocaleString('tr-TR')}</b>
-          </div>
+      {data.slice(0, limit).map(([name, value]) => {
+        const stock = stockDetails?.get(name);
+        const bar = (
           <LinearProgress
             variant="determinate"
             value={(Math.abs(value) * 100) / max}
@@ -102,22 +208,42 @@ function BreakdownRows({ data, currency, limit }: Omit<Series, 'title'> & { limi
               '& .MuiLinearProgress-bar': { bgcolor: value < 0 ? '#de6926' : '#0888bf', borderRadius: 5 },
             }}
           />
-        </Box>
-      ))}
+        );
+        return (
+          <Box key={name} mb={2}>
+            {stock ? (
+              <StockSpeciesRow name={name} detail={stock}>
+                {bar}
+              </StockSpeciesRow>
+            ) : (
+              <>
+                <div className="bom-pair">
+                  <span>{name}</span>
+                  <b>{currency ? formatTurkishCurrency(value) : value.toLocaleString('tr-TR')}</b>
+                </div>
+                {bar}
+              </>
+            )}
+          </Box>
+        );
+      })}
     </>
   );
 }
 
 function BreakdownTotal({ series }: { series: Series }) {
-  if (!series.showTotal) return null;
-  const total = series.data.reduce((sum, [, value]) => sum + value, 0);
+  if (!series.showTotal && !series.stockDetails) return null;
+  const total = series.stockDetails
+    ? [...series.stockDetails.values()].reduce((sum, value) => sum + value.saleValue, 0)
+    : series.data.reduce((sum, [, value]) => sum + value, 0);
+  const label = series.stockDetails ? 'Toplam satış değeri' : 'Toplam';
   return (
-    <Box sx={{ ml: 'auto', textAlign: 'right', whiteSpace: 'nowrap' }} aria-label="Toplam">
+    <Box sx={{ ml: 'auto', textAlign: 'right', whiteSpace: 'nowrap' }} aria-label={label}>
       <Typography variant="caption" color="text.secondary" display="block">
-        Toplam
+        {label}
       </Typography>
       <Typography variant="subtitle1" fontWeight={700} color="primary.main">
-        {series.currency ? formatTurkishCurrency(total) : total.toLocaleString('tr-TR')}
+        {series.currency || series.stockDetails ? formatTurkishCurrency(total) : total.toLocaleString('tr-TR')}
       </Typography>
     </Box>
   );
@@ -139,7 +265,12 @@ export function Breakdown({ series }: { series: Series[] }) {
               <BreakdownTotal series={item} />
             </Box>
             {!item.data.length && <Typography color="text.secondary">Bu seçimde kayıt yok.</Typography>}
-            <BreakdownRows data={item.data} currency={item.currency} limit={PREVIEW_COUNT} />
+            <BreakdownRows
+              data={item.data}
+              currency={item.currency}
+              stockDetails={item.stockDetails}
+              limit={PREVIEW_COUNT}
+            />
             {item.data.length > PREVIEW_COUNT && (
               <Button
                 aria-label={`${item.title}: daha fazla`}
@@ -167,14 +298,17 @@ export function Breakdown({ series }: { series: Series[] }) {
               alignItems="center"
               justifyContent="space-between"
               gap={1}
-              flexWrap={detail.showTotal ? 'wrap' : 'nowrap'}
+              flexWrap={detail.showTotal || detail.stockDetails ? 'wrap' : 'nowrap'}
               py={2}
               position="sticky"
               top={0}
               bgcolor="background.paper"
               zIndex={1}
             >
-              <Typography variant="h6" sx={{ flex: detail.showTotal ? '1 1 140px' : undefined, minWidth: 0 }}>
+              <Typography
+                variant="h6"
+                sx={{ flex: detail.showTotal || detail.stockDetails ? '1 1 140px' : undefined, minWidth: 0 }}
+              >
                 {detail.title}
               </Typography>
               <BreakdownTotal series={detail} />
@@ -182,7 +316,7 @@ export function Breakdown({ series }: { series: Series[] }) {
                 <Close />
               </IconButton>
             </Box>
-            <BreakdownRows data={detail.data} currency={detail.currency} />
+            <BreakdownRows data={detail.data} currency={detail.currency} stockDetails={detail.stockDetails} />
           </Box>
         )}
       </Drawer>

@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { wallSegments, extent } from '../../../utils/layout';
 import { moveWalk, walkable, walkSpawn, rackViewpoint } from '../../../utils/walkNavigation';
 import { partitions, locationName, initialPartitions } from '../../../utils/partitions';
-import { fishSprite, isSurfaceAnimal } from './fishSprites';
+import { fishSprite, surfaceMotionForSprite, fishSpeciesSizeScale } from './fishSprites';
 import {
   displayGroup,
   displayFishCount,
@@ -256,6 +256,8 @@ export function mountScene(canvas, props) {
   const school = new T.Group();
   scene.add(school);
   const atlasTextures = new Map();
+  const requestedAtlases = new Set();
+  const loader = new T.TextureLoader();
   let disposed = false;
   let targets = [],
     fish = [],
@@ -365,9 +367,10 @@ export function mountScene(canvas, props) {
         left += width;
         for (const s of rows.slice(0, 5)) {
           const name = s.fishTypeName || '';
-          const sprite = fishSprite(name, s.categoryName, allowTestMascot);
-          const tall =
-            sprite?.atlas === 'angelfish' || sprite?.atlas === 'gold' || /silver|melek|marble|pinoy|angel/i.test(name);
+          const firstSprite = fishSprite(name, s.categoryName, allowTestMascot);
+          const tall = firstSprite
+            ? /^(angelfish|gold|marble(?:-veil)?|albino-angel|albino-koi)$/.test(firstSprite.atlas)
+            : /silver|melek|pinoy|angel/i.test(name + ' ' + (s.categoryName || ''));
           const color = tall
             ? 0xffe8ba
             : /sarı|gold/i.test(name)
@@ -377,10 +380,11 @@ export function mountScene(canvas, props) {
                 : 0x95edd4;
           const sample = displayFishCount(s, rows.length, sectionBudget);
           for (let n = 0; n < sample; n++) {
+            const sprite = fishSprite(name, s.categoryName, allowTestMascot, n);
             const variation = fishMotionVariation(
               t.id + '|' + part.id + '|' + (s.id || s.fishTypeId),
               n,
-              isSurfaceAnimal(sprite),
+              surfaceMotionForSprite(sprite),
             );
             fish.push({
               local,
@@ -390,7 +394,7 @@ export function mountScene(canvas, props) {
               tall,
               color,
               sprite,
-              sizeFactor: displaySizeFactor(s) * (sprite?.atlas === 'snail' ? 0.38 : 1),
+              sizeFactor: displaySizeFactor(s) * fishSpeciesSizeScale(sprite),
               phase: variation.phase * Math.PI * 2,
               motion: variation.mode,
               speed: (Math.PI * 2) / variation.duration,
@@ -409,6 +413,7 @@ export function mountScene(canvas, props) {
     for (const f of fish) {
       const sp = f.sprite;
       if (!sp || !atlasTextures.has(sp.atlas)) {
+        if (sp) loadAtlas(sp.atlas);
         generic.push(f);
         continue;
       }
@@ -451,19 +456,10 @@ export function mountScene(canvas, props) {
       });
     }
   }
-  const loader = new T.TextureLoader();
-  for (const atlas of [
-    'angelfish',
-    'cichlids',
-    'gold',
-    'marble',
-    'marble-veil',
-    'blue-zebra',
-    'pleco',
-    'l144',
-    'snail',
-    ...(allowTestMascot ? ['fahris'] : []),
-  ]) {
+  // Load only the textures used in the current room; cache them for stock changes.
+  function loadAtlas(atlas) {
+    if (requestedAtlases.has(atlas)) return;
+    requestedAtlases.add(atlas);
     loader.load(
       import.meta.env.BASE_URL + 'assets/fish/' + atlas + (atlas === 'fahris' ? '.png' : '.webp'),
       (texture) => {
@@ -476,7 +472,7 @@ export function mountScene(canvas, props) {
         texture.generateMipmaps = false;
         texture.minFilter = T.LinearFilter;
         atlasTextures.set(atlas, texture);
-        if (lastLive && lastStocks) {
+        if (lastLive && lastStocks && fish.some((f) => f.sprite?.atlas === atlas)) {
           const live = lastLive,
             stocks = lastStocks;
           lastLive = undefined;
