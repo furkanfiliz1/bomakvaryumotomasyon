@@ -1,7 +1,8 @@
 import { PageHeader } from './shared/PageHeader';
 import RestartAlt from '@mui/icons-material/RestartAlt';
 import Tune from '@mui/icons-material/Tune';
-import { Button } from '@mui/material';
+import Close from '@mui/icons-material/Close';
+import { Button, Drawer, IconButton } from '@mui/material';
 import { useLocation } from 'react-router-dom';
 import { createContext, useContext, useState, ReactNode } from 'react';
 import { Box, LinearProgress, Paper, Tab, Tabs, Typography } from '@mui/material';
@@ -79,39 +80,91 @@ export function group<T>(
   }
   return { title, currency, data: [...sums].sort((a, b) => b[1] - a[1]) };
 }
-export function Breakdown({ series }: { series: Series[] }) {
+const PREVIEW_COUNT = 5;
+
+function BreakdownRows({ data, currency, limit }: Omit<Series, 'title'> & { limit?: number }) {
+  const max = Math.max(...data.map((x) => Math.abs(x[1])), 1);
   return (
-    <div className="bom-charts">
-      {series.map(({ title, data, currency }) => {
-        const max = Math.max(...data.map((x) => Math.abs(x[1])), 1);
-        return (
+    <>
+      {data.slice(0, limit).map(([name, value]) => (
+        <Box key={name} mb={2}>
+          <div className="bom-pair">
+            <span>{name}</span>
+            <b>{currency ? formatTurkishCurrency(value) : value.toLocaleString('tr-TR')}</b>
+          </div>
+          <LinearProgress
+            variant="determinate"
+            value={(Math.abs(value) * 100) / max}
+            sx={{
+              height: 7,
+              borderRadius: 5,
+              bgcolor: '#edf3f9',
+              '& .MuiLinearProgress-bar': { bgcolor: value < 0 ? '#de6926' : '#0888bf', borderRadius: 5 },
+            }}
+          />
+        </Box>
+      ))}
+    </>
+  );
+}
+
+export function Breakdown({ series }: { series: Series[] }) {
+  const [selected, setSelected] = useState('');
+  const [open, setOpen] = useState(false);
+  const detail = series.find((x) => x.title === selected);
+  return (
+    <>
+      <div className="bom-charts">
+        {series.map(({ title, data, currency }) => (
           <Paper key={title} sx={{ p: 2.5, minWidth: 0 }}>
             <Typography variant="h6" mb={2}>
               {title}
             </Typography>
             {!data.length && <Typography color="text.secondary">Bu seçimde kayıt yok.</Typography>}
-            {data.map(([name, value]) => (
-              <Box key={name} mb={2}>
-                <div className="bom-pair">
-                  <span>{name}</span>
-                  <b>{currency ? formatTurkishCurrency(value) : value.toLocaleString('tr-TR')}</b>
-                </div>
-                <LinearProgress
-                  variant="determinate"
-                  value={(Math.abs(value) * 100) / max}
-                  sx={{
-                    height: 7,
-                    borderRadius: 5,
-                    bgcolor: '#edf3f9',
-                    '& .MuiLinearProgress-bar': { bgcolor: value < 0 ? '#de6926' : '#0888bf', borderRadius: 5 },
-                  }}
-                />
-              </Box>
-            ))}
+            <BreakdownRows data={data} currency={currency} limit={PREVIEW_COUNT} />
+            {data.length > PREVIEW_COUNT && (
+              <Button
+                aria-label={`${title}: daha fazla`}
+                onClick={() => {
+                  setSelected(title);
+                  setOpen(true);
+                }}
+              >
+                Daha fazla ({data.length - PREVIEW_COUNT})
+              </Button>
+            )}
           </Paper>
-        );
-      })}
-    </div>
+        ))}
+      </div>
+      <Drawer
+        anchor="right"
+        open={open && !!detail}
+        onClose={() => setOpen(false)}
+        PaperProps={{ role: 'dialog', 'aria-label': detail?.title, sx: { width: { xs: '100%', sm: 420 } } }}
+      >
+        {detail && (
+          <Box px={2.5} pb={2.5}>
+            <Box
+              display="flex"
+              alignItems="center"
+              justifyContent="space-between"
+              gap={1}
+              py={2}
+              position="sticky"
+              top={0}
+              bgcolor="background.paper"
+              zIndex={1}
+            >
+              <Typography variant="h6">{detail.title}</Typography>
+              <IconButton aria-label="Kapat" onClick={() => setOpen(false)}>
+                <Close />
+              </IconButton>
+            </Box>
+            <BreakdownRows data={detail.data} currency={detail.currency} />
+          </Box>
+        )}
+      </Drawer>
+    </>
   );
 }
 

@@ -479,20 +479,6 @@ const DashboardPage = () => {
               <Breakdown
                 series={[
                   group(
-                    'Tanklara göre net stok',
-                    exact,
-                    (x) => x.tankName,
-                    (x) => x.quantity,
-                    false,
-                  ),
-                  group(
-                    'Tanklara göre tahmini stok',
-                    estimates,
-                    (x) => x.tankName,
-                    (x) => x.quantity,
-                    false,
-                  ),
-                  group(
                     'Net stok · türler',
                     exact,
                     (x) => x.fishTypeName,
@@ -503,6 +489,20 @@ const DashboardPage = () => {
                     'Tahmini stok · türler',
                     estimates,
                     (x) => x.fishTypeName,
+                    (x) => x.quantity,
+                    false,
+                  ),
+                  group(
+                    'Tanklara göre net stok',
+                    exact,
+                    (x) => x.tankName,
+                    (x) => x.quantity,
+                    false,
+                  ),
+                  group(
+                    'Tanklara göre tahmini stok',
+                    estimates,
+                    (x) => x.tankName,
                     (x) => x.quantity,
                     false,
                   ),
