@@ -2,6 +2,9 @@ import { pairOccupancy } from '../../utils/layoutOccupancy';
 import { refreshShelves } from '../../utils/shelves';
 import { fryOccupancy } from '../../utils/tankRisk';
 import { TankRiskPanel } from './layout/TankRiskPanel';
+import { PairTrialDialog } from './PairTrialDialog';
+import { isTrial, trialStatus } from '../../utils/breeding';
+import { SectionNamingDialog } from './layout/SectionNamingDialog';
 import { StockPurposeDialog } from './layout/StockPurposeDialog';
 import { useMemo, useRef, useState, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -55,7 +58,7 @@ import {
   checkChangedRackCapacities,
   rackRemainingWidth,
 } from '../../utils/layout';
-import { partitions, resolveSection, portion, sectionName } from '../../utils/partitions';
+import { partitions, resolveSection, portion, sectionName, locationName } from '../../utils/partitions';
 import type { Draft, Plan, Point } from '../../types/layout';
 import type { BreedingPair, FryBatch } from '../../types/breeding';
 import type { Fish } from '../../types/fish';
@@ -122,6 +125,7 @@ export default function LayoutPage() {
   }>();
   const [importIssue, setImportIssue] = useState<{ name: string; message: string }>();
   const [purposeStock, setPurposeStock] = useState<TankStock>();
+  const [trialPair, setTrialPair] = useState<BreedingPair>();
   const [pairRemoval, setPairRemoval] = useState<BreedingPair>();
   const [pairRemovalBusy, setPairRemovalBusy] = useState(false);
   const [pairRemovalError, setPairRemovalError] = useState('');
@@ -143,6 +147,7 @@ export default function LayoutPage() {
     publishId = useRef(''),
     file = useRef<HTMLInputElement>(null),
     inspectorPanel = useRef<HTMLElement>(null);
+  const [namingOpen, setNamingOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [liveError, setLiveError] = useState('');
   const [inventoryReady, setInventoryReady] = useState(false);
@@ -624,7 +629,7 @@ export default function LayoutPage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const destinations = useMemo(() => {
-    const items: { id: string; label: string; code?: string }[] = [];
+    const items: { id: string; label: string; code?: string; slot?: string }[] = [];
     for (const f of plan.floors) {
       items.push({ id: f.id, label: f.name });
       for (const area of plan.rooms.filter((item) => item.floorId === f.id)) {
@@ -637,21 +642,26 @@ export default function LayoutPage() {
             .filter((item) => item.rackId === set.id)
             .sort((a, b) => a.level - b.level || a.x - b.x);
           for (const member of members) {
-            items.push({
-              id: member.id,
-              code: member.code,
-              label: 'Akvaryum ' + member.code + ' · ' + setPath + ' / ' + (member.level + 1) + '. raf',
-            });
+            const t = active.find((a) => a.id === member.id);
+            for (const part of partitions(t)) {
+              const name = t ? locationName(t, part.id) : member.code;
+              items.push({
+                id: member.id,
+                slot: part.id,
+                code: name,
+                label: 'Akvaryum ' + name + ' · ' + setPath + ' / ' + (member.level + 1) + '. raf',
+              });
+            }
           }
         }
       }
     }
     return items;
-  }, [plan]);
+  }, [plan, active]);
   const navigationLocked = !!drawing || editing || busy;
-  function goTo(id: string) {
+  function goTo(id: string, slot?: string) {
     if (navigationLocked) return;
-    setSel(focus(plan, id));
+    setSel(focus(plan, id, undefined, slot));
     setRightOpen(true);
   }
   const splitHint = ref && parts.length >= 12 ? '12 bölme sınırına ulaşıldı.' : '';
@@ -1020,7 +1030,7 @@ export default function LayoutPage() {
               openText="Konumları göster"
               closeText="Kapat"
               onChange={(_, item) => {
-                if (item) goTo(item.id);
+                if (item) goTo(item.id, item.slot);
               }}
               renderInput={(params) => <TextField {...params} label="Kat, oda, set veya akvaryum ara" />}
             />
@@ -1050,9 +1060,14 @@ export default function LayoutPage() {
                     </button>
                   </>
                 )}
-                {tank && <strong>/ {tank.code}</strong>}
+                {tank && <strong>/ {ref ? locationName(ref, section.id) : tank.code}</strong>}
               </nav>
               <fieldset className="aq-switch">{navigation}</fieldset>
+              {room && current && !dirty && !conflict && (
+                <button className="aq-secondary" disabled={navigationLocked} onClick={() => setNamingOpen(true)}>
+                  Bölme numaraları
+                </button>
+              )}
             </div>
             {layoutMode && (
               <fieldset className="aq-tools aq-edit-tools">
@@ -1077,7 +1092,8 @@ export default function LayoutPage() {
                       >
                         {parts.map((part) => (
                           <option key={part.id} value={part.id}>
-                            Bölme {sectionName(ref, part.id)} · {+((tank.w * part.share) / 10000).toFixed(1)} cm
+                            {part.label || 'Bölme ' + sectionName(ref, part.id)} ·{' '}
+                            {+((tank.w * part.share) / 10000).toFixed(1)} cm
                           </option>
                         ))}
                       </select>
@@ -1383,7 +1399,7 @@ export default function LayoutPage() {
                   <>
                     <div className="aq-tank-heading">
                       <div>
-                        <h3>{tank.code} · Balıklar</h3>
+                        <h3>{ref ? locationName(ref, section.id) : tank.code} · Balıklar</h3>
                         <small>
                           {tank.w} × {tank.d} × {tank.h} cm{tank.provisionalDimensions?.length ? ' · temsili' : ''}
                         </small>
@@ -1573,7 +1589,7 @@ export default function LayoutPage() {
                                       : p.maleFishName + ' / ' + p.femaleFishName}
                                   </strong>
                                   <div className="aq-stock-tags">
-                                    <span className="aq-breeding-tag">Çift · {p.pairCode}</span>
+                                    <span className="aq-breeding-tag">{trialStatus(p) || 'Çift'}</span>
                                   </div>
                                 </div>
                                 <div className="aq-stock-quantity">
@@ -1582,6 +1598,11 @@ export default function LayoutPage() {
                                 </div>
                               </div>
                               <div className="aq-tools">
+                                {(!p.trialStartedOn || isTrial(p)) && (
+                                  <button onClick={() => setTrialPair(p)}>
+                                    {isTrial(p) ? 'Üretime al' : 'Deneme başlat'}
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => navigate('/breeding-pairs', { state: { pairCode: p.pairCode } })}
                                 >
@@ -1734,6 +1755,29 @@ export default function LayoutPage() {
         />
       )}
 
+      {trialPair && (
+        <PairTrialDialog
+          pair={trialPair}
+          close={() => setTrialPair(undefined)}
+          done={() => {
+            setTrialPair(undefined);
+            setToast('Deneme durumu kaydedildi.');
+          }}
+        />
+      )}
+      {namingOpen && current && room && (
+        <SectionNamingDialog
+          published={current}
+          tanks={active}
+          room={room}
+          author={author}
+          close={() => setNamingOpen(false)}
+          done={(message) => {
+            setNamingOpen(false);
+            setToast(message);
+          }}
+        />
+      )}
       <Dialog
         open={!!pairRemoval}
         onClose={() => !pairRemovalBusy && setPairRemoval(undefined)}

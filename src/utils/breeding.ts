@@ -1,5 +1,5 @@
 import { calendarDay } from './reportPeriod';
-import { CountKind, FryBatch } from '../types/breeding';
+import { BreedingPair, CountKind, FryBatch } from '../types/breeding';
 export const countLabels: Record<CountKind, string> = { unknown: 'Sayılmadı', estimated: 'Tahmini', exact: 'Net' };
 export function batchCount(batch: Pick<FryBatch, 'quantity' | 'countKind'>) {
   return batch.countKind === 'unknown' || batch.quantity == null
@@ -32,19 +32,43 @@ export const pairEndLabels = {
 export const effectiveFirstCheck = (b: FryBatch) => b.firstCheckCorrection || b.firstCheck;
 export const effectiveGrowout = (b: FryBatch) => b.growoutCorrection || b.growoutCheckpoint;
 
-export function pairPerformance(pairId: string, batches: FryBatch[], period = '') {
+export function isTrial(pair: Pick<BreedingPair, 'trialStartedOn' | 'trialConfirmedOn'>) {
+  return !!pair.trialStartedOn && !pair.trialConfirmedOn;
+}
+export function trialAge(pair: Pick<BreedingPair, 'trialStartedOn'>, today = calendarDay(new Date())) {
+  return Math.max(0, daysSince(pair.trialStartedOn, today) ?? 0);
+}
+export function trialStatus(pair: BreedingPair, today = calendarDay(new Date())) {
+  if (!isTrial(pair)) return '';
+  const age = trialAge(pair, today);
+  return (
+    'Deneme · ' +
+    age +
+    '/40 gün' +
+    (age >= 40 ? ' · karar gerekli' : age >= 30 ? ' · 30. gün kontrolü' : age >= 20 ? ' · 20. gün kontrolü' : '')
+  );
+}
+export function pairPerformance(pairId: string, batches: FryBatch[], period = '', pair?: BreedingPair) {
+  // Exclude eggs collected during the evaluation phase, including after later promotion.
+  const eligible = (date: string) =>
+    !pair?.trialStartedOn || date < pair.trialStartedOn || (!!pair.trialConfirmedOn && date >= pair.trialConfirmedOn);
+
   const roots = batches.filter(
     (b) =>
       (b.sourcePairId || b.pairId) === pairId &&
       !b.parentBatchId &&
       b.trackingVersion === 1 &&
-      (b.sourceEggCollectedOn || b.eggCollectedOn).startsWith(period),
+      (b.sourceEggCollectedOn || b.eggCollectedOn).startsWith(period) &&
+      eligible(b.sourceEggCollectedOn || b.eggCollectedOn),
   );
   const measured = [
     ...new Map(
       batches
         .map(effectiveGrowout)
-        .filter((c): c is NonNullable<typeof c> => !!c && c.pairId === pairId && c.eggCollectedOn.startsWith(period))
+        .filter(
+          (c): c is NonNullable<typeof c> =>
+            !!c && c.pairId === pairId && c.eggCollectedOn.startsWith(period) && eligible(c.eggCollectedOn),
+        )
         .map((c) => [c.operationId, c]),
     ).values(),
   ];
@@ -71,6 +95,7 @@ export interface ProductionTask {
   label: string;
   age: number | null;
   overdue: boolean;
+  trialDay?: 20 | 30 | 40;
 }
 export function productionTasks(
   batches: FryBatch[],
@@ -99,8 +124,33 @@ export function productionTasks(
       overdue: (daysSince(b.eggCollectedOn, today) || 0) > 7,
     }));
   for (const pair of pairs.filter((p) => p.isActive)) {
+    if (isTrial(pair)) {
+      const age = trialAge(pair, today);
+      const milestone = age >= 40 ? 40 : age >= 30 ? 30 : age >= 20 ? 20 : undefined;
+      if (milestone)
+        tasks.push({
+          id: pair.id + ':trial:' + pair.trialStartedOn + ':' + milestone,
+          kind: 'review',
+          pairId: pair.id,
+          pairCode: pair.pairCode,
+          label:
+            milestone === 40
+              ? '40. gün · üretime al, eş değiştir veya kapat'
+              : milestone + '. gün · deneme çiftini kontrol et',
+          age,
+          overdue: age >= 40 || age > milestone,
+          trialDay: milestone,
+        });
+      continue;
+    }
     const latest = tracked
-      .filter((b) => b.pairId === pair.id)
+      .filter(
+        (b) =>
+          b.pairId === pair.id &&
+          (!pair.trialStartedOn ||
+            b.eggCollectedOn < pair.trialStartedOn ||
+            (!!pair.trialConfirmedOn && b.eggCollectedOn >= pair.trialConfirmedOn)),
+      )
       .sort((a, b) => b.eggCollectedOn.localeCompare(a.eggCollectedOn) || b.id.localeCompare(a.id))
       .slice(0, 3);
     if (latest.length === 3 && latest.every((b) => b.firstCheck?.outcome === 'failed'))
@@ -124,6 +174,7 @@ export function visibleProductionTasks(
 ) {
   const byId = new Map(states.map((s) => [s.taskId, s]));
   return tasks.filter((t) => {
+    if (t.trialDay === 40) return true;
     const s = byId.get(t.id);
     return !s || (s.status !== 'done' && (s.status !== 'snoozed' || !s.until || s.until <= today));
   });

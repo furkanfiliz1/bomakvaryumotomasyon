@@ -61,6 +61,7 @@ export interface Published {
   plan: Plan;
   operationId: string;
   author: string;
+  sectionNaming?: Record<string, { prefix: string; next: number }>;
 }
 export interface Draft {
   plan: Plan;
@@ -71,6 +72,7 @@ export interface Partition {
   id: string;
   slots: string[];
   share: number;
+  label?: string;
 }
 export interface Destination {
   tankId: string;

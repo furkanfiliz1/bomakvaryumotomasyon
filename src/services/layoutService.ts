@@ -1,8 +1,9 @@
-import { collection, doc, getDoc, runTransaction, Timestamp, Transaction } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, runTransaction, Timestamp, Transaction } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import type { Draft, Plan, Published } from '../types/layout';
 import type { Tank } from '../types/tank';
 import { initialPartitions, divide, DividerAction, partitions, resolveSection } from '../utils/partitions';
+import { sectionRenamePreview, SectionRename } from '../utils/sectionNaming';
 import { validatePlan, checkRackCapacity } from '../utils/layout';
 
 export const newId = () => doc(collection(db, 'tanks')).id;
@@ -77,6 +78,9 @@ export async function publishPlan(
     const added = plan.tanks.filter((t) => !known.has(t.id));
     if (added.length > 400) throw Error('Tek seferde en fazla 400 yeni akvaryum ekleyin.');
     const docs = await Promise.all(added.map((t) => tx.get(doc(db, 'tanks', t.id))));
+    const naming = freshInventory
+      ? {}
+      : Object.fromEntries(Object.entries(live?.sectionNaming || {}).map(([id, rule]) => [id, { ...rule }]));
     const now = Timestamp.now();
     docs.forEach((s, i) => {
       if (s.exists()) {
@@ -90,18 +94,36 @@ export async function publishPlan(
           throw Error('Tank kimliği çakışıyor.');
         return;
       }
+      const roomId = plan.racks.find((r) => r.id === added[i].rackId)?.roomId || '';
+      const rule = naming[roomId];
+      if (
+        !rule &&
+        Object.values(naming).some((n) => added[i].code.replace(/\d+$/, '').toLocaleUpperCase('tr-TR') === n.prefix)
+      )
+        throw Error('Bu akvaryum öneki başka bir odanın bölme numaralarına ayrılmış.');
+      const parts = initialPartitions(added[i].initialCompartments).map((p) =>
+        rule ? { ...p, label: rule.prefix + rule.next++ } : p,
+      );
       tx.set(s.ref, {
         inventoryId,
         name: added[i].code,
         code: added[i].code,
         isActive: true,
-        partitions: initialPartitions(added[i].initialCompartments),
+        partitions: parts,
         partitionVersion: 0,
         createdAt: now,
         updatedAt: now,
       });
     });
-    const next = { inventoryId, revision: base + 1, operationId, author, plan, updatedAt: now };
+    const next = {
+      inventoryId,
+      revision: base + 1,
+      operationId,
+      author,
+      plan,
+      ...(Object.keys(naming).length ? { sectionNaming: naming } : {}),
+      updatedAt: now,
+    };
     tx.set(receipt, next);
     tx.set(ref, next);
     if (draft) tx.delete(draftRef(author));
@@ -115,14 +137,64 @@ export function changeDivider(t: Tank, action: DividerAction, operationId: strin
     const tank = await activeTank(tx, t.id!);
     if (!tank.inventoryId || tank.partitionVersion !== t.partitionVersion)
       throw Error('Bölmeler değişti. Güncel bölmeleri kontrol edin.');
+    const live = (await tx.get(currentRef())).data() as Published;
+    const placement = live.plan.tanks.find((p) => p.id === t.id);
+    const roomId = live.plan.racks.find((r) => r.id === placement?.rackId)?.roomId || '';
+    const storedRule = live.sectionNaming?.[roomId];
+    const rule = storedRule && { ...storedRule };
     const before = partitions(tank),
-      after = divide(before, action);
+      after = divide(before, action).map((p) => (rule && !p.label ? { ...p, label: rule.prefix + rule.next++ } : p));
     const now = Timestamp.now();
     tx.update(doc(db, 'tanks', t.id!), {
       partitions: after,
       partitionVersion: (tank.partitionVersion || 0) + 1,
       updatedAt: now,
     });
+    if (rule) tx.update(currentRef(), { sectionNaming: { ...live.sectionNaming, [roomId]: rule } });
     tx.set(history, { type: action.type, author, tankId: t.id, inventoryId: tank.inventoryId, before, after, at: now });
+  });
+}
+
+// Explicit, previewed room renaming changes only the display metadata on existing tank documents.
+export async function nameRoomSections(
+  roomId: string,
+  prefix: string,
+  revision: number,
+  expected: SectionRename[],
+  author: string,
+) {
+  const inventory = await getDocs(collection(db, 'tanks'));
+  const audit = doc(db, 'tankMovements', newId());
+  return runTransaction(db, async (tx) => {
+    const live = (await tx.get(currentRef())).data() as Published | undefined;
+    if (!live || live.revision !== revision) throw Error('Yerleşim değişti. Önizlemeyi yeniden açın.');
+    const ids = [...new Set([...inventory.docs.map((d) => d.id), ...live.plan.tanks.map((p) => p.id)])];
+    const snapshots = await Promise.all(ids.map((id) => tx.get(doc(db, 'tanks', id))));
+    const tanks = snapshots.filter((s) => s.exists()).map((s) => ({ ...s.data(), id: s.id }) as Tank);
+    const preview = sectionRenamePreview(live, tanks, roomId, prefix);
+    if (JSON.stringify(preview.rows) !== JSON.stringify(expected))
+      throw Error('Bölme bilgileri değişti. Önizlemeyi yeniden açın.');
+    if (preview.rows.length > 400) throw Error('Bir seferde en fazla 400 bölüm isimlendirilebilir.');
+    for (const t of tanks) {
+      const rows = preview.rows.filter((r) => r.tankId === t.id);
+      if (!rows.length || rows.every((r) => resolveSection(t, r.sectionId)?.label === r.name)) continue;
+      tx.update(doc(db, 'tanks', t.id!), {
+        partitions: partitions(t).map((p) => ({ ...p, label: rows.find((r) => r.sectionId === p.id)!.name })),
+        partitionVersion: (t.partitionVersion || 0) + 1,
+        updatedAt: Timestamp.now(),
+      });
+    }
+    tx.update(currentRef(), {
+      sectionNaming: { ...live.sectionNaming, [roomId]: { prefix: preview.prefix, next: preview.next } },
+    });
+    tx.set(audit, {
+      type: 'section-naming',
+      roomId,
+      author,
+      inventoryId: live.inventoryId,
+      rows: preview.rows,
+      at: Timestamp.now(),
+    });
+    return preview.rows.length;
   });
 }

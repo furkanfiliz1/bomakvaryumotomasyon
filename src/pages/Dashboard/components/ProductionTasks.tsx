@@ -42,12 +42,13 @@ export function ProductionTasks() {
   if (!tasks.length) return null;
   return (
     <Alert
-      severity="info"
+      severity={tasks.some((t) => t.trialDay === 40) ? 'warning' : 'info'}
       sx={{ mb: 2 }}
       action={<Button onClick={() => navigate('/production-tasks')}>İş takibi</Button>}
     >
       {tasks.length} üretim işi bekliyor · {tasks.filter((t) => t.kind === 'check').length} yavru kontrolü ·{' '}
-      {tasks.filter((t) => t.kind === 'review').length} çift incelemesi
+      {tasks.filter((t) => t.kind === 'review' && !t.trialDay).length} çift incelemesi ·{' '}
+      {tasks.filter((t) => t.trialDay).length} deneme çift kontrolü
     </Alert>
   );
 }

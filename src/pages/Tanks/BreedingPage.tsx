@@ -1,3 +1,4 @@
+import { PairTrialDialog } from './PairTrialDialog';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import { productionTaskService } from '../../services/productionTaskService';
 import { ProductionTaskDialog } from './ProductionTaskDialog';
@@ -58,6 +59,8 @@ import {
   countLabels,
   daysSince,
   pairPerformance,
+  isTrial,
+  trialStatus,
   pairEndLabels,
   productionTasks,
   visibleProductionTasks,
@@ -115,6 +118,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [trialPair, setTrialPair] = useState<BreedingPair>();
   const [taskEditor, setTaskEditor] = useState<{ task: ProductionTask; status: ProductionTaskState['status'] }>();
   const [showHandled, setShowHandled] = useState(false);
   const { period } = usePeriod();
@@ -193,7 +197,16 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   const pairs = data.pairs
     .filter(
       (p) =>
-        matchesSearch(query, p.pairCode, p.maleFishName, p.femaleFishName) &&
+        matchesSearch(
+          query,
+          p.pairCode,
+          p.maleFishName,
+          p.femaleFishName,
+          locationName(
+            data.tanks.find((t) => t.id === p.tankId),
+            p.sectionId,
+          ),
+        ) &&
         (!status || (p.isActive ? 'active' : 'inactive') === status),
     )
     .sort((a, b) => a.pairCode.localeCompare(b.pairCode, 'tr', { numeric: true }));
@@ -231,10 +244,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
     return (
       <Box sx={{ p: 3 }}>
         <h1>İş takibi</h1>
-        <p>
-          Yumurta alımından 4–7 gün sonra kontrol. Sonuç girilmeyen kayıt başarısız sayılmaz. Bu liste dönem
-          filtresinden bağımsızdır.
-        </p>
+        <p>Yavru kontrolü 4–7 gün; deneme çiftlerinde 20, 30 ve 40. gün. Sonuç girilmeyen kayıt başarısız sayılmaz.</p>
         {error && <Alert severity="error">{error}</Alert>}
         <Button disabled={loading} onClick={load}>
           Yenile
@@ -254,15 +264,17 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               'Tank',
               (t) => {
                 const b = data.batches.find((b) => b.id === t.batchId);
-                return b ? tankName(b.tankId, b.sectionId) : '—';
+                const p = data.pairs.find((p) => p.id === t.pairId);
+                return b ? tankName(b.tankId, b.sectionId) : p ? tankName(p.tankId, p.sectionId) : '—';
               },
             ],
             ['Son işlem notu', (t) => data.taskStates.find((s) => s.taskId === t.id)?.note || '—'],
-            ['Yumurta alımından beri', (t) => (t.age == null ? '—' : `${t.age} gün`)],
+            ['Geçen süre', (t) => (t.age == null ? '—' : `${t.age} gün`)],
             [
               'Durum',
               (t) => {
                 const state = data.taskStates.find((s) => s.taskId === t.id);
+                if (t.trialDay === 40) return 'Karar gerekli';
                 return state?.status === 'done'
                   ? 'İnceleme tamamlandı'
                   : state?.status === 'snoozed'
@@ -288,8 +300,10 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               >
                 {t.kind === 'check' ? 'Sonucu gir' : 'Çiftlere git'}
               </Button>
-              <Button onClick={() => setTaskEditor({ task: t, status: 'snoozed' })}>Ertele</Button>
-              {t.kind === 'review' && (
+              {t.trialDay !== 40 && (
+                <Button onClick={() => setTaskEditor({ task: t, status: 'snoozed' })}>Ertele</Button>
+              )}
+              {t.kind === 'review' && t.trialDay !== 40 && (
                 <Button onClick={() => setTaskEditor({ task: t, status: 'done' })}>İncelemeyi tamamla</Button>
               )}
               {data.taskStates.some((s) => s.taskId === t.id && s.status !== 'open') && (
@@ -396,7 +410,8 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               view === 'pairs'
                 ? [
                     ['Çift', pairs.length],
-                    ['Aktif', pairs.filter((p) => p.isActive).length],
+                    ['Aktif', pairs.filter((p) => p.isActive && !isTrial(p)).length],
+                    ['Deneme', pairs.filter((p) => p.isActive && isTrial(p)).length],
                   ]
                 : [
                     ['Açık parti', listed.length],
@@ -423,27 +438,27 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
         series={
           view === 'pairs'
             ? [
-                group('Çift durumu', pairs, (p) => (p.isActive ? 'Aktif' : 'Pasif')),
+                group('Çift durumu', pairs, (p) => (p.isActive ? (isTrial(p) ? 'Deneme' : 'Aktif') : 'Pasif')),
                 group('Erkek türü', pairs, (p) => p.maleFishName),
                 group(
                   'Serbest yüzüş gözlenen yumurtalar',
-                  pairs,
+                  pairs.filter((p) => !isTrial(p)),
                   (p) => p.pairCode,
-                  (p) => pairPerformance(p.id, data.batches, period).swimming,
+                  (p) => pairPerformance(p.id, data.batches, period, p).swimming,
                   false,
                 ),
                 group(
                   'Büyütmeye çıkan · net',
-                  pairs,
+                  pairs.filter((p) => !isTrial(p)),
                   (p) => p.pairCode,
-                  (p) => pairPerformance(p.id, data.batches, period).exact,
+                  (p) => pairPerformance(p.id, data.batches, period, p).exact,
                   false,
                 ),
                 group(
                   'Büyütmeye çıkan · tahmini',
-                  pairs,
+                  pairs.filter((p) => !isTrial(p)),
                   (p) => p.pairCode,
-                  (p) => pairPerformance(p.id, data.batches, period).estimated,
+                  (p) => pairPerformance(p.id, data.batches, period, p).estimated,
                   false,
                 ),
               ]
@@ -481,18 +496,23 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               ['Dişi', (p) => p.femaleFishName],
               ['Tank', (p) => tankName(p.tankId, p.sectionId)],
               ['Son yumurta', (p) => displayDate(lastEgg(p.id))],
-              ['Durum', (p) => (p.isActive ? 'Aktif' : p.endReason ? pairEndLabels[p.endReason] : 'Pasif')],
+              [
+                'Durum',
+                (p) => (p.isActive ? trialStatus(p) || 'Aktif' : p.endReason ? pairEndLabels[p.endReason] : 'Pasif'),
+              ],
               [
                 'İlk kontrol',
                 (p) => {
-                  const m = pairPerformance(p.id, data.batches, period);
+                  if (isTrial(p)) return 'Deneme dönemi';
+                  const m = pairPerformance(p.id, data.batches, period, p);
                   return `${m.swimming}/${m.checked} serbest yüzüş · ${m.pending} sonuç bekliyor`;
                 },
               ],
               [
                 'Büyütmeye çıkan',
                 (p) => {
-                  const m = pairPerformance(p.id, data.batches, period);
+                  if (isTrial(p)) return 'Deneme dönemi';
+                  const m = pairPerformance(p.id, data.batches, period, p);
                   return `${m.exact.toLocaleString('tr-TR')} net · ≈ ${m.estimated.toLocaleString('tr-TR')}`;
                 },
               ],
@@ -507,6 +527,11 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                 >
                   <Add />
                 </IconButton>
+                {p.isActive && (!p.trialStartedOn || isTrial(p)) && (
+                  <Button size="small" onClick={() => setTrialPair(p)}>
+                    {isTrial(p) ? 'Üretime al' : 'Deneme başlat'}
+                  </Button>
+                )}
                 <RecordActions
                   edit={() => open('pair', p)}
                   remove={() => pairDelete.remove([p])}
@@ -518,8 +543,17 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
             detail={(p) => (
               <>
                 <p>{p.notes || 'Not yok.'}</p>
+                {p.trialStartedOn && (
+                  <p>
+                    Deneme: {displayDate(p.trialStartedOn)}
+                    {p.trialConfirmedOn
+                      ? ' · Üretime alındı: ' + displayDate(p.trialConfirmedOn)
+                      : ' · ' + trialStatus(p)}
+                    {p.trialNote ? ' · ' + p.trialNote : ''}
+                  </p>
+                )}
                 {(() => {
-                  const m = pairPerformance(p.id, data.batches, period);
+                  const m = pairPerformance(p.id, data.batches, period, p);
                   return (
                     <p>
                       {m.checked}/{m.total} kaynak partide kontrol sonucu · {m.growoutCount} çıkış ölçümü · Serbest
@@ -565,7 +599,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               ['Çift', (b) => b.pairCode, (b) => b.pairCode],
               ['Tür', (b) => b.fishTypeName],
               ['Yumurta alımı', (b) => displayDate(b.eggCollectedOn), (b) => b.eggCollectedOn],
-              ['Yumurta alımından beri', (b) => (b.mixedAges ? 'Karışık yaş' : age(b.eggCollectedOn))],
+              ['Geçen süre', (b) => (b.mixedAges ? 'Karışık yaş' : age(b.eggCollectedOn))],
               ['Serbest yüzüş yaşı', (b) => (b.mixedAges ? 'Karışık yaş' : age(b.freeSwimmingOn))],
               ['Adet', batchCount, (b) => b.quantity ?? -1],
               ['Sayım', (b) => countLabels[b.countKind]],
@@ -634,6 +668,16 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
           kayıtlara otomatik sonuç eklenmez.
         </Alert>
       </Workspace>
+      {trialPair && (
+        <PairTrialDialog
+          pair={trialPair}
+          close={() => setTrialPair(undefined)}
+          done={() => {
+            setTrialPair(undefined);
+            void load();
+          }}
+        />
+      )}
       {editor && (
         <BreedingEditor
           key={editor.id}

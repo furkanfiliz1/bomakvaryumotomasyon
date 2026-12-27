@@ -1066,3 +1066,60 @@
     flex-basis: 100%;
   }
 }
+.aq-section-rename-list {
+  max-height: 52vh;
+  overflow: auto;
+}
+.aq-section-rename-list > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 8px;
+  border-bottom: 1px solid #dce6eb;
+}
+.aq-choice-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  text-align: left;
+  border: 1px solid #d3e1e6;
+  border-radius: 8px;
+  background: #f6fafc;
+  color: #244660;
+  padding: 8px 10px;
+  font: inherit;
+  min-height: 38px;
+  cursor: pointer;
+}
+.aq-choice-summary b {
+  margin-left: auto;
+  color: #075f84;
+}
+.aq-entry-qty-price {
+  display: grid;
+  gap: 8px;
+}
+.aq-entry-qty-price.two {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  align-items: start;
+}
+.aq-fields .aq-quantity-stepper input {
+  padding-block: 6px;
+  font-size: 17px;
+}
+.aq-quantity-stepper {
+  grid-template-columns: 34px minmax(0, 1fr) 34px;
+}
+.aq-quantity-shortcuts button {
+  min-height: 30px;
+  padding: 3px;
+}
+.aq-fields.aq-entry-fields {
+  gap: 8px;
+}
+@media (max-width: 380px) {
+  .aq-entry-qty-price.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

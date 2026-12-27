@@ -1,3 +1,4 @@
+import { validDay } from '../utils/breeding';
 import { mergeFryLineage } from '../utils/fryLineage';
 import { stockPurpose, validPurpose } from '../utils/stockPurpose';
 import { collection, doc, getDocs, runTransaction, Timestamp } from 'firebase/firestore';
@@ -122,6 +123,7 @@ export async function receiveMany(groups: EntryGroup[], op: string, pair?: PairI
   const code = pair?.pairCode.trim() || '';
   if (pair && (!code || !pair.maleFishId || !pair.femaleFishId || !pair.isActive))
     throw Error('Çift bilgilerini tamamlayın.');
+  if (pair?.trialStartedOn && !validDay(pair.trialStartedOn)) throw Error('Geçerli deneme başlangıç tarihi girin.');
   const previousPairs = pair
     ? (await getDocs(collection(db, 'breedingPairs'))).docs.map((d) => ({ ...d.data(), id: d.id }) as BreedingPair)
     : [];

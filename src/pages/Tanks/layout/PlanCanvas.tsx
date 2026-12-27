@@ -4,7 +4,7 @@ import { rackTop } from '../../../utils/shelves';
 import { useEffect, useId, useRef, useState, PointerEvent, CSSProperties } from 'react';
 import type { Plan, Point, Room, Rack, Placement, Floor } from '../../../types/layout';
 import { extent, local, wallSegments, rackRemainingWidth } from '../../../utils/layout';
-import { partitions, sectionName, initialPartitions } from '../../../utils/partitions';
+import { partitions, locationName, initialPartitions } from '../../../utils/partitions';
 import type { Tank, TankStock } from '../../../types/tank';
 
 export type View = 'floor' | 'plan' | 'front' | 'three';
@@ -599,7 +599,7 @@ export default function PlanCanvas({
                           vectorEffect="non-scaling-stroke"
                         />
                         <title>
-                          {[t.code, ref ? sectionName(ref, seg.id) : '', ...groups.map(displayGroup)].join(' · ')}
+                          {[ref ? locationName(ref, seg.id) : t.code, ...groups.map(displayGroup)].join(' · ')}
                         </title>
                         <rect
                           x={start + 1}
@@ -767,12 +767,9 @@ export default function PlanCanvas({
                           fontSize={size * 0.82}
                           fill="#eefaff"
                         >
-                          {t.code}{' '}
                           {ref
-                            ? sectionName(ref, seg.id)
-                            : segments.length > 1
-                              ? String.fromCharCode(65 + segIndex)
-                              : ''}
+                            ? locationName(ref, seg.id)
+                            : t.code + (segments.length > 1 ? ' ' + String.fromCharCode(65 + segIndex) : '')}
                         </text>
                         {groups.length ? (
                           groups.slice(0, 2).map((g, i) => {

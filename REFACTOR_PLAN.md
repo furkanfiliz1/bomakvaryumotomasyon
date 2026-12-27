@@ -303,3 +303,10 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - İsteğe bağlı sonraki tank/bölmeye geçiş, başarılı kayıttan sonra doğal isim sırasındaki hedefi açar. Tek grubun seçimleri korunur, adet/çift kodu ve fiyat hatırlatma sıfırlanır; çoklu gruptan sonra yeni boş grup açılır. Bir sonraki kaydetme yeni işlem kimliği kullanır.
 - Canlı stok ve çift verileri değiştirilmedi; bölmelerin bağımsız D1/D2 isimlendirmesi ayrı eşleştirme/onay gerektirir.
 - 105 otomatik test, TypeScript, lint ve test derlemesi başarılı; gerçek tarayıcı ve fiziksel mobil cihaz kontrolü yapılamadı.
+
+## 27 Aralık · Bölme numaralandırma, deneme çiftleri ve kompakt giriş
+- Güncel odada Bölme numaraları önizlemesi fiziksel tank kodu sırasına göre bölmelere D1, D2… etiketleri verir. Açık onaydan sonra yalnız tank bölme etiketleri, versiyonu ve odanın sıralı numara kuralı değişir; stok, yumurta, çift kimlikleri ve fiziksel tank kodları değişmez. Yeni bölmeler mevcut etiketleri değiştirmeden yeni numara alır. Stok okuma, arama, önden ve 3D görünüm yeni etiketi kullanır.
+- Yeni çift girişinde Deneme çifti ve tarih; mevcut aktif çiftte Deneme başlat. 20/30. gün kontrol notu, 40. gün kapanmayan karar uyarısı; üretime alma tarihi sonrası yumurtalar üretim performansına dahil edilir. Eş değişiminde devam eden deneme yeni eşleşme için yeniden başlar. Yumurta/yavru kayıtları silinmez.
+- Seçili kategori, tür ve boy tek satıra katlanır ve yeniden açılabilir. Adet/fiyat yan yana, çiftte dişi/kod ayrıntı altında; farklı tür/kod değiştirilebilir. Önceki toplu giriş, hızlı adet ve sonraki tanka geçme korunur.
+- Canlı Firebase verisi değiştirilmedi. Bölme numarası uygulaması kullanıcıya bırakıldı.
+- 107 otomatik test, TypeScript, lint ve test derlemesi başarılı. Gerçek masaüstü/mobil tarayıcı ve fiziksel cihaz doğrulaması Chromium eksikliği nedeniyle yapılmadı.

@@ -3,7 +3,7 @@ import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { wallSegments, extent } from '../../../utils/layout';
 import { moveWalk, walkable, walkSpawn, rackViewpoint } from '../../../utils/walkNavigation';
-import { partitions, sectionName, initialPartitions } from '../../../utils/partitions';
+import { partitions, locationName, initialPartitions } from '../../../utils/partitions';
 import { fishSprite } from './fishSprites';
 import {
   displayGroup,
@@ -329,9 +329,9 @@ export function mountScene(canvas, props) {
           (s) => s.tankId === t.id && part.slots.includes(s.sectionId || 'main') && (s.quantity || s.unknown),
         );
         const tag = badge(
-            t.code +
-              ' ' +
-              (tank ? sectionName(tank, part.id) : segments.length > 1 ? String.fromCharCode(65 + partIndex) : '') +
+            (tank
+              ? locationName(tank, part.id)
+              : t.code + (segments.length > 1 ? ' ' + String.fromCharCode(65 + partIndex) : '')) +
               (t.provisionalDimensions?.length ? ' *' : ''),
             rows,
           ),

@@ -37,14 +37,14 @@ export function sectionName(t: Tank | undefined, slot = 'main') {
   return index < 0 ? 'Bölme bulunamadı' : parts.length === 1 ? '' : String.fromCharCode(65 + index);
 }
 export const locationName = (tank: Tank | undefined, slot = 'main') =>
-  [tank?.name || 'Tank', sectionName(tank, slot)].filter(Boolean).join(' / ');
+  resolveSection(tank, slot)?.label || [tank?.name || 'Tank', sectionName(tank, slot)].filter(Boolean).join(' / ');
 export function locations(tanks: Tank[]) {
   return tanks
     .filter((t) => t.isActive)
     .flatMap((t) =>
       partitions(t).map((p) => ({
         id: t.id! + '|' + p.id,
-        name: locationName(t, p.id) + (t.name === t.code ? '' : ' · ' + t.code),
+        name: locationName(t, p.id) + (p.label || t.name === t.code ? '' : ' · ' + t.code),
       })),
     );
 }
@@ -78,7 +78,12 @@ export function divide(parts: Partition[], act: DividerAction): Partition[] {
   if (act.type === 'join') {
     const next = parts[i + 1];
     if (!next) throw Error('Kaldırılacak ayırıcı yok.');
-    out.splice(i, 2, { id: part.id, slots: [...part.slots, ...next.slots], share: part.share + next.share });
+    out.splice(i, 2, {
+      ...(part.label ? { label: part.label } : {}),
+      id: part.id,
+      slots: [...part.slots, ...next.slots],
+      share: part.share + next.share,
+    });
   } else if (act.type === 'split-many') {
     const n = act.newIds.length + 1;
     if (
@@ -101,6 +106,7 @@ export function divide(parts: Partition[], act: DividerAction): Partition[] {
         const id = index === act.keepIndex ? part.id : act.newIds[next++];
         return {
           id,
+          ...(index === act.keepIndex && part.label ? { label: part.label } : {}),
           slots: index === act.keepIndex ? part.slots : [id],
           share: index === n - 1 ? part.share - share * (n - 1) : share,
         };

@@ -23,6 +23,8 @@ export const productionTaskService = {
     note: string,
     operationId: string,
   ) {
+    if (task.trialDay === 40 && status !== 'open')
+      throw Error('40. gün için eşleşme kararı gerekir; uyarı kapatılamaz.');
     if (!task.id || !['open', 'snoozed', 'done'].includes(status)) throw Error('Geçerli bir iş ve durum seçin.');
     if (status === 'done' && task.kind !== 'review') throw Error('Yavru kontrolü için önce kontrol sonucunu girin.');
     if (!note.trim()) throw Error('İşlem için kısa bir açıklama girin.');

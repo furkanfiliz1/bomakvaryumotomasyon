@@ -31,7 +31,7 @@ import {
   GrowoutCheckpoint,
 } from '../types/breeding';
 import { calendarDay, periodBounds } from '../utils/reportPeriod';
-import { validDay, wholeQuantity } from '../utils/breeding';
+import { validDay, wholeQuantity, isTrial } from '../utils/breeding';
 
 const ref = (name: string, id: string) => doc(db, name, id);
 const fresh = (name: string) => doc(collection(db, name)).id;
@@ -47,7 +47,7 @@ async function tankExists(tx: Parameters<Parameters<typeof runTransaction>[1]>[0
 }
 export type PairInput = Pick<
   BreedingPair,
-  'sectionId' | 'pairCode' | 'maleFishId' | 'femaleFishId' | 'tankId' | 'isActive' | 'notes'
+  'sectionId' | 'pairCode' | 'maleFishId' | 'femaleFishId' | 'tankId' | 'isActive' | 'notes' | 'trialStartedOn'
 >;
 export interface SpawnInput {
   pairId: string;
@@ -150,6 +150,10 @@ export const breedingService = {
   },
   async savePair(id: string, input: PairInput, creating = false) {
     const code = input.pairCode.trim();
+    if (input.trialStartedOn) {
+      requireDay(input.trialStartedOn);
+      if (!creating || !input.isActive) throw Error('Deneme başlangıcını ayrı işlemle kaydedin.');
+    }
     if (!input.maleFishId || !input.femaleFishId) throw new Error('Erkek ve dişi türünü seçin.');
     if (!code) throw new Error('Çift kodu girin.');
     // Pair code uniqueness is coordinated through a deterministic index for new writes.
@@ -192,6 +196,26 @@ export const breedingService = {
         createdAt: pair.data()?.createdAt || Timestamp.now(),
         updatedAt: Timestamp.now(),
       });
+    });
+  },
+  async setPairTrial(pairId: string, action: 'start' | 'confirm', date: string, note: string) {
+    requireDay(date);
+    await runTransaction(db, async (tx) => {
+      const target = ref('breedingPairs', pairId);
+      const snap = await tx.get(target);
+      const pair = snap.data() as BreedingPair | undefined;
+      if (!pair?.isActive || pair.endedOn) throw Error('Aktif çift seçin.');
+      if (action === 'start') {
+        if (pair.trialStartedOn) throw Error('Bu eşleşmenin deneme kaydı zaten var.');
+        tx.update(target, { trialStartedOn: date, trialNote: note.trim(), updatedAt: Timestamp.now() });
+      } else {
+        if (!isTrial(pair) || date < pair.trialStartedOn!) throw Error('Geçerli deneme ve onay tarihi seçin.');
+        tx.update(target, {
+          trialConfirmedOn: date,
+          trialNote: [pair.trialNote, note.trim()].filter(Boolean).join(' · '),
+          updatedAt: Timestamp.now(),
+        });
+      }
     });
   },
   async endPair(
@@ -249,6 +273,7 @@ export const breedingService = {
           femaleFishName: female.data().name,
           previousPairId: pairId,
           startedOn: input.date,
+          ...(isTrial(old as BreedingPair) ? { trialStartedOn: input.date } : {}),
           createdAt: Timestamp.now(),
           updatedAt: Timestamp.now(),
         });

@@ -1,6 +1,7 @@
 import type { Placement, Rack } from '../types/layout';
 import type { BreedingPair } from '../types/breeding';
 import type { Tank, TankStock } from '../types/tank';
+import { isTrial, trialAge } from './breeding';
 import { partitions, portion } from './partitions';
 
 export function pairOccupancy(pairs: BreedingPair[]): TankStock[] {
@@ -13,7 +14,7 @@ export function pairOccupancy(pairs: BreedingPair[]): TankStock[] {
       fishTypeId: p.maleFishId,
       fishTypeName: p.maleFishName === p.femaleFishName ? p.maleFishName : p.maleFishName + ' / ' + p.femaleFishName,
       quantity: 2,
-      grade: 'Çift ' + p.pairCode,
+      grade: isTrial(p) ? 'Deneme ' + trialAge(p) + '/40' : 'Çift',
       purpose: 'breeding',
     }));
 }

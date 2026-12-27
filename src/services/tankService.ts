@@ -2,7 +2,7 @@ import { db } from '../config/firebase';
 import { collection, doc, getDocs, onSnapshot, runTransaction, Timestamp, DocumentData } from 'firebase/firestore';
 import type { Tank, TankFormData, TankStock } from '../types/tank';
 import { currentRef, newId } from './layoutService';
-import { sectionName } from '../utils/partitions';
+import { sectionName, resolveSection } from '../utils/partitions';
 import type { Published } from '../types/layout';
 
 type Row = { id: string; data: () => DocumentData };
@@ -43,8 +43,8 @@ function stocksFrom(rows: Row[], tanks: Tank[], fishes: Row[] = [], categories: 
             '',
           estimated: !!s.estimated,
           unknown: !!s.unknown,
-          tankName: tank.name,
-          sectionName: sectionName(tank, s.sectionId),
+          tankName: resolveSection(tank, s.sectionId)?.label || tank.name,
+          sectionName: resolveSection(tank, s.sectionId)?.label ? '' : sectionName(tank, s.sectionId),
           quantity: Number(s.quantity || 0),
           unitCost: Number(s.unitCost || 0),
           totalCost: Number(s.totalCost || 0),

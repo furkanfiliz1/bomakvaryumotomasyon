@@ -2,6 +2,8 @@ import { useState, FormEvent } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton } from '@mui/material';
 import { Add, DeleteOutline, ExpandMore, ExpandLess } from '@mui/icons-material';
 import SearchSelect from '../../../components/shared/SearchSelect';
+import { calendarDay } from '../../../utils/reportPeriod';
+import { validDay } from '../../../utils/breeding';
 import { gradePrice } from '../../../utils/saleSuggestions';
 import { destination, grades, locationName, locations, resolveSection, sectionName } from '../../../utils/partitions';
 import { receiveMany, EntryGroup } from '../../../services/stockMovementService';
@@ -28,6 +30,8 @@ type Row = {
   pairCode: string;
   detailsOpen: boolean;
   fishSearch: string;
+  trial: boolean;
+  trialDate: string;
 };
 function freshRow(category = ''): Row {
   return {
@@ -47,6 +51,8 @@ function freshRow(category = ''): Row {
     pairCode: '',
     detailsOpen: false,
     fishSearch: '',
+    trial: false,
+    trialDate: calendarDay(new Date()),
   };
 }
 type Choice = { id: string; name: string; disabled?: boolean };
@@ -56,29 +62,50 @@ function Choices({
   value,
   onChange,
   three = false,
+  compact = false,
+  search,
 }: {
   label: string;
   options: Choice[];
   value: string;
   onChange: (id: string) => void;
   three?: boolean;
+  compact?: boolean;
+  search?: React.ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
+  const selected = options.find((o) => o.id === value);
+  const collapsed = compact && !!selected && !open;
   return (
     <div className="aq-choice-field" role="group" aria-label={label}>
-      <span className="aq-choice-label">{label}</span>
-      <div className={three ? 'aq-choice-grid three' : 'aq-choice-grid'}>
-        {options.map((option) => (
-          <button
-            type="button"
-            key={option.id}
-            aria-pressed={value === option.id}
-            disabled={option.disabled}
-            onClick={() => onChange(option.id)}
-          >
-            {option.name}
-          </button>
-        ))}
-      </div>
+      {collapsed ? (
+        <button type="button" className="aq-choice-summary" aria-expanded={false} onClick={() => setOpen(true)}>
+          <span>{label}</span>
+          <b>{selected.name}</b>
+          <ExpandMore fontSize="small" />
+        </button>
+      ) : (
+        <>
+          <span className="aq-choice-label">{label}</span>
+          {search}
+          <div className={three ? 'aq-choice-grid three' : 'aq-choice-grid'}>
+            {options.map((option) => (
+              <button
+                type="button"
+                key={option.id}
+                aria-pressed={value === option.id}
+                disabled={option.disabled}
+                onClick={() => {
+                  onChange(option.id);
+                  if (compact) setOpen(false);
+                }}
+              >
+                {option.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -172,6 +199,7 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
         const fish = fishes.find((f) => f.id === r.fishId);
         if (!fish?.id) throw Error('Balık türü seçin.');
         if (r.mode === 'pair') {
+          if (r.trial && !validDay(r.trialDate)) throw Error('Geçerli deneme başlangıcı girin.');
           if (pair) throw Error('Bir bölümde yalnızca bir üretim çifti seçilebilir.');
           if (
             occupancy.some(
@@ -187,6 +215,7 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
             femaleFishId: r.femaleId || fish.id,
             isActive: true,
             notes: 'Açılış / yerleşim girişi',
+            ...(r.trial ? { trialStartedOn: r.trialDate } : {}),
           };
         } else {
           const quantity = r.count === 'unknown' ? 0 : Number(r.qty);
@@ -254,7 +283,15 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
         done(message, dest.tankId, dest.sectionId);
       }
     } catch (e) {
-      setError((e as Error).message);
+      const message = (e as Error).message;
+      if (pair && message.toLocaleLowerCase('tr-TR').includes('çift kodu')) {
+        const row = rows.find((r) => r.mode === 'pair');
+        if (row) {
+          update(row.id, { detailsOpen: true });
+          setExpanded(row.id);
+        }
+      }
+      setError(message);
       setBusy(false);
     }
   }
@@ -309,7 +346,12 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
                         <b>{fish?.name || i + 1 + '. balık grubu'}</b>
                         {fish && (
                           <small>
-                            {r.mode === 'pair' ? 'Çift' : r.grade + (r.mode === 'colony' ? ' · Koloni' : '')} ·{' '}
+                            {r.mode === 'pair'
+                              ? r.trial
+                                ? 'Deneme çifti'
+                                : 'Çift'
+                              : r.grade + (r.mode === 'colony' ? ' · Koloni' : '')}{' '}
+                            ·{' '}
                             {r.mode !== 'pair' && r.count === 'unknown'
                               ? 'Sayılmadı'
                               : (r.mode !== 'pair' && r.count === 'estimated' ? '≈ ' : '') + qty(r) + ' adet'}
@@ -373,6 +415,7 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
                       ) : (
                         <Choices
                           label="Balık kategorisi"
+                          compact
                           options={categories}
                           value={r.category}
                           onChange={(id) =>
@@ -386,98 +429,148 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
                           }
                         />
                       )}
-                      {fishOptions.length > 12 && (
-                        <input
-                          type="search"
-                          aria-label="Balık türü ara"
-                          placeholder="Tür ara…"
-                          value={r.fishSearch}
-                          onChange={(e) => update(r.id, { fishSearch: e.target.value })}
-                        />
-                      )}
                       {r.category && (
                         <Choices
                           label={r.mode === 'pair' ? 'Erkek türü' : 'Balık türü'}
                           three
+                          compact
                           options={visibleFish}
                           value={r.fishId}
-                          onChange={(id) => update(r.id, { fishId: id, femaleId: '', priceOverride: null })}
+                          search={
+                            fishOptions.length > 12 ? (
+                              <input
+                                type="search"
+                                aria-label="Balık türü ara"
+                                placeholder="Tür ara…"
+                                value={r.fishSearch}
+                                onChange={(e) => update(r.id, { fishSearch: e.target.value })}
+                              />
+                            ) : undefined
+                          }
+                          onChange={(id) =>
+                            update(r.id, { fishId: id, femaleId: '', priceOverride: null, fishSearch: '' })
+                          }
                         />
                       )}
                       {r.mode === 'pair' ? (
                         <>
-                          <SearchSelect
-                            label="Dişi türü"
-                            options={allFishOptions}
-                            value={r.femaleId || r.fishId}
-                            disabled={busy}
-                            onChange={(id) => update(r.id, { femaleId: id })}
+                          <Choices
+                            label="Çift durumu"
+                            value={r.trial ? 'trial' : 'normal'}
+                            options={[
+                              { id: 'normal', name: 'Üretim çifti' },
+                              { id: 'trial', name: 'Deneme çifti · 40 gün' },
+                            ]}
+                            onChange={(id) => update(r.id, { trial: id === 'trial' })}
                           />
-                          <label>
-                            Çift kodu
-                            <input
-                              value={r.pairCode || pairCode}
-                              onChange={(e) => update(r.id, { pairCode: e.target.value })}
-                            />
-                          </label>
+                          {r.trial && (
+                            <label>
+                              Deneme başlangıcı
+                              <input
+                                type="date"
+                                value={r.trialDate}
+                                max={calendarDay(new Date())}
+                                onChange={(e) => update(r.id, { trialDate: e.target.value })}
+                              />
+                            </label>
+                          )}
+                          <button
+                            type="button"
+                            className="aq-entry-details-toggle"
+                            aria-expanded={r.detailsOpen}
+                            onClick={() => update(r.id, { detailsOpen: !r.detailsOpen })}
+                          >
+                            <span>
+                              Dişi: {fishes.find((f) => f.id === (r.femaleId || r.fishId))?.name || 'Aynı tür'} · Kod:{' '}
+                              {r.pairCode || pairCode}
+                            </span>
+                            {r.detailsOpen ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}
+                          </button>
+                          {r.detailsOpen && (
+                            <div className="aq-entry-details">
+                              <SearchSelect
+                                label="Dişi türü"
+                                options={allFishOptions}
+                                value={r.femaleId || r.fishId}
+                                disabled={busy}
+                                onChange={(id) => update(r.id, { femaleId: id })}
+                              />
+                              <label>
+                                Çift kodu
+                                <input
+                                  value={r.pairCode || pairCode}
+                                  onChange={(e) => update(r.id, { pairCode: e.target.value })}
+                                />
+                              </label>
+                            </div>
+                          )}
                         </>
                       ) : (
                         <>
                           <Choices
                             label="Boy grubu"
                             three
+                            compact
                             options={grades.map((g) => ({ id: g, name: g }))}
                             value={r.grade}
                             onChange={(id) => update(r.id, { grade: id, priceOverride: null })}
                           />
-                          {r.count !== 'unknown' && (
-                            <div className="aq-entry-quantity">
-                              <label htmlFor={'qty-' + r.id}>Eklenecek adet</label>
-                              <div className="aq-quantity-stepper">
-                                <button
-                                  type="button"
-                                  aria-label="Bir azalt"
-                                  disabled={Number(r.qty) <= 1 || !r.qty}
-                                  onClick={() => adjust(-1)}
-                                >
-                                  −
-                                </button>
-                                <input
-                                  id={'qty-' + r.id}
-                                  type="number"
-                                  inputMode="numeric"
-                                  min="1"
-                                  step="1"
-                                  placeholder="0"
-                                  value={r.qty}
-                                  onChange={(e) => update(r.id, { qty: e.target.value })}
-                                />
-                                <button type="button" aria-label="Bir artır" onClick={() => adjust(1)}>
-                                  +
-                                </button>
-                              </div>
-                              <div className="aq-quantity-shortcuts">
-                                {[10, 50, 100].map((n) => (
-                                  <button key={n} type="button" onClick={() => adjust(n)}>
-                                    +{n}
+                          <div
+                            className={
+                              r.mode === 'stock' && r.purpose === 'sale' && r.count !== 'unknown'
+                                ? 'aq-entry-qty-price two'
+                                : 'aq-entry-qty-price'
+                            }
+                          >
+                            {r.count !== 'unknown' && (
+                              <div className="aq-entry-quantity">
+                                <label htmlFor={'qty-' + r.id}>Eklenecek adet</label>
+                                <div className="aq-quantity-stepper">
+                                  <button
+                                    type="button"
+                                    aria-label="Bir azalt"
+                                    disabled={Number(r.qty) <= 1 || !r.qty}
+                                    onClick={() => adjust(-1)}
+                                  >
+                                    −
                                   </button>
-                                ))}
+                                  <input
+                                    id={'qty-' + r.id}
+                                    type="number"
+                                    inputMode="numeric"
+                                    min="1"
+                                    step="1"
+                                    placeholder="0"
+                                    value={r.qty}
+                                    onChange={(e) => update(r.id, { qty: e.target.value })}
+                                  />
+                                  <button type="button" aria-label="Bir artır" onClick={() => adjust(1)}>
+                                    +
+                                  </button>
+                                </div>
+                                <div className="aq-quantity-shortcuts">
+                                  {[10, 50, 100].map((n) => (
+                                    <button key={n} type="button" onClick={() => adjust(n)}>
+                                      +{n}
+                                    </button>
+                                  ))}
+                                </div>
                               </div>
-                            </div>
-                          )}
-                          {r.mode === 'stock' && r.purpose === 'sale' && (
-                            <label>
-                              Tahmini fiyat · TL
-                              <input
-                                type="number"
-                                inputMode="decimal"
-                                min="0"
-                                step=".01"
-                                value={price(r)}
-                                onChange={(e) => update(r.id, { priceOverride: e.target.value })}
-                              />
-                            </label>
-                          )}
+                            )}
+                            {r.mode === 'stock' && r.purpose === 'sale' && (
+                              <label>
+                                Tahmini fiyat · TL
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  min="0"
+                                  step=".01"
+                                  value={price(r)}
+                                  onChange={(e) => update(r.id, { priceOverride: e.target.value })}
+                                />
+                              </label>
+                            )}
+                          </div>
                           <button
                             type="button"
                             className="aq-entry-details-toggle"

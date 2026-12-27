@@ -97,7 +97,7 @@ test('multi-entry form preserves separate group fields when collapsing cards and
     assert.equal(ui.getByRole('button', { name: 'Net' }).getAttribute('aria-pressed'), 'true');
     fireEvent.click(ui.getByRole('button', { name: 'Net · Satış · Kendi üretim' }));
     fireEvent.click(ui.getByRole('button', { name: 'Balık grubu ekle' }));
-    assert.equal(ui.getByRole('button', { name: 'Melek' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(ui.getByRole('button', { name: 'Balık kategorisi Melek' }).getAttribute('aria-expanded'), 'false');
     fireEvent.click(ui.getByRole('button', { name: 'Marble' }));
     fireEvent.click(ui.getByRole('button', { name: 'Koloni' }));
     fireEvent.change(ui.getByLabelText('Eklenecek adet'), { target: { value: '12' } });
@@ -120,7 +120,7 @@ test('multi-entry form preserves separate group fields when collapsing cards and
     fireEvent.click(nextUi.getByRole('button', { name: 'Kaydet ve sonraki tanka geç' }));
     await waitFor(() => assert.equal(nextUi.getByLabelText('Hedef akvaryum').value, 't2|main'));
     assert.equal(nextUi.getByLabelText('Eklenecek adet').value, '');
-    assert.equal(nextUi.getByRole('button', { name: 'Silver' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(nextUi.getByRole('button', { name: 'Balık türü Silver' }).getAttribute('aria-expanded'), 'false');
     fireEvent.change(nextUi.getByLabelText('Eklenecek adet'), { target: { value: '7' } });
     fireEvent.click(nextUi.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => assert.equal(done.length, 2));
@@ -128,6 +128,18 @@ test('multi-entry form preserves separate group fields when collapsing cards and
     assert.equal(submitted[2][0][0].input.quantity, 7);
     assert.equal(submitted[2][0][0].input.tankId, 't2');
     assert.notEqual(submitted[1][1], submitted[2][1]);
+    nextUi.unmount();
+    const trialUi = render(h(mod.exports.StockEntryDialog, props));
+    fireEvent.click(trialUi.getByRole('button', { name: 'Çift' }));
+    fireEvent.click(trialUi.getByRole('button', { name: 'Melek' }));
+    fireEvent.click(trialUi.getByRole('button', { name: 'Silver' }));
+    fireEvent.click(trialUi.getByRole('button', { name: 'Deneme çifti · 40 gün' }));
+    fireEvent.change(trialUi.getByLabelText('Deneme başlangıcı'), { target: { value: '2025-01-01' } });
+    fireEvent.click(trialUi.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => assert.equal(done.length, 3));
+    assert.equal(submitted[3][2].trialStartedOn, '2025-01-01');
+    assert.equal(submitted[3][2].maleFishId, 'f');
+    assert.equal(submitted[3][2].femaleFishId, 'f');
   } finally {
     cleanup();
     dom.window.close();

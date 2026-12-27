@@ -41,6 +41,9 @@ export interface BreedingPair {
   tankId?: string;
   isActive: boolean;
   notes: string;
+  trialStartedOn?: string;
+  trialConfirmedOn?: string;
+  trialNote?: string;
   endedOn?: string;
   endReason?: PairEndReason;
   previousPairId?: string;
