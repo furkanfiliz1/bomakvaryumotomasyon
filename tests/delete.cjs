@@ -83,3 +83,24 @@ test('standalone legacy spawn may be explicitly removed but linked and new event
   assert.ok(state['spawnEvents/new']);
   assert.equal(state['breedingPairs/p'].lastEggCollectedOn, '2026-02-01');
 });
+
+test('bulk legacy cleanup removes only standalone history, preserves stock, new event and linked pair', async () => {
+  const { state, deleteRecords } = harness({
+    'breedingPairs/p': { pairCode: '18', lastEggCollectedOn: '2026-06-01' },
+    'spawnEvents/oldA': { pairId: 'p', date: '2026-01-01' },
+    'spawnEvents/oldB': { pairId: 'p', date: '2026-02-01' },
+    'spawnEvents/stock': { pairId: 'p', date: '2026-03-01' },
+    'spawnEvents/new': { pairId: 'p', schemaVersion: 1, eggCollectedOn: '2026-06-01', fryBatchId: 'new' },
+    'fryBatches/new': { pairId: 'p', spawnEventId: 'new', stage: 'eggs' },
+    'tankStocks/s': { quantity: 40, frySourceIds: ['stock'] },
+  });
+  const failed = await deleteRecords('spawn', ['oldA', 'oldB', 'stock', 'new']);
+  assert.deepEqual([...failed.keys()], ['stock', 'new']);
+  assert.equal(state['spawnEvents/oldA'], undefined);
+  assert.equal(state['spawnEvents/oldB'], undefined);
+  assert.ok(state['spawnEvents/stock']);
+  assert.ok(state['spawnEvents/new']);
+  assert.ok(state['fryBatches/new']);
+  assert.equal(state['tankStocks/s'].quantity, 40);
+  assert.equal(state['breedingPairs/p'].lastEggCollectedOn, '2026-06-01');
+});

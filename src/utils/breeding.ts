@@ -205,3 +205,40 @@ export function pairFryHistory(pairId: string, batches: FryBatch[], events: Spaw
     events: pairEvents.filter((e) => !covered.has(e.id) && !rowIds.has(e.fryBatchId || '')),
   };
 }
+
+/** Legacy documents are displayed independently: no fabricated batches, counts or ages. */
+export function legacyFryRows(
+  events: SpawnEvent[],
+  pairs: BreedingPair[],
+  query = '',
+  period = '',
+  tankFilter: PairTankFilter = '',
+) {
+  const byId = new Map(pairs.map((pair) => [pair.id, pair]));
+  const safeDay = (value: SpawnEvent['date'] | SpawnEvent['createdAt']) => {
+    try {
+      return calendarDay(value);
+    } catch {
+      return '';
+    }
+  };
+  const search = query.trim().toLocaleLowerCase('tr-TR');
+  return events
+    .filter((event) => event.schemaVersion !== 1)
+    .map((event) => ({
+      event,
+      id: event.id,
+      pair: event.pairId ? byId.get(event.pairId) : undefined,
+      day: safeDay(event.eggCollectedOn) || safeDay(event.date) || safeDay(event.createdAt),
+    }))
+    .filter(
+      ({ event, pair, day }) =>
+        (!period || day.startsWith(period)) &&
+        (!tankFilter || (!!pair && matchesPairTank(pair, tankFilter))) &&
+        [event.id, event.pairId, pair?.pairCode, pair?.maleFishName, pair?.femaleFishName, day]
+          .join(' ')
+          .toLocaleLowerCase('tr-TR')
+          .includes(search),
+    )
+    .sort((a, b) => b.day.localeCompare(a.day) || a.id.localeCompare(b.id));
+}

@@ -60,6 +60,7 @@ import {
   batchCount,
   matchesPairTank,
   pairFryHistory,
+  legacyFryRows,
   PairTankFilter,
   countLabels,
   daysSince,
@@ -267,6 +268,8 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   const open = (mode: Mode, pair?: BreedingPair, batch?: FryBatch) =>
     setEditor({ mode, pair, batch, id: breedingService.newId() });
   const legacyEvents = data.events.filter((e) => e.schemaVersion !== 1).length;
+  const legacyRows = legacyFryRows(data.events, data.pairs, query, period, status === 'legacy' ? tankFilter : '');
+  const legacyOnly = view === 'fry' && status === 'legacy';
   if (view === 'work') {
     const rawTasks = productionTasks(data.batches, data.pairs);
     const tasks = (showHandled ? rawTasks : visibleProductionTasks(rawTasks, data.taskStates)).filter((t) =>
@@ -379,7 +382,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
           {error}
         </Alert>
       )}
-      {view === 'fry' && (
+      {view === 'fry' && !legacyOnly && (
         <Alert severity="info" sx={{ mb: 2 }}>
           {data.batches.length} parti yüklendi. Arama, liste ve analiz yalnız yüklenen kayıtları kapsar.
           {hasMore ? (
@@ -393,9 +396,9 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
       )}
       <Workspace
         title={view === 'pairs' ? 'Damızlık çiftler' : 'Yavru takibi'}
-        label={view === 'pairs' ? 'Üretim dönemi' : 'Yumurta alma tarihi'}
+        label={view === 'pairs' ? 'Üretim dönemi' : legacyOnly ? 'Eski kayıt tarihi' : 'Yumurta alma tarihi'}
         loading={loading}
-        count={view === 'pairs' ? pairs.length : batches.length}
+        count={view === 'pairs' ? pairs.length : batches.length + (legacyOnly || !status ? legacyRows.length : 0)}
         action={
           view === 'pairs' ? (
             <Button variant="contained" startIcon={<Add />} onClick={() => open('pair')}>
@@ -417,13 +420,20 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
             singleRow
             query={query}
             setQuery={setQuery}
-            active={Number(!!status) + Number(view === 'pairs' && !!tankFilter)}
+            active={Number(!!status) + Number((view === 'pairs' || legacyOnly) && !!tankFilter)}
             clear={() => {
               setStatus('');
               setTankFilter('');
             }}
           >
-            <select aria-label="Durum" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select
+              aria-label="Durum"
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                if (view === 'fry') setTankFilter('');
+              }}
+            >
               <option value="">Tüm durumlar</option>
               {view === 'pairs'
                 ? [
@@ -434,13 +444,18 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                       Pasif
                     </option>,
                   ]
-                : Object.entries(stages).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
+                : [
+                    ...Object.entries(stages).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    )),
+                    <option key="legacy" value="legacy">
+                      Eski yavrulama kayıtları ({legacyEvents})
+                    </option>,
+                  ]}
             </select>
-            {view === 'pairs' && (
+            {(view === 'pairs' || legacyOnly) && (
               <select
                 aria-label="Tank durumu"
                 value={tankFilter}
@@ -464,25 +479,30 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                     ['Aktif', pairs.filter((p) => p.isActive && !isTrial(p)).length],
                     ['Deneme', pairs.filter((p) => p.isActive && isTrial(p)).length],
                   ]
-                : [
-                    ['Açık parti', listed.length],
-                    [
-                      'Net adet',
-                      listed
-                        .filter((b) => b.countKind === 'exact')
-                        .reduce((n, b) => n + (b.quantity || 0), 0)
-                        .toLocaleString('tr-TR'),
-                    ],
-                    [
-                      'Tahmini adet',
-                      '≈ ' +
+                : legacyOnly
+                  ? [
+                      ['Eski kayıt', legacyRows.length],
+                      ['Silinebilir', legacyRows.filter((r) => !legacyReason(r.event)).length],
+                    ]
+                  : [
+                      ['Açık parti', listed.length],
+                      [
+                        'Net adet',
                         listed
-                          .filter((b) => b.countKind === 'estimated')
+                          .filter((b) => b.countKind === 'exact')
                           .reduce((n, b) => n + (b.quantity || 0), 0)
                           .toLocaleString('tr-TR'),
-                    ],
-                    ['Sayılmamış parti', listed.filter((b) => b.countKind === 'unknown').length],
-                  ]
+                      ],
+                      [
+                        'Tahmini adet',
+                        '≈ ' +
+                          listed
+                            .filter((b) => b.countKind === 'estimated')
+                            .reduce((n, b) => n + (b.quantity || 0), 0)
+                            .toLocaleString('tr-TR'),
+                      ],
+                      ['Sayılmamış parti', listed.filter((b) => b.countKind === 'unknown').length],
+                    ]
             }
           />
         }
@@ -513,29 +533,41 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                   false,
                 ),
               ]
-            : [
-                group('Aşama · parti sayısı', batches, stageName),
-                group(
-                  'Net yavru · tür',
-                  listed.filter((b) => b.countKind === 'exact'),
-                  (b) => b.fishTypeName,
-                  (b) => b.quantity || 0,
-                  false,
-                ),
-                group(
-                  'Tahmini yavru · tür',
-                  listed.filter((b) => b.countKind === 'estimated'),
-                  (b) => b.fishTypeName,
-                  (b) => b.quantity || 0,
-                  false,
-                ),
-              ]
+            : legacyOnly
+              ? [group('Eski kayıt · çift', legacyRows, (row) => row.pair?.pairCode || 'Bilinmiyor')]
+              : [
+                  group('Aşama · parti sayısı', batches, stageName),
+                  group(
+                    'Net yavru · tür',
+                    listed.filter((b) => b.countKind === 'exact'),
+                    (b) => b.fishTypeName,
+                    (b) => b.quantity || 0,
+                    false,
+                  ),
+                  group(
+                    'Tahmini yavru · tür',
+                    listed.filter((b) => b.countKind === 'estimated'),
+                    (b) => b.fishTypeName,
+                    (b) => b.quantity || 0,
+                    false,
+                  ),
+                ]
         }
       >
         {!!legacyEvents && (
           <Alert severity="info" sx={{ mb: 2 }}>
-            {legacyEvents} eski yavrulama kaydı mevcut. Alanları doğrulanana kadar yeni parti ve yaş hesaplarına dahil
-            edilmiyor.
+            {legacyEvents} eski yavrulama kaydı mevcut.
+            {view === 'fry' && !legacyOnly && (
+              <Button
+                size="small"
+                onClick={() => {
+                  setStatus('legacy');
+                  setTankFilter('');
+                }}
+              >
+                Eski kayıtları göster
+              </Button>
+            )}
           </Alert>
         )}
         {view === 'pairs' ? (
@@ -712,8 +744,9 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               </>
             )}
           />
-        ) : (
+        ) : legacyOnly ? null : (
           <RecordTable
+            key={JSON.stringify(['batches', query, status, period])}
             rows={batches}
             columns={[
               ['Parti', (b) => b.id.slice(0, 8)],
@@ -786,6 +819,35 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               </>
             )}
           />
+        )}
+        {view === 'fry' && (legacyOnly || (!status && legacyRows.length > 0)) && (
+          <Box sx={{ mt: legacyOnly ? 0 : 3 }}>
+            <h3>Eski yavrulama kayıtları · {legacyRows.length}</h3>
+            {legacyOnly && period && (
+              <small>Tarihi bilinmeyen kayıtları da görmek için dönem filtresini temizleyin.</small>
+            )}
+            <RecordTable
+              key={JSON.stringify(['legacy', query, status, tankFilter, period])}
+              rows={legacyRows}
+              columns={[
+                ['Çift', (r) => r.pair?.pairCode || 'Bilinmiyor', (r) => r.pair?.pairCode],
+                ['Erkek', (r) => r.pair?.maleFishName || '—'],
+                ['Dişi', (r) => r.pair?.femaleFishName || '—'],
+                ['Çiftin tankı', (r) => (r.pair ? tankName(r.pair.tankId, r.pair.sectionId) : 'Bilinmiyor')],
+                ['Kayıt tarihi', (r) => (r.day ? displayDate(r.day) : 'Bilinmiyor'), (r) => r.day],
+                ['Eski adet', (r) => (typeof r.event.quantity === 'number' ? r.event.quantity : '—')],
+                ['Kayıt', (r) => r.id.slice(0, 8)],
+              ]}
+              actions={(r) => (
+                <RecordActions remove={() => legacyDelete.remove([r.event])} removeReason={legacyReason(r.event)} />
+              )}
+              bulk={{
+                busy: legacyDelete.busy,
+                remove: (rows) => legacyDelete.remove(rows.map((r) => r.event)),
+                reason: (r) => legacyReason(r.event),
+              }}
+            />
+          </Box>
         )}
         <Alert severity="info" sx={{ mt: 2 }}>
           Yavru partileri satış stokundan ayrı izlenir. Satış stokuna aktarım, parti adedini azaltır. Yumurta sayısı ve

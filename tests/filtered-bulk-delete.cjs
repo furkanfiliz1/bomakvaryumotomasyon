@@ -84,3 +84,25 @@ test('select all submits only filtered deletable pairs, including other pages, a
     dom.window.close();
   }
 });
+
+test('legacy fry list filters by actual pair ID, tank, period and search, without including new records', () => {
+  const { load } = store();
+  const { legacyFryRows } = load('src/utils/breeding.ts');
+  const pairs = [
+    { id: 'old', pairCode: 'D1', maleFishName: 'Silver' },
+    { id: 'new', pairCode: 'D1', tankId: 't', maleFishName: 'Silver' },
+  ];
+  const events = [
+    { id: 'a', pairId: 'old', date: '2025-12-20', quantity: 12 },
+    { id: 'b', pairId: 'new', date: '2025-12-21' },
+    { id: 'c', pairId: 'old', schemaVersion: 1, eggCollectedOn: '2026-12-27' },
+    { id: 'd', pairId: 'old' },
+    { id: 'e', pairId: 'missing', date: '2025-12-22' },
+  ];
+  const rows = (query, period, tank) => Array.from(legacyFryRows(events, pairs, query, period, tank), (r) => r.id);
+  assert.deepEqual(rows('', '', ''), ['e', 'b', 'a', 'd']);
+  assert.deepEqual(rows('D1', '2025-12', 'unassigned'), ['a']);
+  assert.deepEqual(rows('Silver', '', 'unassigned'), ['a', 'd']);
+  assert.deepEqual(rows('D1', '2025-12', 'assigned'), ['b']);
+  assert.equal(legacyFryRows(events, pairs).find((r) => r.id === 'd').day, '');
+});

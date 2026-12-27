@@ -354,3 +354,10 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Cüce vatoz, L144 ve nerite salyangoz için ayrı şeffaf WebP görselleri, yavaş dip gezinmesi ve cam üzerinde hareket. Diğer vatoz/salyangoz türleri şimdilik temsili görsel olarak tanımlanır. Balık türleri sayfasında Özel görsel / Benzer görsel / Görsel yok filtreleri ve katalog sayıları eklenir.
 - Canlı Firebase kayıtlarına müdahale edilmedi. Gerçek tarayıcı/WebGL ve fiziksel cihaz kontrolü yapılamadı.
 - Güncel dalın analiz testi de birleştirildi; JSDOM'daki Map yayılımı için test transpile hedefi ES2022 ve DocumentFragment tanımlandı. 121 otomatik test başarılı; TypeScript ve lint başarılı.
+
+## 27 Aralık · Eski yavrulama kayıtlarını listeden toplu silme
+- Yavru Takibi'nde Eski kayıtları göster kısayolu ve Eski yavrulama kayıtları durum filtresi. Eski spawn belgeleri yeni partilerden ayrı tablo ve seçim kümesinde; çift, tür, çiftin güncel tankı, varsa eski tarih/adet ve belge kimliği görünür.
+- Eski kayıt görünümünde tankı atanmış/atanmamış çift filtresi, arama ve dönem süzgeci birlikte çalışır. Tüm dönemlerde tarihsiz kayıtlar da görünür; çift ataması bilinmeyen olaylar atanmamış çift sayılmaz.
+- Tümünü seç, filtrelenmiş tüm sayfalardaki yalnız silinebilir eski olayları kapsar. Mevcut spawn silme servisi ve onay kullanılır; yeni partiler, stokla veya yavru hareketiyle bağlı olaylar ve mevcut çiftler silinmez. Testler filtre ve stok/parti korumalarını doğrular. Canlı veriye yazılmadı.
+- Gerçek tarayıcı ve fiziksel mobil cihaz kontrolü Chromium ikili dosyası eksikliği nedeniyle yapılamadı.
+- 123 otomatik test başarılı.
