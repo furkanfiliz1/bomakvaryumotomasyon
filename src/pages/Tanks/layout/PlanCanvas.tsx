@@ -1,7 +1,7 @@
 import { displayGroup, displayFishCount, displaySizeFactor, rackOccupancy } from '../../../utils/layoutOccupancy';
 import { fishSprite } from './fishSprites';
 import { rackTop } from '../../../utils/shelves';
-import { useEffect, useRef, useState, PointerEvent, CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, PointerEvent, CSSProperties } from 'react';
 import type { Plan, Point, Room, Rack, Placement, Floor } from '../../../types/layout';
 import { extent, local, wallSegments, rackRemainingWidth } from '../../../utils/layout';
 import { partitions, sectionName, initialPartitions } from '../../../utils/partitions';
@@ -102,6 +102,7 @@ export default function PlanCanvas({
   insert,
 }: Props) {
   const svg = useRef<SVGSVGElement>(null);
+  const clipPrefix = 'aq-swim-' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
   useEffect(() => {
     const node = svg.current;
     const stop = (e: WheelEvent) => e.preventDefault();
@@ -565,7 +566,7 @@ export default function PlanCanvas({
                 </g>
               );
             })}
-            {tanks.map((t) => {
+            {tanks.map((t, tankIndex) => {
               const ref = live.find((a) => a.id === t.id);
               const segments = ref ? partitions(ref) : initialPartitions(t.initialCompartments);
               let x = 0;
@@ -580,6 +581,9 @@ export default function PlanCanvas({
                         s.tankId === t.id && seg.slots.includes(s.sectionId || 'main') && (s.unknown || s.quantity > 0),
                     );
                     const size = Math.min(14 * scale, w / 5, t.h * 0.25);
+                    const clipId = clipPrefix + '-' + tankIndex + '-' + segIndex;
+                    const inset = Math.min(1, w * 0.08, t.h * 0.08);
+                    const waterBottom = t.h * (groups.length > 1 ? 0.64 : 0.69);
                     return (
                       <g key={seg.id} data-object={t.id} data-slot={seg.id} cursor="pointer">
                         <rect
@@ -646,70 +650,107 @@ export default function PlanCanvas({
                             />
                           </g>
                         )}
-                        {groups.slice(0, 5).flatMap((stock, gi) => {
-                          const sample = displayFishCount(
-                            stock,
-                            groups.length,
-                            Math.max(10, Math.min(24, Math.floor(480 / Math.max(1, tanks.length)))),
-                          );
-                          const sprite = fishSprite(stock.fishTypeName, stock.categoryName, allowTestMascot);
-                          return Array.from({ length: sample }, (_, fi) => {
-                            const fraction = ((fi + 0.5) / sample + gi * 0.13) % 1;
-                            const fw = Math.min(
-                                w * 0.2,
-                                t.h * 0.4,
-                                Math.min(w * 0.16, t.h * 0.31, 14) * displaySizeFactor(stock),
-                              ),
-                              fh = Math.min(t.h * 0.3, fw / (sprite?.aspect || 1.6));
-                            const fx = start + fw / 2 + fraction * Math.max(0, w - fw * 2),
-                              fy = t.h * (0.17 + ((fi + gi * 2) % 4) * 0.1);
-                            const style = {
-                              '--aq-swim-from': Math.max(start + fw / 2 - fx, -w * 0.36) + 'px',
-                              '--aq-swim-to': Math.min(start + w - fw / 2 - fx, w * 0.36) + 'px',
-                              '--aq-swim-y': t.h * (0.035 + (fi % 4) * 0.007) + 'px',
-                              animationDuration: 22 + ((fi + gi * 2) % 6) * 2.6 + 's',
-                              animationDelay: -(fi * 3.73 + gi * 5.1) + 's',
-                              animationPlayState: swimming ? 'running' : 'paused',
-                            } as CSSProperties;
-                            const [l, b, r, top] = sprite?.uv || [0, 0, 1, 1];
-                            const aw = sprite?.atlas === 'fahris' ? 1 : 1024,
-                              ah = sprite?.atlas === 'fahris' ? 1 : 512;
-                            return (
-                              <g key={stock.id + ':' + fi} className="aq-front-fish" style={style} pointerEvents="none">
-                                <g className="aq-front-fish-turn">
-                                  {!sprite ? (
-                                    <g fill="#e2d39a">
-                                      <ellipse cx={fx} cy={fy} rx={fw * 0.35} ry={fh * 0.35} />
-                                      <path
-                                        d={`M ${fx + fw * 0.25} ${fy} l ${fw * 0.25} ${-fh * 0.35} v ${fh * 0.7} z`}
-                                      />
-                                    </g>
-                                  ) : (
-                                    <svg
-                                      x={fx - fw / 2}
-                                      y={fy - fh / 2}
-                                      width={fw}
-                                      height={fh}
-                                      viewBox={`${l * aw} ${(1 - top) * ah} ${(r - l) * aw} ${(top - b) * ah}`}
-                                      overflow="hidden"
-                                    >
-                                      <image
-                                        href={
-                                          assetBase +
-                                          'assets/fish/' +
-                                          sprite.atlas +
-                                          (sprite.atlas === 'fahris' ? '.png' : '.webp')
-                                        }
-                                        width={aw}
-                                        height={ah}
-                                      />
-                                    </svg>
-                                  )}
-                                </g>
-                              </g>
+                        <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
+                          <rect
+                            x={start + inset}
+                            y={inset}
+                            width={Math.max(0, w - inset * 2)}
+                            height={Math.max(0, waterBottom - inset)}
+                          />
+                        </clipPath>
+                        <g clipPath={'url(#' + clipId + ')'} data-swim-area={seg.id} pointerEvents="none">
+                          {groups.slice(0, 5).flatMap((stock, gi) => {
+                            const sample = displayFishCount(
+                              stock,
+                              groups.length,
+                              Math.max(10, Math.min(24, Math.floor(480 / Math.max(1, tanks.length)))),
                             );
-                          });
-                        })}
+                            const sprite = fishSprite(stock.fishTypeName, stock.categoryName, allowTestMascot);
+                            return Array.from({ length: sample }, (_, fi) => {
+                              const fraction = ((fi + 0.5) / sample + gi * 0.13) % 1;
+                              const fw = Math.min(
+                                  w * 0.2,
+                                  t.h * 0.4,
+                                  Math.min(w * 0.16, t.h * 0.31, 14) * displaySizeFactor(stock),
+                                ),
+                                fh = Math.min(t.h * 0.3, fw / (sprite?.aspect || 1.6));
+                              const low = start + inset + fw / 2,
+                                high = start + w - inset - fw / 2,
+                                fx = low + fraction * Math.max(0, high - low),
+                                bob = t.h * (0.035 + (fi % 4) * 0.007),
+                                topY = inset + fh / 2 + bob,
+                                bottomY = waterBottom - fh / 2 - bob,
+                                fy = topY + (((fi + gi * 2) % 4) / 3) * Math.max(0, bottomY - topY);
+                              const style = {
+                                '--aq-swim-from': Math.max(low - fx, -w * 0.36) + 'px',
+                                '--aq-swim-to': Math.min(high - fx, w * 0.36) + 'px',
+                                '--aq-swim-y': bob + 'px',
+                                animationDuration: 22 + ((fi + gi * 2) % 6) * 2.6 + 's',
+                                animationDelay: -(fi * 3.73 + gi * 5.1) + 's',
+                                animationPlayState: swimming ? 'running' : 'paused',
+                              } as CSSProperties;
+                              const [l, b, r, top] = sprite?.uv || [0, 0, 1, 1];
+                              const standalone = sprite?.atlas === 'fahris' || sprite?.atlas === 'gold';
+                              const aw = standalone ? 1 : 1024,
+                                ah = standalone ? 1 : 512;
+                              return (
+                                <g
+                                  key={stock.id + ':' + fi}
+                                  className="aq-front-fish"
+                                  style={style}
+                                  pointerEvents="none"
+                                >
+                                  <svg
+                                    x={fx - fw / 2}
+                                    y={fy - fh / 2}
+                                    width={fw}
+                                    height={fh}
+                                    viewBox={`0 0 ${fw} ${fh}`}
+                                    overflow="hidden"
+                                  >
+                                    <g
+                                      className="aq-front-fish-turn"
+                                      style={{
+                                        animationDuration: style.animationDuration,
+                                        animationDelay: style.animationDelay,
+                                        animationPlayState: style.animationPlayState,
+                                      }}
+                                    >
+                                      {!sprite ? (
+                                        <g fill="#e2d39a">
+                                          <ellipse cx={fw / 2} cy={fh / 2} rx={fw * 0.35} ry={fh * 0.35} />
+                                          <path
+                                            d={`M ${fw * 0.75} ${fh / 2} l ${fw * 0.25} ${-fh * 0.35} v ${fh * 0.7} z`}
+                                          />
+                                        </g>
+                                      ) : (
+                                        <svg
+                                          x={0}
+                                          y={0}
+                                          width={fw}
+                                          height={fh}
+                                          viewBox={`${l * aw} ${(1 - top) * ah} ${(r - l) * aw} ${(top - b) * ah}`}
+                                          overflow="hidden"
+                                        >
+                                          <image
+                                            href={
+                                              assetBase +
+                                              'assets/fish/' +
+                                              sprite.atlas +
+                                              (sprite.atlas === 'fahris' ? '.png' : '.webp')
+                                            }
+                                            width={aw}
+                                            height={ah}
+                                          />
+                                        </svg>
+                                      )}
+                                    </g>
+                                  </svg>
+                                </g>
+                              );
+                            });
+                          })}
+                        </g>
                         <rect
                           x={start + 0.7}
                           y={t.h * (groups.length > 1 ? 0.64 : 0.69)}

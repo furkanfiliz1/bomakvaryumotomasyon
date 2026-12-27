@@ -97,3 +97,10 @@ export function rackLabelPlacement(
     height,
   };
 }
+
+// Constrain the entire fish, not only its centre; reduce wave amplitude before gliding into glass.
+export function swimAxis(center: number, amplitude: number, wave: number, span: number, halfExtent: number) {
+  const limit = Math.max(0, span / 2 - halfExtent - 0.4);
+  const origin = Math.max(-limit, Math.min(limit, center));
+  return origin + Math.min(amplitude, Math.max(0, limit - Math.abs(origin))) * Math.max(-1, Math.min(1, wave));
+}

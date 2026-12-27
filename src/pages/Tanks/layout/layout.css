@@ -847,8 +847,8 @@
   animation-iteration-count: infinite;
   animation-play-state: inherit;
   animation-timing-function: ease-in-out;
-  transform-box: fill-box;
-  transform-origin: center;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
 }
 /* A full lap: rightward and leftward glides with a small vertical arc and a turn at each endpoint. */
 @keyframes aq-front-swim {

@@ -5,7 +5,13 @@ import { wallSegments, extent } from '../../../utils/layout';
 import { moveWalk, walkable, walkSpawn, rackViewpoint } from '../../../utils/walkNavigation';
 import { partitions, sectionName, initialPartitions } from '../../../utils/partitions';
 import { fishSprite } from './fishSprites';
-import { displayGroup, displayFishCount, displaySizeFactor, rackLabelPlacement } from '../../../utils/layoutOccupancy';
+import {
+  displayGroup,
+  displayFishCount,
+  displaySizeFactor,
+  rackLabelPlacement,
+  swimAxis,
+} from '../../../utils/layoutOccupancy';
 
 export function mountScene(canvas, props) {
   const { plan, room } = props();
@@ -358,7 +364,8 @@ export function mountScene(canvas, props) {
         for (const s of rows.slice(0, 5)) {
           const name = s.fishTypeName || '';
           const sprite = fishSprite(name, s.categoryName, allowTestMascot);
-          const tall = sprite?.atlas === 'angelfish' || /silver|melek|marble|pinoy|angel/i.test(name);
+          const tall =
+            sprite?.atlas === 'angelfish' || sprite?.atlas === 'gold' || /silver|melek|marble|pinoy|angel/i.test(name);
           const color = tall
             ? 0xffe8ba
             : /sarı|gold/i.test(name)
@@ -435,7 +442,7 @@ export function mountScene(canvas, props) {
     }
   }
   const loader = new T.TextureLoader();
-  for (const atlas of ['angelfish', 'cichlids', ...(allowTestMascot ? ['fahris'] : [])]) {
+  for (const atlas of ['angelfish', 'cichlids', 'gold', ...(allowTestMascot ? ['fahris'] : [])]) {
     loader.load(
       import.meta.env.BASE_URL + 'assets/fish/' + atlas + (atlas === 'fahris' ? '.png' : '.webp'),
       (texture) => {
@@ -485,17 +492,19 @@ export function mountScene(canvas, props) {
           size = Math.min(6 * sizeFactor, width * 0.135, h * 0.205, d * 0.25),
           swimX = width * (dense ? Math.min(0.15, 0.43 - Math.abs(lane)) : 0.29),
           swimY = h * (dense ? 0.05 : 0.14),
-          swimZ = d * (dense ? 0.12 : 0.19),
-          posX = lane * width + Math.sin(t) * swimX,
-          posY = verticalLane * h + Math.sin(t * 1.75 + phase) * swimY,
-          posZ = depthLane * d + Math.cos(t) * swimZ;
+          swimZ = d * (dense ? 0.12 : 0.19);
+        const position = (halfW, halfH, centerY = 0) => [
+          swimAxis(lane * width, swimX, Math.sin(t), width, halfW),
+          swimAxis(verticalLane * h + centerY, swimY, Math.sin(t * 1.75 + phase), h, halfH),
+          swimAxis(depthLane * d, swimZ, Math.cos(t), d, halfW),
+        ];
         if (spriteMesh) {
           const maxW = Math.min(16 * sizeFactor, width * 0.29, h * 0.48 * sprite.aspect, d * 0.6);
           const maxH = maxW / sprite.aspect;
           const yaw = Math.atan2(-Math.sin(t) * swimZ, -Math.cos(t) * swimX);
           const world = local
             .clone()
-            .multiply(new T.Matrix4().makeTranslation(posX, -h * 0.035 + posY, posZ))
+            .multiply(new T.Matrix4().makeTranslation(...position(maxW / 2, maxH / 2, -h * 0.035)))
             .multiply(new T.Matrix4().makeRotationY(yaw + Math.sin(t * 6) * 0.07))
             .scale(new T.Vector3(maxW, maxH, 1));
           spriteMesh.setMatrixAt(i, world);
@@ -505,7 +514,7 @@ export function mountScene(canvas, props) {
         const a = Math.atan2(-0.24 * Math.sin(t), Math.cos(t));
         const world = local
           .clone()
-          .multiply(new T.Matrix4().makeTranslation(posX, posY, posZ))
+          .multiply(new T.Matrix4().makeTranslation(...position(size * 1.7, size * 1.2)))
           .multiply(new T.Matrix4().makeRotationY(-a))
           .scale(new T.Vector3(size, size, size));
         const bh = tall ? 1.05 : 0.56;

@@ -1,7 +1,7 @@
-export type FishAtlas = 'angelfish' | 'cichlids' | 'fahris';
+export type FishAtlas = 'angelfish' | 'cichlids' | 'gold' | 'fahris';
 export type FishSprite = { atlas: FishAtlas; cell: number; aspect: number; uv: [number, number, number, number] };
 
-const bounds: Record<Exclude<FishAtlas, 'fahris'>, number[][]> = {
+const bounds: Record<Exclude<FishAtlas, 'fahris' | 'gold'>, number[][]> = {
   angelfish: [
     [26, 5, 221, 247],
     [10, 7, 243, 250],
@@ -30,7 +30,7 @@ const normalize = (name = '') =>
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/ı/g, 'i');
 
-function sprite(atlas: Exclude<FishAtlas, 'fahris'>, cell: number): FishSprite {
+function sprite(atlas: Exclude<FishAtlas, 'fahris' | 'gold'>, cell: number): FishSprite {
   const [l, t, r, b] = bounds[atlas][cell];
   const x = (cell % 4) * 256,
     y = Math.floor(cell / 4) * 256;
@@ -52,6 +52,9 @@ export function fishSprite(name?: string, category?: string, allowTestMascot = f
     c = normalize(category);
   if (allowTestMascot && n.trim() === 'fahris') return { atlas: 'fahris', cell: 0, aspect: 1.5, uv: [0, 0, 1, 1] };
   const veil = /\btul\b|veil/.test(n);
+  const angel = /melek|angel/.test(n + ' ' + c);
+  if ((angel && /\b(gold|golden|altin)\b/.test(n)) || (!c && /^(gold|golden)(?: tul| veil)?$/.test(n)))
+    return { atlas: 'gold', cell: 0, aspect: 1, uv: [0, 0, 1, 1] };
   if (/demasoni/.test(n)) return sprite('cichlids', 4);
   if (/iceman|ice man/.test(n)) return sprite('cichlids', 5);
   if (/maswa|duboisi/.test(n)) return sprite('cichlids', 6);

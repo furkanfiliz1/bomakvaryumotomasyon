@@ -147,9 +147,26 @@ test('fish mode allows tank selection and double click while dragging only pans 
     assert.equal(swimmers.length, 2);
     assert.ok(parseFloat(swimmers[0].style.animationDuration) >= 20);
     assert.ok(swimmers[0].querySelector('.aq-front-fish-turn'));
+    const swimmingArea = swimmers[0].closest('[data-swim-area]');
+    assert.ok(swimmingArea);
+    const clipId = swimmingArea.getAttribute('clip-path').slice(5, -1);
+    const clip = container.querySelector('[id="' + clipId + '"]');
+    assert.ok(clip);
+    assert.equal(clip.tagName.toLowerCase(), 'clippath');
+    assert.ok(Number(clip.querySelector('rect').getAttribute('width')) < tank.w / 4);
+    assert.equal(swimmers[0].querySelector('.aq-front-fish-turn').style.animationPlayState, 'running');
+
     assert.equal(swimmers[0].style.animationPlayState, 'running');
     fireEvent.click(getByRole('button', { name: 'Hareketi durdur' }));
     assert.equal(swimmers[0].style.animationPlayState, 'paused');
+    assert.equal(swimmers[0].querySelector('.aq-front-fish-turn').style.animationPlayState, 'paused');
+    rerender(
+      React.createElement(PlanCanvas, {
+        ...props,
+        stocks: [{ ...props.stocks[0], fishTypeName: 'Gold', categoryName: 'Melek' }],
+      }),
+    );
+    assert.ok(container.querySelector('image[href$="/gold.webp"]'));
     rerender(React.createElement(PlanCanvas, { ...props, view: 'plan' }));
     assert.equal(container.querySelectorAll('[data-occupancy-segment="full"]').length, 1);
     assert.equal(container.querySelectorAll('[data-occupancy-segment="empty"]').length, 4);

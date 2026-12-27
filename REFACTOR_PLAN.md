@@ -292,3 +292,8 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Stok kartındaki silme ikonu yalnız seçilen yanlış stok miktarını düşürür; sıfırlanan belge geçmiş kimliğiyle korunur. Ölüm, satış ve alış oluşturulmaz; düzeltme tankMovements kaydına yazılır. Sayılmamış grup da kaldırılabilir. Çift kartı mevcut silme kısıtlarıyla yalnız bağlantısız yanlış çiftin kaldırılmasını sağlar.
 - TextField etiketinin boş/dolu/fokus dönüşümü kaldırıldı ve etiket sabit dış konuma alındı. Önden görünümde temsili örnek sayısı en fazla 24, 3D'de en fazla 30 (sahne bütçesine göre daha az). Daha uzun, kavisli yüzme ve dönüş yönü eklendi; gerçek stok miktarı etikette korunuyor. Ön görünümde çoklu grup satırları üst üste binmez.
 - 103 otomatik test (tek transaction, tekrar deneme, fiyat/çift çakışması, stok düzeltmesi, çoklu form etkileşimi dahil). Firebase üzerinde çalışma yapılmadı; gerçek tarayıcı/WebGL ve fiziksel cihaz kontrolü Chromium kurulum eksikliği nedeniyle yapılmadı. Hızlı seçim kutuları kullanıcı isteğiyle yalnız tasarım görüşmesi aşamasındadır.
+
+## 27 Aralık · Gold melek ve yüzme sınırları
+- Yeni şeffaf 512×512 WebP Gold melek görseli; beyaz gövde, altın sarı kafa, açık yüzgeçler. Gold/Golden/Altın Melek isimleri 2D ön ve 3D görünümlerinde bu görsele bağlanır; mevcut görseller değişmez.
+- Önden görünümde her tank bölümünün su alanı ayrı SVG clipPath ile sınırlandı, ayna dönüşü balığın kendi viewport merkezinde. 3D yüzme eksenleri, gövde ölçüsü ve cam payı dahil edilerek genlik sınırlandırılıyor.
+- Otomatik testlerde görsel eşleşmesi, clipPath ve her eksenin sınırı kontrol edildi. Gerçek tarayıcı/WebGL ve fiziksel cihaz doğrulaması yapılmadı; Firebase'e yazılmadı.
