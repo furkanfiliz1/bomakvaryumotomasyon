@@ -361,3 +361,9 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Tümünü seç, filtrelenmiş tüm sayfalardaki yalnız silinebilir eski olayları kapsar. Mevcut spawn silme servisi ve onay kullanılır; yeni partiler, stokla veya yavru hareketiyle bağlı olaylar ve mevcut çiftler silinmez. Testler filtre ve stok/parti korumalarını doğrular. Canlı veriye yazılmadı.
 - Gerçek tarayıcı ve fiziksel mobil cihaz kontrolü Chromium ikili dosyası eksikliği nedeniyle yapılamadı.
 - 123 otomatik test başarılı.
+
+## 27 Aralık · Stok analizinde tür bazlı tahmini satış değeri
+- Stok yönetimi Analiz bölümüne net sayım ve tahmini sayım stokları için ayrı tür bazlı tahmini satış değeri kartları eklendi. Her stok grubunun gerçek kayıtlı birim tahmini fiyatı kendi adediyle çarpılıp türe göre birleştirilir. Üretim damızlığı, bilinmeyen adet ve fiyatı olmayan/parasal değeri sıfır gruplar dışarıda kalır. Satışa ayrılmış damızlık boyundakiler dahil edilir.
+- Kartın sağ üstündeki toplam ilk beş değil tüm filtrelenmiş türleri kapsar; Daha fazla drawer'ında da gösterilir. Ortak analiz bileşeninde toplam opt-in; diğer kartlara yeni toplam eklenmedi. Mevcut filtreler ve dönem korunur. Canlı veriye yazılmadı.
+- Hedefli DOM ve hesap testleri başarılı. Gerçek tarayıcı/telefon kontrolü Chromium ikili dosyası bulunamadığından yapılamadı.
+- 124 otomatik test başarılı.

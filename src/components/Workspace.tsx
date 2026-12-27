@@ -65,7 +65,7 @@ export function Summary({ items }: { items: [string, ReactNode][] }) {
     </div>
   );
 }
-type Series = { title: string; data: [string, number][]; currency: boolean };
+type Series = { title: string; data: [string, number][]; currency: boolean; showTotal?: boolean };
 export function group<T>(
   title: string,
   rows: T[],
@@ -108,6 +108,21 @@ function BreakdownRows({ data, currency, limit }: Omit<Series, 'title'> & { limi
   );
 }
 
+function BreakdownTotal({ series }: { series: Series }) {
+  if (!series.showTotal) return null;
+  const total = series.data.reduce((sum, [, value]) => sum + value, 0);
+  return (
+    <Box sx={{ ml: 'auto', textAlign: 'right', whiteSpace: 'nowrap' }} aria-label="Toplam">
+      <Typography variant="caption" color="text.secondary" display="block">
+        Toplam
+      </Typography>
+      <Typography variant="subtitle1" fontWeight={700} color="primary.main">
+        {series.currency ? formatTurkishCurrency(total) : total.toLocaleString('tr-TR')}
+      </Typography>
+    </Box>
+  );
+}
+
 export function Breakdown({ series }: { series: Series[] }) {
   const [selected, setSelected] = useState('');
   const [open, setOpen] = useState(false);
@@ -115,22 +130,25 @@ export function Breakdown({ series }: { series: Series[] }) {
   return (
     <>
       <div className="bom-charts">
-        {series.map(({ title, data, currency }) => (
-          <Paper key={title} sx={{ p: 2.5, minWidth: 0 }}>
-            <Typography variant="h6" mb={2}>
-              {title}
-            </Typography>
-            {!data.length && <Typography color="text.secondary">Bu seçimde kayıt yok.</Typography>}
-            <BreakdownRows data={data} currency={currency} limit={PREVIEW_COUNT} />
-            {data.length > PREVIEW_COUNT && (
+        {series.map((item) => (
+          <Paper key={item.title} sx={{ p: 2.5, minWidth: 0 }}>
+            <Box display="flex" alignItems="flex-start" justifyContent="space-between" flexWrap="wrap" gap={1} mb={2}>
+              <Typography variant="h6" sx={{ flex: '1 1 160px', minWidth: 0 }}>
+                {item.title}
+              </Typography>
+              <BreakdownTotal series={item} />
+            </Box>
+            {!item.data.length && <Typography color="text.secondary">Bu seçimde kayıt yok.</Typography>}
+            <BreakdownRows data={item.data} currency={item.currency} limit={PREVIEW_COUNT} />
+            {item.data.length > PREVIEW_COUNT && (
               <Button
-                aria-label={`${title}: daha fazla`}
+                aria-label={`${item.title}: daha fazla`}
                 onClick={() => {
-                  setSelected(title);
+                  setSelected(item.title);
                   setOpen(true);
                 }}
               >
-                Daha fazla ({data.length - PREVIEW_COUNT})
+                Daha fazla ({item.data.length - PREVIEW_COUNT})
               </Button>
             )}
           </Paper>
@@ -149,13 +167,17 @@ export function Breakdown({ series }: { series: Series[] }) {
               alignItems="center"
               justifyContent="space-between"
               gap={1}
+              flexWrap={detail.showTotal ? 'wrap' : 'nowrap'}
               py={2}
               position="sticky"
               top={0}
               bgcolor="background.paper"
               zIndex={1}
             >
-              <Typography variant="h6">{detail.title}</Typography>
+              <Typography variant="h6" sx={{ flex: detail.showTotal ? '1 1 140px' : undefined, minWidth: 0 }}>
+                {detail.title}
+              </Typography>
+              <BreakdownTotal series={detail} />
               <IconButton aria-label="Kapat" onClick={() => setOpen(false)}>
                 <Close />
               </IconButton>

@@ -31,13 +31,16 @@ test('long analysis lists show five rows and open the full list in a drawer', ()
   const { Breakdown, group } = module.exports;
   const rows = Array.from({ length: 7 }, (_, i) => i + 1);
   const series = [
-    group(
-      'Uzun',
-      rows,
-      (n) => 'Tür ' + n,
-      (n) => n,
-      false,
-    ),
+    {
+      ...group(
+        'Uzun',
+        rows,
+        (n) => 'Tür ' + n,
+        (n) => n,
+        true,
+      ),
+      showTotal: true,
+    },
     group(
       'Kısa',
       rows.slice(0, 5),
@@ -49,12 +52,14 @@ test('long analysis lists show five rows and open the full list in a drawer', ()
   try {
     render(React.createElement(Breakdown, { series }));
     assert.ok(screen.getByText('Tür 3'));
+    assert.equal(within(screen.getByLabelText('Toplam')).getByText('28').textContent, '28');
     assert.equal(screen.queryByText('Tür 2'), null);
     assert.equal(screen.queryByRole('button', { name: 'Kısa: daha fazla' }), null);
     fireEvent.click(screen.getByRole('button', { name: 'Uzun: daha fazla' }));
     const drawer = within(screen.getByRole('dialog', { name: 'Uzun' }));
     assert.equal(drawer.getAllByText(/^Tür \d$/).length, 7);
     assert.ok(drawer.getByRole('button', { name: 'Kapat' }));
+    assert.equal(within(drawer.getByLabelText('Toplam')).getByText('28').textContent, '28');
   } finally {
     cleanup();
     dom.window.close();

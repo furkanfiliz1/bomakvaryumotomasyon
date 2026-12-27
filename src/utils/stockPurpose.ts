@@ -17,3 +17,14 @@ export function includedInSaleValue(stock: { purpose?: StockPurpose }) {
 export function estimatedSaleValue(stock: Pick<TankStock, 'purpose' | 'quantity' | 'estimatedPrice' | 'unknown'>) {
   return includedInSaleValue(stock) && !stock.unknown ? stock.quantity * (stock.estimatedPrice || 0) : 0;
 }
+
+// Price estimates remain separate by count certainty. Unknown counts and production stock have no sale valuation.
+export function saleValueRowsByCount<
+  T extends Pick<TankStock, 'purpose' | 'quantity' | 'estimatedPrice' | 'unknown' | 'estimated'>,
+>(stocks: T[]) {
+  const pricedRows = stocks.filter((stock) => estimatedSaleValue(stock) > 0);
+  return {
+    exact: pricedRows.filter((stock) => !stock.estimated),
+    estimated: pricedRows.filter((stock) => !!stock.estimated),
+  };
+}

@@ -130,3 +130,33 @@ test('production broodstock cannot receive a fry batch as a sale stock target', 
   assert.equal(state['fryBatches/batch'].quantity, 10);
   assert.equal(state['tankStocks/s'].quantity, 40);
 });
+
+test('sale valuation groups keep known counts apart and exclude production, unpriced and unknown stocks', () => {
+  const { utils } = fixture();
+  const stocks = [
+    { id: 'silver', fishTypeName: 'Silver', quantity: 10, estimatedPrice: 25 },
+    { id: 'silver-large', fishTypeName: 'Silver', quantity: 2, estimatedPrice: 50 },
+    { id: 'estimated', fishTypeName: 'Silver', estimated: true, quantity: 20, estimatedPrice: 10 },
+    { id: 'breeder', purpose: 'breeding', quantity: 2, estimatedPrice: 500 },
+    { id: 'unknown', unknown: true, estimated: true, quantity: 100, estimatedPrice: 25 },
+    { id: 'unpriced', quantity: 100 },
+    { id: 'sale-adult', purpose: 'sale', grade: 'Damızlık', quantity: 2, estimatedPrice: 100 },
+  ];
+  const { exact, estimated } = utils.saleValueRowsByCount(stocks);
+  assert.deepEqual(
+    Array.from(exact, (x) => x.id),
+    ['silver', 'silver-large', 'sale-adult'],
+  );
+  assert.deepEqual(
+    Array.from(estimated, (x) => x.id),
+    ['estimated'],
+  );
+  assert.equal(
+    exact.reduce((n, x) => n + utils.estimatedSaleValue(x), 0),
+    550,
+  );
+  assert.equal(
+    estimated.reduce((n, x) => n + utils.estimatedSaleValue(x), 0),
+    200,
+  );
+});
