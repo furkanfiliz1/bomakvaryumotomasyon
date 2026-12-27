@@ -39,6 +39,10 @@ test('global cart survives route changes and reload, edits per-tank lines, and r
     estimatedPrice: 25,
     estimated: i === 0,
   }));
+  const legacyTank = { id: 'old', name: 'Eski Beta', archived: true, legacyOpen: true, isActive: false };
+  const archivedStocks = [
+    { ...stocks[0], id: 'old-stock', tankId: 'old', tankName: 'Eski Beta', fishTypeName: 'Beta', estimated: false },
+  ];
   const sent = [];
   let nextId = 0;
   const mod = { exports: {} };
@@ -70,7 +74,7 @@ test('global cart survives route changes and reload, edits per-tank lines, and r
     if (name.endsWith('/tankService'))
       return {
         watchInventory: (ready) => {
-          ready({ tanks, stocks });
+          ready({ tanks: [...tanks, legacyTank], stocks, archivedStocks });
           return () => {};
         },
       };
@@ -103,6 +107,7 @@ test('global cart survives route changes and reload, edits per-tank lines, and r
       null,
       h('span', null, 'Oda ' + tank),
       h('button', { onClick: () => cart.openStock(tank === 'FF69' ? 's1' : 's2') }, 'Sat'),
+      h('button', { onClick: () => cart.openLegacyStock('old-stock') }, 'Eski stok sat'),
       h('span', null, 'Sepette ' + cart.reserved('s1')),
     );
   };
@@ -158,6 +163,21 @@ test('global cart survives route changes and reload, edits per-tank lines, and r
     assert.equal(JSON.stringify(sent[1].data), JSON.stringify(sent[0].data));
     await waitFor(() => assert.equal(JSON.parse(sessionStorage.getItem('test-cart')).lines.length, 0));
     await waitFor(() => assert.ok(screen.getByText('Oda FF72')));
+    fireEvent.click(screen.getByRole('button', { name: 'Eski stok sat' }));
+    await waitFor(() => screen.getByLabelText('Adet'));
+    fireEvent.change(screen.getByLabelText('Adet'), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sepete ekle', exact: true }));
+    await waitFor(() => assert.equal(JSON.parse(sessionStorage.getItem('test-cart')).lines[0]?.legacyStock, true));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sat', exact: true }));
+    const oldDrawer = within(await screen.findByRole('dialog', { name: 'Satış sepeti' }));
+    assert.ok(await oldDrawer.findByText(/Eski ve güncel stok satışlarını ayrı kaydedin/));
+    assert.equal(oldDrawer.getByLabelText('Tank / balık ara').querySelector('option[value="s2"]'), null);
+    fireEvent.change(oldDrawer.getByLabelText('Müşteri'), { target: { value: 'c' } });
+    fireEvent.click(oldDrawer.getByRole('button', { name: 'Satışı tamamla' }));
+    await waitFor(() => assert.equal(sent.length, 3));
+    assert.equal(sent[2].data.items[0].legacyStock, true);
+    assert.equal(sent[2].data.items[0].tankId, 'old');
+    assert.equal(sent[2].data.items[0].quantity, 4);
   } finally {
     cleanup();
     dom.window.close();

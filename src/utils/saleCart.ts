@@ -20,7 +20,7 @@ export type CartLine = Required<
     | 'unitCost'
   >
 > &
-  CartInputs & { id: string; estimated: boolean; inventoryId?: string };
+  CartInputs & { id: string; estimated: boolean; inventoryId?: string; legacyStock?: boolean };
 export type PendingSale = { id: string; data: Omit<SaleFormData, 'date'> & { date: string } };
 export type SaleCartDraft = {
   lines: CartLine[];
@@ -65,20 +65,21 @@ export const cartReserved = (lines: CartLine[], stockId: string, exceptId?: stri
     .filter((line) => line.stockId === stockId && line.id !== exceptId)
     .reduce((sum, line) => sum + line.quantity + line.gift, 0);
 
-export function cartStockAvailable(stock: TankStock, tanks: Tank[]) {
+export function cartStockAvailable(stock: TankStock, tanks: Tank[], legacy = false) {
   const tank = tanks.find((t) => t.id === stock.tankId);
   return (
     !!stock.id &&
-    !!tank?.isActive &&
-    !tank.archived &&
-    tank.inventoryId === stock.inventoryId &&
+    !!tank &&
+    (legacy
+      ? !!tank.legacyOpen && !!tank.archived && !tank.inventoryId && !stock.inventoryId
+      : tank.isActive && !tank.archived && tank.inventoryId === stock.inventoryId) &&
     !!resolveSection(tank, stock.sectionId || 'main') &&
     !stock.unknown &&
     stock.quantity > 0
   );
 }
-export function makeCartLine(stock: TankStock, tank: Tank, inputs: CartInputs, id: string): CartLine {
-  if (!cartStockAvailable(stock, [tank])) throw Error('Stok satış için uygun değil.');
+export function makeCartLine(stock: TankStock, tank: Tank, inputs: CartInputs, id: string, legacy = false): CartLine {
+  if (!cartStockAvailable(stock, [tank], legacy)) throw Error('Stok satış için uygun değil.');
   saleAmounts(inputs.quantity, inputs.gift, inputs.unitPrice, Number(stock.unitCost || 0));
   return {
     id,
@@ -94,12 +95,13 @@ export function makeCartLine(stock: TankStock, tank: Tank, inputs: CartInputs, i
     unitCost: Number(stock.unitCost || 0),
     estimated: !!stock.estimated,
     ...(stock.inventoryId ? { inventoryId: stock.inventoryId } : {}),
+    ...(legacy ? { legacyStock: true } : {}),
     ...inputs,
   };
 }
 export function lineProblem(line: CartLine, lines: CartLine[], stocks: TankStock[], tanks: Tank[]): string {
   const stock = stocks.find((s) => s.id === line.stockId);
-  if (!stock || !cartStockAvailable(stock, tanks))
+  if (!stock || !cartStockAvailable(stock, tanks, !!line.legacyStock))
     return 'Stok artık satışa uygun değil. Kalemi kaldırıp yeniden seçin.';
   if (
     stock.tankId !== line.tankId ||
@@ -141,6 +143,8 @@ export function buildCartSale(
   const customer = customers.find((c) => c.id === draft.customerId);
   if (!customer?.id) throw Error('Müşteri seçimi zorunludur.');
   if (!draft.lines.length) throw Error('Sepete en az bir balık grubu ekleyin.');
+  if (draft.lines.some((l) => !!l.legacyStock !== !!draft.lines[0].legacyStock))
+    throw Error('Eski ve güncel stok satışlarını ayrı kaydedin.');
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(draft.date) ||
     !Number.isFinite(Date.parse(draft.date)) ||
@@ -157,6 +161,7 @@ export function buildCartSale(
     const stock = stocks.find((s) => s.id === line.stockId)!;
     const tank = tanks.find((t) => t.id === line.tankId)!;
     return {
+      ...(line.legacyStock ? { legacyStock: true } : {}),
       stockId: line.stockId,
       tankId: line.tankId,
       tankName: locationName(tank, line.sectionId),

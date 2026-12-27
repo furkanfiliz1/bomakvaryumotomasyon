@@ -17,6 +17,7 @@ export interface SaleItem {
   profit?: number; // Kar (total - (soldQuantity * unitCost))
   profitMargin?: number; // Kar marjı yüzdesi
   stockId?: string;
+  legacyStock?: boolean; // explicit historical manual-tank sale, separate from live inventory
   sectionId?: string;
   grade?: string;
   tankId?: string; // NEW: tank where fish come from

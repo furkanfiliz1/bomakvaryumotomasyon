@@ -3,7 +3,7 @@ import { mergeFryLineage } from '../utils/fryLineage';
 import { stockPurpose, validPurpose } from '../utils/stockPurpose';
 import { collection, doc, getDocs, runTransaction, Timestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { activeTank } from './layoutService';
+import { activeTank, currentRef } from './layoutService';
 import { resolveSection, stockKey, intakeKey, grades } from '../utils/partitions';
 import type { StockPurpose, TankStock } from '../types/tank';
 import type { Destination } from '../types/layout';
@@ -108,7 +108,9 @@ function normalizeEntry(input: Entry): Entry {
 export async function receive(input: Entry, op: string, rememberGradePrice = false) {
   return (await receiveMany([{ input, rememberGradePrice }], op)).stockIds[0];
 }
-export async function receiveMany(groups: EntryGroup[], op: string, pair?: PairInput) {
+export async function receiveMany(groups: EntryGroup[], op: string, pair?: PairInput, legacy = false) {
+  if (legacy && (pair || groups.some((g) => g.rememberGradePrice || g.input.purpose === 'breeding')))
+    throw Error('Eski stok girişi yalnız geçmiş satış mutabakatı içindir.');
   if ((!groups.length && !pair) || groups.length + Number(!!pair) > 20) throw Error('1–20 balık grubu girin.');
   const items = groups.map((g) => ({ ...g, item: normalizeEntry(g.input) }));
   const dest = items[0]?.item || pair;
@@ -135,7 +137,19 @@ export async function receiveMany(groups: EntryGroup[], op: string, pair?: PairI
         stockIds: (receipt.stockIds || (receipt.stockId ? [receipt.stockId] : [])) as string[],
         pairId: receipt.pairId as string | undefined,
       };
-    const t = await activeTank(tx, tankId, sectionId);
+    const t = legacy
+      ? ((await tx.get(doc(db, 'tanks', tankId))).data() as import('../types/tank').Tank | undefined)
+      : await activeTank(tx, tankId, sectionId);
+    if (
+      legacy &&
+      (!(await tx.get(currentRef())).data()?.inventoryId ||
+        !t ||
+        t.inventoryId ||
+        t.isActive === false ||
+        t.legacyClosed)
+    )
+      throw Error('Geçerli ve açık eski tank seçin.');
+    if (!t) throw Error('Tank bulunamadı.');
     if (resolveSection(t, sectionId)?.id !== sectionId) throw Error('Bölme değişti. Hedefi yeniden seçin.');
     const fishIds = [
       ...new Set([...items.map(({ item }) => item.fishTypeId), ...(pair ? [pair.maleFishId, pair.femaleFishId] : [])]),
@@ -158,6 +172,7 @@ export async function receiveMany(groups: EntryGroup[], op: string, pair?: PairI
         staged.get(id) || ((await tx.get(doc(db, 'tankStocks', id))).data() as TankStock | undefined);
       const id = await intakeKey(key(item), item, lookup);
       const old = await lookup(id);
+      if (legacy && old?.inventoryId) throw Error('Güncel veya başka envanterdeki stok değiştirilemez.');
       const fields = credit(old, item);
       const fish = catalog.get(item.fishTypeId)!;
       staged.set(id, {
@@ -218,7 +233,7 @@ export async function receiveMany(groups: EntryGroup[], op: string, pair?: PairI
       });
     }
     tx.set(history, {
-      type: groups.length === 1 && !pair ? 'add' : 'add-many',
+      type: legacy ? 'legacy-intake' : groups.length === 1 && !pair ? 'add' : 'add-many',
       tankId,
       stockIds,
       ...(stockIds.length === 1

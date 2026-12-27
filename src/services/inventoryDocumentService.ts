@@ -24,6 +24,12 @@ export async function saveInventoryDocument(
   if (data && !Array.isArray(data.items)) throw new Error('Güncelleme tüm ürün kalemlerini içermelidir');
   const recordRef = doc(db, kind, id);
   const items: DocumentData[] = (data?.items || []).map((item: DocumentData) => ({ ...item }));
+  const legacyItems = items.filter((i) => i.legacyStock === true);
+  if (
+    legacyItems.length &&
+    (kind !== 'sales' || legacyItems.length !== items.length || legacyItems.some((i) => !i.tankId || !i.stockId))
+  )
+    throw Error('Eski stok satışı ayrı kaydedilmeli ve stok kimliği seçilmeli.');
   const effects: Record<string, number> = {};
   const costs: Record<string, number> = {};
   const seeds: Record<string, DocumentData> = {};
@@ -112,6 +118,8 @@ export async function saveInventoryDocument(
     if (old && !old.inventoryVersion && old.items?.some((item: DocumentData) => item.tankId)) {
       throw new Error('Eski kaydın stok hareketi önce mutabakat gerektiriyor');
     }
+    if (old && data && !!old.items?.some((i: DocumentData) => i.legacyStock === true) !== !!legacyItems.length)
+      throw Error('Satışın eski/güncel stok kapsamı değiştirilemez.');
     const oldEffects: Record<string, number> = old?.inventoryEffects || {};
     const stockIds = [...new Set([...Object.keys(effects), ...Object.keys(oldEffects)])];
     const stocks = await Promise.all(stockIds.map((stockId) => tx.get(doc(db, 'tankStocks', stockId))));
@@ -125,11 +133,29 @@ export async function saveInventoryDocument(
         throw new Error('Bağlı stok kaydı bulunamadı');
       const stock = snapshot.data() || seeds[stockId];
       const tank = tanks.get(stock.tankId);
-      if (
+      const requested = items.filter((i) => i.stockId === stockId);
+      const previouslyLegacy = !!old?.items?.some((i: DocumentData) => i.stockId === stockId && i.legacyStock === true);
+      const legacy =
+        kind === 'sales' && (requested.length ? requested.every((i) => i.legacyStock === true) : previouslyLegacy);
+      if (legacy) {
+        if (
+          !scope ||
+          !tank ||
+          tank.isActive === false ||
+          tank.inventoryId ||
+          stock.inventoryId ||
+          !snapshot.exists() ||
+          (tank.legacyClosed && (!previouslyLegacy || (effects[stockId] || 0) < (oldEffects[stockId] || 0)))
+        )
+          throw Error('Eski stok tankı kapalı veya geçersiz.');
+        if (oldEffects[stockId] !== undefined && !previouslyLegacy)
+          throw Error('Mevcut satışın stok kapsamı değiştirilemez.');
+      } else if (
         !tank ||
         tank.isActive === false ||
         tank.inventoryId !== scope ||
-        (snapshot.exists() && stock.inventoryId !== scope)
+        (snapshot.exists() && stock.inventoryId !== scope) ||
+        previouslyLegacy
       )
         throw Error('Arşiv veya pasif tank ile stok işlemi yapılamaz.');
       if (stock.unknown) throw Error('Önce sayım yapın.');

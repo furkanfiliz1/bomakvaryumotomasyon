@@ -78,6 +78,7 @@ const SalesPage = () => {
       sectionId?: string;
       grade?: string;
       tankName?: string;
+      legacyStock?: boolean;
       stockId: string; // Stok ID'si - hangi stok kaydından satıldığını belirler (size bilgisi için)
       size: 'small' | 'medium' | 'large'; // Stoktan gelen boy bilgisi
       quantity: number;
@@ -407,6 +408,7 @@ const SalesPage = () => {
           categoryId: fish?.categoryId || '',
           fishId: item.fishId,
           stockId: item.stockId || '',
+          legacyStock: item.legacyStock,
           tankId: item.tankId,
           tankName: item.tankName,
           sectionId: item.sectionId,
@@ -477,6 +479,7 @@ const SalesPage = () => {
           profitMargin: Number(item.profitMargin),
           ...(item.tankId ? { tankId: item.tankId, tankName: item.tankName || tank?.name || '' } : {}),
           ...(item.stockId ? { stockId: item.stockId } : {}),
+          ...(item.legacyStock ? { legacyStock: true } : {}),
           ...(item.sectionId ? { sectionId: item.sectionId } : {}),
           ...(item.grade ? { grade: item.grade } : {}),
         };
@@ -693,7 +696,8 @@ const SalesPage = () => {
                     <b>
                       {i.fishName} · {i.categoryName}
                     </b>{' '}
-                    · {i.tankName || tanks.find((t) => t.id === i.tankId)?.name || '—'} ·{' '}
+                    · {i.tankName || tanks.find((t) => t.id === i.tankId)?.name || '—'}
+                    {i.legacyStock ? ' (Eski stok)' : ''} ·{' '}
                     {i.size === 'small' ? 'Küçük' : i.size === 'large' ? 'Büyük' : 'Orta'} · {i.quantity} adet ×{' '}
                     {currency(i.unitPrice)} · {i.gift || 0} hediye · {i.mortality || 0} kayıp · Birim maliyet{' '}
                     {i.unitCost === 0 ? 'Kendi üretim' : i.unitCost == null ? '—' : currency(i.unitCost)} · Tutar{' '}

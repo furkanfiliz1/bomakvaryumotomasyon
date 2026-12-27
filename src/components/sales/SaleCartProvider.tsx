@@ -50,17 +50,24 @@ import { SaleLineTotal } from '../../pages/Sales/SaleLineTotal';
 type CartContext = {
   openCart: () => void;
   openStock: (id: string) => void;
+  openLegacyStock: (id: string) => void;
   reserved: (id: string) => number;
   revision: number;
 };
-const Context = createContext<CartContext>({ openCart: () => {}, openStock: () => {}, reserved: () => 0, revision: 0 });
+const Context = createContext<CartContext>({
+  openCart: () => {},
+  openStock: () => {},
+  openLegacyStock: () => {},
+  reserved: () => 0,
+  revision: 0,
+});
 export const useSaleCart = () => useContext(Context);
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'İşlem tamamlanamadı.');
 const integerText = (value: number) => value.toLocaleString('tr-TR');
 const rejectedStock = (e: unknown) =>
   !(e as { code?: string } | undefined)?.code &&
-  /Stok yetersiz|Bağlı stok kaydı bulunamadı|Kalem ve stok|Bölme değişti|Maliyet değişti|Arşiv veya pasif|Önce sayım/i.test(
+  /Stok yetersiz|Bağlı stok kaydı bulunamadı|Kalem ve stok|Bölme değişti|Maliyet değişti|Arşiv veya pasif|Önce sayım|Eski stok tankı|Eski stok satışı|Satışın eski.*stok kapsamı/i.test(
     message(e),
   );
 const definiteRejection = (e: unknown) => {
@@ -84,6 +91,7 @@ function CartLineEditor({
   line,
   available,
   suggested,
+  legacy,
   onAdd,
   close,
 }: {
@@ -91,6 +99,7 @@ function CartLineEditor({
   line?: CartLine;
   available: number;
   suggested: number;
+  legacy?: boolean;
   onAdd: (inputs: CartInputs) => void;
   close: () => void;
 }) {
@@ -124,6 +133,9 @@ function CartLineEditor({
               {integerText(Math.max(0, available))} adet
             </Typography>
           </Box>
+          {legacy && (
+            <Alert severity="info">Eski stok · güncel envanter değişmez. Satışın gerçek tarihini girin.</Alert>
+          )}
           {stock.purpose === 'breeding' && (
             <Alert severity="warning">Üretime ayrılmış stok. Satışı bilerek seçtiğinizden emin olun.</Alert>
           )}
@@ -190,7 +202,7 @@ export function SaleCartProvider({
   const [busy, setBusy] = useState(false),
     [drawer, setDrawer] = useState(false),
     [active, setActive] = useState(draft.lines.length > 0 || !!draft.pending);
-  const [entry, setEntry] = useState<{ stockId: string; lineId?: string }>();
+  const [entry, setEntry] = useState<{ stockId: string; lineId?: string; legacy?: boolean }>();
   const [inventory, setInventory] = useState<InventoryView>(),
     [fishes, setFishes] = useState<Fish[]>(),
     [customers, setCustomers] = useState<Customer[]>();
@@ -247,24 +259,31 @@ export function SaleCartProvider({
     setDrawer(true);
     setError('');
   }, []);
-  const openStock = useCallback(
-    (id: string) => {
+  const openEntry = useCallback(
+    (id: string, legacy = false) => {
       if (current.current.pending || saving.current) {
         openCart();
         return;
       }
+      if (current.current.lines.some((line) => !!line.legacyStock !== legacy)) {
+        openCart();
+        setError('Eski ve güncel stok satışlarını ayrı kaydedin. Önce mevcut sepeti tamamlayın veya boşaltın.');
+        return;
+      }
       setActive(true);
-      setEntry({ stockId: id });
+      setEntry({ stockId: id, legacy });
       setError('');
     },
     [openCart],
   );
+  const openStock = useCallback((id: string) => openEntry(id), [openEntry]);
+  const openLegacyStock = useCallback((id: string) => openEntry(id, true), [openEntry]);
   function patch(update: Partial<SaleCartDraft>) {
     if (saving.current || current.current.pending) return;
     persist({ ...current.current, ...update });
     setError('');
   }
-  const stocks = inventory?.stocks || [],
+  const stocks = [...(inventory?.stocks || []), ...(inventory?.archivedStocks || [])],
     tanks = inventory?.tanks || [];
   const stock = stocks.find((s) => s.id === entry?.stockId);
   const editing = draft.lines.find((line) => line.id === entry?.lineId);
@@ -281,8 +300,10 @@ export function SaleCartProvider({
         lineProblem(prior, [prior], stocks, tanks) !== 'Sepetteki toplam adet ve hediye mevcut stoku aşıyor.'
       )
         throw Error('Stok değişti. Kalemi kaldırıp yeniden seçin.');
-      const line = makeCartLine(stock, tank, inputs, prior?.id || newId());
+      const line = makeCartLine(stock, tank, inputs, prior?.id || newId(), !!entry.legacy);
       const others = current.current.lines.filter((item) => item.id !== prior?.id);
+      if (others.some((l) => !!l.legacyStock !== !!line.legacyStock))
+        throw Error('Eski ve güncel stok satışlarını ayrı kaydedin.');
       const next = [...others, line];
       const problem = lineProblem(line, next, stocks, tanks);
       if (problem) throw Error(problem);
@@ -332,8 +353,9 @@ export function SaleCartProvider({
   }
   const totals = cartTotals(draft.lines, Number(draft.discount || 0));
   const problems = inventory ? draft.lines.map((line) => lineProblem(line, draft.lines, stocks, tanks)) : [];
+  const legacyCart = draft.lines.some((l) => l.legacyStock);
   const options = stocks
-    .filter((s) => cartStockAvailable(s, tanks) && s.quantity > cartReserved(draft.lines, s.id!))
+    .filter((s) => cartStockAvailable(s, tanks, legacyCart) && s.quantity > cartReserved(draft.lines, s.id!))
     .map((s) => ({
       id: s.id!,
       name: [
@@ -349,8 +371,8 @@ export function SaleCartProvider({
   const entryProblem = editing && inventory && lineProblem(editing, [editing], stocks, tanks);
   const entryInvalid = entryProblem && entryProblem !== 'Sepetteki toplam adet ve hediye mevcut stoku aşıyor.';
   const context = useMemo(
-    () => ({ openCart, openStock, reserved: (id: string) => cartReserved(draft.lines, id), revision }),
-    [openCart, openStock, draft.lines, revision],
+    () => ({ openCart, openStock, openLegacyStock, reserved: (id: string) => cartReserved(draft.lines, id), revision }),
+    [openCart, openStock, openLegacyStock, draft.lines, revision],
   );
   return (
     <Context.Provider value={context}>
@@ -397,6 +419,7 @@ export function SaleCartProvider({
             </Box>
             <Box sx={{ flex: 1, overflowY: 'auto', p: 2 }}>
               <Stack spacing={1.5}>
+                {legacyCart && <Alert severity="info">Eski stok satışı · güncel 3D stok değişmez.</Alert>}
                 {draft.pending && (
                   <Alert severity="warning">
                     Önceki satışın sonucu bekliyor. Aynı işlemle tekrar dene; kalemleri değiştirmeden sonuç
@@ -419,28 +442,32 @@ export function SaleCartProvider({
                     options={options}
                     value=""
                     onChange={(id) => {
-                      if (id) openStock(id);
+                      if (id) openEntry(id, legacyCart);
                     }}
                     disabled={locked || !inventory || !!inventoryError}
                   />
                 )}
-                {!locked && inventory && !inventoryError && saleSuggestions(stocks, tanks, draft.lines).length > 0 && (
-                  <Box display="flex" flexWrap="wrap" gap={0.5}>
-                    {saleSuggestions(stocks, tanks, draft.lines)
-                      .slice(0, 5)
-                      .map((s) => (
-                        <Chip
-                          key={s.id}
-                          icon={<Add />}
-                          clickable
-                          size="small"
-                          variant="outlined"
-                          onClick={() => openStock(s.id!)}
-                          label={s.tankName + ' · ' + s.fishTypeName}
-                        />
-                      ))}
-                  </Box>
-                )}
+                {!legacyCart &&
+                  !locked &&
+                  inventory &&
+                  !inventoryError &&
+                  saleSuggestions(stocks, tanks, draft.lines).length > 0 && (
+                    <Box display="flex" flexWrap="wrap" gap={0.5}>
+                      {saleSuggestions(stocks, tanks, draft.lines)
+                        .slice(0, 5)
+                        .map((s) => (
+                          <Chip
+                            key={s.id}
+                            icon={<Add />}
+                            clickable
+                            size="small"
+                            variant="outlined"
+                            onClick={() => openStock(s.id!)}
+                            label={s.tankName + ' · ' + s.fishTypeName}
+                          />
+                        ))}
+                    </Box>
+                  )}
                 {!draft.lines.length && (
                   <Typography color="text.secondary" variant="body2">
                     Sepet boş. Bir akvaryumdan Sat seçeneğiyle veya yukarıdaki aramadan balık ekleyebilirsin.
@@ -458,7 +485,7 @@ export function SaleCartProvider({
                         disabled={locked}
                         aria-label={line.tankName + ' kalemini düzenle'}
                         onClick={() => {
-                          setEntry({ stockId: line.stockId, lineId: line.id });
+                          setEntry({ stockId: line.stockId, lineId: line.id, legacy: line.legacyStock });
                           setError('');
                         }}
                       >
@@ -589,16 +616,26 @@ export function SaleCartProvider({
               </Alert>
             )}
             {entry &&
-              (stock && inventory && fishes && cartStockAvailable(stock, tanks) && !entryInvalid && !inventoryError ? (
+              (stock &&
+              inventory &&
+              fishes &&
+              cartStockAvailable(stock, tanks, !!entry.legacy) &&
+              !entryInvalid &&
+              !inventoryError ? (
                 <CartLineEditor
                   key={entry?.lineId || entry?.stockId}
                   stock={stock}
                   line={editing}
                   available={available}
-                  suggested={suggestedSalePrice(
-                    stock,
-                    fishes.find((f) => f.id === stock.fishTypeId),
-                  )}
+                  legacy={entry.legacy}
+                  suggested={
+                    entry.legacy && stock.estimatedPrice
+                      ? stock.estimatedPrice
+                      : suggestedSalePrice(
+                          stock,
+                          fishes.find((f) => f.id === stock.fishTypeId),
+                        )
+                  }
                   onAdd={add}
                   close={() => {
                     setEntry(undefined);
@@ -610,7 +647,7 @@ export function SaleCartProvider({
                   {inventoryError ||
                   catalogError ||
                   entryInvalid ||
-                  (inventory && (!stock || !cartStockAvailable(stock, tanks))) ? (
+                  (inventory && (!stock || !cartStockAvailable(stock, tanks, !!entry.legacy))) ? (
                     <Alert severity="warning">
                       {inventoryError || catalogError || entryProblem || 'Bu stok artık satışa uygun değil.'}
                     </Alert>

@@ -10,6 +10,8 @@ export interface Tank {
   partitions?: Partition[];
   partitionVersion?: number;
   archived?: boolean;
+  legacyOpen?: boolean; // derived: old manually created tank, eligible for explicit reconciliation
+  legacyClosed?: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

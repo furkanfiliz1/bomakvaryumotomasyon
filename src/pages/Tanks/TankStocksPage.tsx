@@ -1,3 +1,4 @@
+import { LegacyStocksPanel } from './LegacyStocksPanel';
 import { useSaleCart } from '../../components/sales/SaleCartProvider';
 import SearchSelect from '../../components/shared/SearchSelect';
 import { StockDialog, FishTask } from './layout/StockDialog';
@@ -54,6 +55,9 @@ const TankStocksPage = () => {
   const notice = useNotice();
 
   const [tanks, setTanks] = useState<Tank[]>([]);
+  const [archiveTanks, setArchiveTanks] = useState<Tank[]>([]);
+  const [archiveStocks, setArchiveStocks] = useState<TankStock[]>([]);
+  const [legacyView, setLegacyView] = useState(false);
   const [tankStocks, setTankStocks] = useState<TankStock[]>([]);
   const [fishes, setFishes] = useState<Fish[]>([]);
   const [pairs, setPairs] = useState<BreedingPair[]>([]);
@@ -71,7 +75,9 @@ const TankStocksPage = () => {
   useEffect(
     () =>
       watchInventory(
-        ({ tanks, stocks }) => {
+        ({ tanks, stocks, archivedStocks }) => {
+          setArchiveTanks(tanks.filter((t) => t.archived));
+          setArchiveStocks(archivedStocks || []);
           setTanks(tanks.filter((t) => t.isActive));
           setTankStocks(stocks);
         },
@@ -242,7 +248,10 @@ const TankStocksPage = () => {
   const exact = filteredStocks.filter((x) => !x.estimated && !x.unknown);
   const estimates = filteredStocks.filter((x) => x.estimated && !x.unknown);
   const quantity = (rows: TankStock[]) => rows.reduce((n, x) => n + x.quantity, 0).toLocaleString('tr-TR');
-  useQuickEntry(handleOpenAddDialog);
+  useQuickEntry(() => {
+    setLegacyView(false);
+    handleOpenAddDialog();
+  });
   const deleteReason = useDeleteBlocks('stock', tankStocks);
   // The inventory listener refreshes the list after a delete.
   const bulkDelete = useBulkDelete<TankStock>(
@@ -250,8 +259,24 @@ const TankStocksPage = () => {
     (ids) => deleteRecords('stock', ids),
   );
 
+  if (legacyView)
+    return (
+      <Box sx={{ p: { xs: 2, sm: 3 } }}>
+        <LegacyStocksPanel
+          tanks={archiveTanks}
+          stocks={archiveStocks}
+          fishes={fishes}
+          onBack={() => setLegacyView(false)}
+        />
+      </Box>
+    );
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
+      <Box display="flex" justifyContent="flex-end" mb={1}>
+        <Button variant="outlined" onClick={() => setLegacyView(true)}>
+          Eski stoklar ve tanklar ({archiveTanks.filter((t) => !t.legacyClosed).length})
+        </Button>
+      </Box>
       <Workspace
         title="Stok yönetimi"
         label="Son güncelleme"

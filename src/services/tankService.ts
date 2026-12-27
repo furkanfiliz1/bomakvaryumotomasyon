@@ -18,19 +18,20 @@ function tanksFrom(rows: Row[], inventory?: string) {
         name: d.name || '',
         isActive: !archived && d.isActive !== false,
         archived,
+        legacyOpen: archived && !d.inventoryId && d.isActive !== false && !d.legacyClosed,
       } as Tank;
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
 }
-function stocksFrom(rows: Row[], tanks: Tank[], fishes: Row[] = [], categories: Row[] = []) {
+function stocksFrom(rows: Row[], tanks: Tank[], fishes: Row[] = [], categories: Row[] = [], archive = false) {
   const fishCatalog = new Map(fishes.map((r) => [r.id, r.data()]));
   const categoryCatalog = new Map(categories.map((r) => [r.id, r.data()]));
-  const active = new Map(tanks.filter((t) => t.isActive).map((t) => [t.id, t]));
+  const active = new Map(tanks.filter((t) => (archive ? t.archived : t.isActive)).map((t) => [t.id, t]));
   return rows
     .flatMap((row) => {
       const s = row.data(),
         tank = active.get(s.tankId);
-      if (!tank || tank.inventoryId !== s.inventoryId) return [];
+      if (!tank || (tank.inventoryId || undefined) !== (s.inventoryId || undefined)) return [];
       return [
         {
           ...s,
@@ -57,7 +58,7 @@ function stocksFrom(rows: Row[], tanks: Tank[], fishes: Row[] = [], categories: 
     })
     .sort((a, b) => a.tankName!.localeCompare(b.tankName!, 'tr', { numeric: true }));
 }
-export type InventoryView = { published?: Published; tanks: Tank[]; stocks: TankStock[] };
+export type InventoryView = { published?: Published; tanks: Tank[]; stocks: TankStock[]; archivedStocks?: TankStock[] };
 export function watchInventory(ready: (value: InventoryView) => void, failed: (e: Error) => void) {
   let layout: Published | undefined,
     loaded = false,
@@ -68,7 +69,12 @@ export function watchInventory(ready: (value: InventoryView) => void, failed: (e
   function update() {
     if (!t || !s || !fishes || !categories || !loaded) return;
     const tanks = tanksFrom(t, layout?.inventoryId);
-    ready({ tanks, stocks: stocksFrom(s, tanks, fishes, categories), published: layout });
+    ready({
+      tanks,
+      stocks: stocksFrom(s, tanks, fishes, categories),
+      archivedStocks: stocksFrom(s, tanks, fishes, categories, true),
+      published: layout,
+    });
   }
   const stop = [
     onSnapshot(
@@ -134,6 +140,28 @@ export const tankService = {
       getDocs(collection(db, 'fishCategories')),
     ]);
     return stocksFrom(rows.docs, tanks, fishes.docs, categories.docs).filter((s) => !tankId || s.tankId === tankId);
+  },
+  async getArchivedTankStocks() {
+    const [tanks, rows, fishes, categories] = await Promise.all([
+      this.getAllTanks(),
+      getDocs(collection(db, 'tankStocks')),
+      getDocs(collection(db, 'fishes')),
+      getDocs(collection(db, 'fishCategories')),
+    ]);
+    return stocksFrom(rows.docs, tanks, fishes.docs, categories.docs, true);
+  },
+  async setLegacyTankClosed(id: string, closed: boolean, operationId: string) {
+    return runTransaction(db, async (tx) => {
+      const history = doc(db, 'tankMovements', operationId);
+      if ((await tx.get(history)).exists()) return;
+      const ref = doc(db, 'tanks', id);
+      const t = (await tx.get(ref)).data();
+      const live = (await tx.get(currentRef())).data();
+      if (!live?.inventoryId || !t || t.inventoryId || t.isActive === false)
+        throw Error('Yalnız eski manuel tanklar mutabakata kapatılabilir.');
+      tx.update(ref, { legacyClosed: closed, updatedAt: Timestamp.now() });
+      tx.set(history, { type: closed ? 'legacy-close' : 'legacy-reopen', tankId: id, at: Timestamp.now() });
+    });
   },
   getAllTankStocks() {
     return this.getTankStocks();
