@@ -398,3 +398,31 @@ test('rack may extend past the nominal room height but adjacent shelf overlap re
   rack.shelfHeights[1] = 50;
   assert.throws(() => utils.checkRackCapacity(plan, rack), /üst rafa taşıyor/);
 });
+
+test('new tank in grouped rack gets next label and retains all existing tank and stock IDs', async () => {
+  const { load, state, service, plan, init, id, add } = fixture();
+  await init();
+  await add(20, 'group-stock');
+  const beforeStock = JSON.stringify(Object.entries(state).filter(([k]) => k.startsWith('tankStocks/')));
+  const current = state['aquariumLayouts/current'];
+  const liveTanks = plan.tanks.map((p) => ({ id: p.id, ...state['tanks/' + p.id] }));
+  const util = load('src/utils/tankGrouping.ts');
+  const selection = { rackIds: ['rack'], prefix: 'YT', name: 'Yavru tankları' };
+  await service.applyTankGrouping(
+    current.revision,
+    0,
+    selection,
+    util.groupPreview(current, liveTanks, selection),
+    'tester',
+  );
+  assert.equal(state['tanks/' + id].partitions[0].label, 'YT1');
+  const next = structuredClone(plan);
+  next.racks[0].shelfHeights.push(240);
+  next.tanks.push({ ...next.tanks[0], id: 'new-tank', code: 'E4', level: 3, h: 25 });
+  next.counters.E = 4;
+  next.rooms[0].h = 350;
+  await service.publishPlan(next, 1, 'tester', 'more', 0);
+  assert.equal(state['tanks/new-tank'].partitions[0].label, 'YT4');
+  assert.equal(state['tanks/' + id].partitions[0].label, 'YT1');
+  assert.equal(JSON.stringify(Object.entries(state).filter(([k]) => k.startsWith('tankStocks/'))), beforeStock);
+});

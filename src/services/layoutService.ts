@@ -4,6 +4,7 @@ import type { Draft, Plan, Published } from '../types/layout';
 import type { Tank } from '../types/tank';
 import { initialPartitions, divide, DividerAction, partitions, resolveSection } from '../utils/partitions';
 import { sectionRenamePreview, SectionRename } from '../utils/sectionNaming';
+import { groupPreview, rackGroup, rackDefaultPrefix, GroupSelection } from '../utils/tankGrouping';
 import { validatePlan, checkRackCapacity } from '../utils/layout';
 
 export const newId = () => doc(collection(db, 'tanks')).id;
@@ -81,6 +82,7 @@ export async function publishPlan(
     const naming = freshInventory
       ? {}
       : Object.fromEntries(Object.entries(live?.sectionNaming || {}).map(([id, rule]) => [id, { ...rule }]));
+    const grouping = freshInventory || !live?.tankGrouping ? undefined : structuredClone(live.tankGrouping);
     const now = Timestamp.now();
     docs.forEach((s, i) => {
       if (s.exists()) {
@@ -95,8 +97,18 @@ export async function publishPlan(
         return;
       }
       const roomId = plan.racks.find((r) => r.id === added[i].rackId)?.roomId || '';
-      const rule = naming[roomId];
+      const rack = plan.racks.find((r) => r.id === added[i].rackId);
+      let group = grouping && rackGroup(grouping.groups, rack);
+      if (grouping && rack && !group) {
+        const prefix = rackDefaultPrefix(rack);
+        if (!/^[A-ZÇĞİÖŞÜ]{1,5}$/.test(prefix)) throw Error('Yeni set için geçerli grup öneki girin.');
+        group = { prefix, name: prefix, rackIds: [rack.id], next: Math.max(1, (plan.counters[prefix] || 0) + 1) };
+        grouping.groups.push(group);
+      }
+      if (group && rack && !group.rackIds.includes(rack.id)) group.rackIds.push(rack.id);
+      const rule = group || (!grouping ? naming[roomId] : undefined);
       if (
+        !grouping &&
         !rule &&
         Object.values(naming).some((n) => added[i].code.replace(/\d+$/, '').toLocaleUpperCase('tr-TR') === n.prefix)
       )
@@ -121,7 +133,8 @@ export async function publishPlan(
       operationId,
       author,
       plan,
-      ...(Object.keys(naming).length ? { sectionNaming: naming } : {}),
+      ...(Object.keys(naming).length && !grouping ? { sectionNaming: naming } : {}),
+      ...(grouping ? { tankGrouping: grouping } : {}),
       updatedAt: now,
     };
     tx.set(receipt, next);
@@ -140,7 +153,14 @@ export function changeDivider(t: Tank, action: DividerAction, operationId: strin
     const live = (await tx.get(currentRef())).data() as Published;
     const placement = live.plan.tanks.find((p) => p.id === t.id);
     const roomId = live.plan.racks.find((r) => r.id === placement?.rackId)?.roomId || '';
-    const storedRule = live.sectionNaming?.[roomId];
+    const grouping = live.tankGrouping && structuredClone(live.tankGrouping);
+    const group =
+      grouping &&
+      rackGroup(
+        grouping.groups,
+        live.plan.racks.find((r) => r.id === placement?.rackId),
+      );
+    const storedRule = group || (!grouping ? live.sectionNaming?.[roomId] : undefined);
     const rule = storedRule && { ...storedRule };
     const before = partitions(tank),
       after = divide(before, action).map((p) => (rule && !p.label ? { ...p, label: rule.prefix + rule.next++ } : p));
@@ -150,7 +170,10 @@ export function changeDivider(t: Tank, action: DividerAction, operationId: strin
       partitionVersion: (tank.partitionVersion || 0) + 1,
       updatedAt: now,
     });
-    if (rule) tx.update(currentRef(), { sectionNaming: { ...live.sectionNaming, [roomId]: rule } });
+    if (group && grouping && rule) {
+      group.next = rule.next;
+      tx.update(currentRef(), { tankGrouping: grouping });
+    } else if (rule) tx.update(currentRef(), { sectionNaming: { ...live.sectionNaming, [roomId]: rule } });
     tx.set(history, { type: action.type, author, tankId: t.id, inventoryId: tank.inventoryId, before, after, at: now });
   });
 }
@@ -171,6 +194,7 @@ export async function nameRoomSections(
     const ids = [...new Set([...inventory.docs.map((d) => d.id), ...live.plan.tanks.map((p) => p.id)])];
     const snapshots = await Promise.all(ids.map((id) => tx.get(doc(db, 'tanks', id))));
     const tanks = snapshots.filter((s) => s.exists()).map((s) => ({ ...s.data(), id: s.id }) as Tank);
+    if (live.tankGrouping) throw Error('Grup numaralandırmasını kullanın.');
     const preview = sectionRenamePreview(live, tanks, roomId, prefix);
     if (JSON.stringify(preview.rows) !== JSON.stringify(expected))
       throw Error('Bölme bilgileri değişti. Önizlemeyi yeniden açın.');
@@ -196,5 +220,56 @@ export async function nameRoomSections(
       at: Timestamp.now(),
     });
     return preview.rows.length;
+  });
+}
+
+// All label changes and the complete before/after mapping commit together. No stock or production writes.
+export async function applyTankGrouping(
+  revision: number,
+  groupVersion: number,
+  selection: GroupSelection | undefined,
+  expected: ReturnType<typeof groupPreview>,
+  author: string,
+) {
+  const inventory = await getDocs(collection(db, 'tanks'));
+  const audit = doc(db, 'tankMovements', newId());
+  return runTransaction(db, async (tx) => {
+    const live = (await tx.get(currentRef())).data() as Published | undefined;
+    if (!live || live.revision !== revision || (live.tankGrouping?.version || 0) !== groupVersion)
+      throw Error('Yerleşim veya gruplar değişti. Önizlemeyi yeniden açın.');
+    const ids = [...new Set([...inventory.docs.map((d) => d.id), ...live.plan.tanks.map((p) => p.id)])];
+    const snapshots = await Promise.all(ids.map((id) => tx.get(doc(db, 'tanks', id))));
+    const tanks = snapshots.filter((s) => s.exists()).map((s) => ({ ...s.data(), id: s.id }) as Tank);
+    const preview = groupPreview(live, tanks, selection);
+    if (JSON.stringify(preview) !== JSON.stringify(expected))
+      throw Error('Numaralar değişti. Önizlemeyi yeniden açın.');
+    const changes = tanks.flatMap((t) => {
+      const rows = preview.rows.filter((r) => r.tankId === t.id);
+      return rows.length && rows.some((r) => resolveSection(t, r.sectionId)?.label !== r.name) ? [{ t, rows }] : [];
+    });
+    if (changes.length > 400) throw Error('Bir seferde en fazla 400 akvaryum düzenlenebilir.');
+    for (const { t, rows } of changes)
+      tx.update(doc(db, 'tanks', t.id!), {
+        partitions: partitions(t).map((p) => ({ ...p, label: rows.find((r) => r.sectionId === p.id)!.name })),
+        partitionVersion: (t.partitionVersion || 0) + 1,
+        updatedAt: Timestamp.now(),
+      });
+    tx.update(currentRef(), { tankGrouping: preview.grouping });
+    tx.set(audit, {
+      type: 'section-naming',
+      inventoryId: live.inventoryId,
+      author,
+      at: Timestamp.now(),
+      rows: preview.rows,
+      beforeGrouping: live.tankGrouping || null,
+      beforeRoomNaming: live.sectionNaming || null,
+      afterGrouping: preview.grouping,
+      beforePartitions: changes.map(({ t }) => ({
+        id: t.id,
+        partitions: partitions(t),
+        version: t.partitionVersion || 0,
+      })),
+    });
+    return changes.length;
   });
 }

@@ -62,6 +62,7 @@ export interface Published {
   operationId: string;
   author: string;
   sectionNaming?: Record<string, { prefix: string; next: number }>;
+  tankGrouping?: TankGrouping;
 }
 export interface Draft {
   plan: Plan;
@@ -77,4 +78,15 @@ export interface Partition {
 export interface Destination {
   tankId: string;
   sectionId: string;
+}
+
+export interface TankNumberGroup {
+  prefix: string;
+  name: string;
+  rackIds: string[];
+  next: number;
+}
+export interface TankGrouping {
+  version: number;
+  groups: TankNumberGroup[];
 }

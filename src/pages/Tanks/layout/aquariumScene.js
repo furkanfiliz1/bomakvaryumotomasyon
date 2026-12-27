@@ -1,3 +1,4 @@
+import { indicatorColors } from '../../../utils/tankIndicators';
 import { rackTop } from '../../../utils/shelves';
 import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -6,12 +7,12 @@ import { moveWalk, walkable, walkSpawn, rackViewpoint } from '../../../utils/wal
 import { partitions, locationName, initialPartitions } from '../../../utils/partitions';
 import { fishSprite, surfaceMotionForSprite, fishSpeciesSizeScale } from './fishSprites';
 import {
-  displayGroup,
   displayFishCount,
   displaySizeFactor,
   displayFishDimensions,
   fishMotionVariation,
-  rackLabelPlacement,
+  compactLabelPlacement,
+  compactStockLabel,
   swimAxis,
 } from '../../../utils/layoutOccupancy';
 
@@ -263,6 +264,7 @@ export function mountScene(canvas, props) {
     fish = [],
     lastLive,
     lastStocks,
+    lastIndicators,
     paused = false,
     dirty = true,
     time = 0;
@@ -281,29 +283,79 @@ export function mountScene(canvas, props) {
     geos.forEach((g) => g.dispose());
     root.clear();
   }
-  function badge(label, rows) {
+  function plate(draw, pose) {
+    const height = 96,
+      width = Math.min(1536, Math.max(128, Math.round((height * pose.width) / pose.height)));
     const c = document.createElement('canvas');
-    c.width = 512;
-    const lines = rows.slice(0, 3).map(displayGroup);
-    if (rows.length > 3) lines.push('+' + (rows.length - 3) + ' grup');
-    c.height = 64 + lines.length * 36;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#062438';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.fillStyle = '#eefaff';
-    ctx.font = 'bold 44px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(label, 256, 49, 490);
-    ctx.font = '28px sans-serif';
-    lines.forEach((line, i) => ctx.fillText(line, 256, 88 + i * 36, 490));
+    c.width = width;
+    c.height = height;
+    draw(c.getContext('2d'), width, height);
     const map = new T.CanvasTexture(c);
     map.colorSpace = T.SRGBColorSpace;
-    return new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map }));
+    return new T.Mesh(
+      new T.PlaneGeometry(1, 1),
+      new T.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.05, depthWrite: false }),
+    );
   }
-  function refresh(live, stocks) {
-    if (live === lastLive && stocks === lastStocks) return;
+  function stockPlate(rows, pose) {
+    const { summary, count, lines } = compactStockLabel(rows);
+    return plate((ctx, w, h) => {
+      ctx.fillStyle = '#062438';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#eefaff';
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 36px sans-serif';
+      ctx.font = 'bold ' + h * 0.27 + 'px sans-serif';
+      ctx.fillText(summary, 5, h * 0.38, w * 0.31 - 8);
+      ctx.font = h * 0.23 + 'px sans-serif';
+      ctx.fillText(count, 5, h * 0.72, w * 0.31 - 8);
+      ctx.fillStyle = '#d8edf6';
+      const shown = lines.length ? lines : [{ name: '—', count: '—' }];
+      ctx.font = Math.min(h * 0.42, (h / (shown.length + 0.4)) * 0.78) + 'px sans-serif';
+      shown.forEach((line, i) => {
+        const y = (h / shown.length) * (i + 0.76);
+        ctx.textAlign = 'left';
+        ctx.fillText(line.name, w * 0.33, y, w * 0.48 - 6);
+        ctx.textAlign = 'right';
+        ctx.fillText(line.count, w - 5, y, w * 0.18 - 4);
+      });
+    }, pose);
+  }
+  function topPlate(label, indicators, pose) {
+    return plate((ctx, w, h) => {
+      ctx.font = 'bold ' + h * 0.65 + 'px sans-serif';
+      const codeWidth = Math.min(
+        w * (indicators.length ? 0.47 : 0.85),
+        Math.max(w * 0.25, ctx.measureText(label).width + 12),
+      );
+      ctx.fillStyle = '#062438';
+      ctx.fillRect(0, 0, codeWidth, h);
+      ctx.fillStyle = '#eefaff';
+      ctx.textAlign = 'left';
+      ctx.fillText(label, 5, h * 0.75, codeWidth - 10);
+      if (indicators.length) {
+        const first = indicators[0],
+          [bg, fg] = indicatorColors[first.color];
+        ctx.font = 'bold ' + h * 0.49 + 'px sans-serif';
+        const available = w - codeWidth - 5;
+        const suffix = indicators.length > 1 ? ' +' + (indicators.length - 1) : '';
+        const full = first.text + suffix,
+          short = first.short + suffix;
+        const text = ctx.measureText(full).width + 12 <= available ? full : short;
+        const bw = Math.min(available, Math.max(w * 0.24, ctx.measureText(text).width + 12));
+        ctx.fillStyle = bg;
+        ctx.fillRect(w - bw, 0, bw, h);
+        ctx.fillStyle = fg;
+        ctx.textAlign = 'center';
+        ctx.fillText(text, w - bw / 2, h * 0.69, bw - 8);
+      }
+    }, pose);
+  }
+  function refresh(live, stocks, indicators = props().indicators) {
+    if (live === lastLive && stocks === lastStocks && indicators === lastIndicators) return;
     lastLive = live;
     lastStocks = stocks;
+    lastIndicators = indicators;
     release(school);
     targets = [];
     fish = [];
@@ -332,29 +384,24 @@ export function mountScene(canvas, props) {
         const rows = stocks.filter(
           (s) => s.tankId === t.id && part.slots.includes(s.sectionId || 'main') && (s.quantity || s.unknown),
         );
-        const tag = badge(
-            (tank
-              ? locationName(tank, part.id)
-              : t.code + (segments.length > 1 ? ' ' + String.fromCharCode(65 + partIndex) : '')) +
-              (t.provisionalDimensions?.length ? ' *' : ''),
-            rows,
-          ),
-          labelPose = rackLabelPlacement(
-            rack,
-            t,
-            left + width / 2,
-            width,
-            tag.material.map.image.height / tag.material.map.image.width,
-          );
-        tag.matrixAutoUpdate = false;
-        tag.matrix
-          .copy(base)
-          .multiply(new T.Matrix4().makeTranslation(labelPose.x, labelPose.y, labelPose.z))
-          .scale(new T.Vector3(labelPose.width, labelPose.height, 1));
-        // The label can be in front of the tank footprint. Clicking it still selects its own compartment.
-        tag.userData = { ...region.userData, region };
-        targets.push(tag);
-        school.add(tag);
+        const label =
+          (tank
+            ? locationName(tank, part.id)
+            : t.code + (segments.length > 1 ? ' ' + String.fromCharCode(65 + partIndex) : '')) +
+          (t.provisionalDimensions?.length ? ' *' : '');
+        const states = indicators?.[t.id + '|' + part.id] || [];
+        for (const upper of [false, true]) {
+          const labelPose = compactLabelPlacement(rack, t, left + width / 2, width, upper);
+          const tag = upper ? topPlate(label, states, labelPose) : stockPlate(rows, labelPose);
+          tag.matrixAutoUpdate = false;
+          tag.matrix
+            .copy(base)
+            .multiply(new T.Matrix4().makeTranslation(labelPose.x, labelPose.y, labelPose.z))
+            .scale(new T.Vector3(labelPose.width, labelPose.height, 1));
+          tag.userData = { ...region.userData, region };
+          targets.push(tag);
+          school.add(tag);
+        }
         if (left > -t.w / 2) {
           const pane = new T.Mesh(unit, trim);
           pane.matrixAutoUpdate = false;

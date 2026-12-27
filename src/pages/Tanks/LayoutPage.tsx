@@ -1,3 +1,5 @@
+import { tankIndicators, indicatorColors } from '../../utils/tankIndicators';
+import { calendarDay } from '../../utils/reportPeriod';
 import { useSaleCart } from '../../components/sales/SaleCartProvider';
 import { pairOccupancy } from '../../utils/layoutOccupancy';
 import { refreshShelves } from '../../utils/shelves';
@@ -5,7 +7,7 @@ import { fryOccupancy } from '../../utils/tankRisk';
 import { TankRiskPanel } from './layout/TankRiskPanel';
 import { PairTrialDialog } from './PairTrialDialog';
 import { isTrial, trialStatus } from '../../utils/breeding';
-import { SectionNamingDialog } from './layout/SectionNamingDialog';
+import { TankGroupingDialog } from './layout/TankGroupingDialog';
 import { StockPurposeDialog } from './layout/StockPurposeDialog';
 import { useMemo, useRef, useState, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -165,6 +167,11 @@ export default function LayoutPage() {
     [data.stocks, batches, pairs],
   );
   const active = useMemo(() => data.tanks.filter((t) => t.isActive), [data.tanks]);
+  const today = calendarDay(new Date());
+  const indicators = useMemo(
+    () => tankIndicators(active, data.stocks, pairs, batches, cart.reserved, today),
+    [active, data.stocks, pairs, batches, cart, today],
+  );
   const free = active.filter((t) => t.inventoryId && !plan.tanks.some((a) => a.id === t.id));
   const ref = active.find((t) => t.id === tank?.id && !!t.inventoryId);
   const parts = partitions(ref),
@@ -652,7 +659,15 @@ export default function LayoutPage() {
                 id: member.id,
                 slot: part.id,
                 code: name,
-                label: 'Akvaryum ' + name + ' · ' + setPath + ' / ' + (member.level + 1) + '. raf',
+                label:
+                  'Akvaryum ' +
+                  name +
+                  ' · ' +
+                  setPath +
+                  ' / ' +
+                  (member.level + 1) +
+                  '. raf' +
+                  (part.label && name !== member.code ? ' · Fiziksel kod: ' + member.code : ''),
               });
             }
           }
@@ -1078,7 +1093,7 @@ export default function LayoutPage() {
               <fieldset className="aq-switch">{navigation}</fieldset>
               {room && current && !dirty && !conflict && (
                 <button className="aq-secondary" disabled={navigationLocked} onClick={() => setNamingOpen(true)}>
-                  Bölme numaraları
+                  Setleri grupla
                 </button>
               )}
             </div>
@@ -1194,6 +1209,7 @@ export default function LayoutPage() {
                   room={room!}
                   live={active}
                   stocks={visibleStock}
+                  indicators={indicators}
                   select={(id, slot) => pick(id, false, slot)}
                   pause={editing}
                 />
@@ -1211,6 +1227,7 @@ export default function LayoutPage() {
                 view={view}
                 live={active}
                 stocks={visibleStock}
+                indicators={indicators}
                 drawing={drawing}
                 selectedPoint={point}
                 onCornerSelect={setPoint}
@@ -1453,6 +1470,24 @@ export default function LayoutPage() {
                         </button>
                       </div>
                     </div>
+                    {!!indicators[tank.id + '|' + section.id]?.length && (
+                      <div className="aq-row" style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>
+                        {indicators[tank.id + '|' + section.id].map((badge) => (
+                          <span
+                            key={badge.text}
+                            style={{
+                              background: indicatorColors[badge.color][0],
+                              color: indicatorColors[badge.color][1],
+                              padding: '3px 7px',
+                              borderRadius: 5,
+                              fontSize: 11,
+                            }}
+                          >
+                            {badge.text}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     <div className="aq-stock-actions">
                       <button className="aq-primary" onClick={() => fishTask('add')} disabled={!ref || editing}>
                         + Balık ekle
@@ -1781,7 +1816,7 @@ export default function LayoutPage() {
         />
       )}
       {namingOpen && current && room && (
-        <SectionNamingDialog
+        <TankGroupingDialog
           published={current}
           tanks={active}
           room={room}

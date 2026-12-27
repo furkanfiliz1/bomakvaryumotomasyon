@@ -141,3 +141,37 @@ export function fishMotionVariation(key: string, index: number, surface: boolean
     duration = next();
   return { mode, x, y, z, phase, route, bob, duration: mode === 'swim' ? 22 + duration * 21 : 75 + duration * 95 };
 }
+
+// Compact text layout: use the shared grade only when every group has the same grade.
+export function compactStockLabel(rows: TankStock[]) {
+  const grades = rows.map((s) => gradeLabel(s.grade) || stockLabelGrade(s));
+  const shared = grades.length > 0 && grades.every((g) => g === grades[0]) ? grades[0] : '';
+  const summary = rows.length ? shared || 'Karışık grup' : 'Boş';
+  const lines = rows.slice(0, rows.length > 3 ? 2 : 3).map((s, i) => ({
+    name: (s.fishTypeName || 'Tür bilinmiyor') + (shared ? '' : ' · ' + grades[i]),
+    count: portion(s),
+  }));
+  if (rows.length > 3) lines.push({ name: '+' + (rows.length - 2) + ' grup', count: '' });
+  const net = rows.filter((s) => !s.estimated && !s.unknown).reduce((n, s) => n + s.quantity, 0);
+  const approx = rows.filter((s) => s.estimated && !s.unknown).reduce((n, s) => n + s.quantity, 0);
+  const count =
+    [net ? String(net) : '', approx ? '≈' + approx : '', rows.some((s) => s.unknown) ? '?' : '']
+      .filter(Boolean)
+      .join(' + ') || '0';
+  return { summary, count: count + ' adet', lines };
+}
+function stockLabelGrade(s: TankStock) {
+  return { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium'];
+}
+export function compactLabelPlacement(rack: Rack, tank: Placement, offset: number, width: number, upper = false) {
+  const pose = rackLabelPlacement(rack, tank, offset, width, 0.2);
+  const w = width * 0.96;
+  const board = rack.shelfRule?.board ?? 3;
+  const height = Math.min(tank.h * (upper ? 0.12 : 0.18), w * (upper ? 0.22 : 0.3), upper ? 5.5 : 8);
+  return {
+    ...pose,
+    width: w,
+    height,
+    y: rack.shelfHeights[tank.level] + (upper ? tank.h - height / 2 - 0.8 : Math.max(0, (height - board) / 2)),
+  };
+}

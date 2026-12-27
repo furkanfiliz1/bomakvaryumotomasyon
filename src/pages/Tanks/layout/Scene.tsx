@@ -1,3 +1,4 @@
+import type { TankIndicators } from '../../../utils/tankIndicators';
 import { useEffect, useRef, useState } from 'react';
 import type { Plan, Point, Rack, Room } from '../../../types/layout';
 import type { Tank, TankStock } from '../../../types/tank';
@@ -9,6 +10,7 @@ export interface SceneProps {
   room: Room;
   live: Tank[];
   stocks: TankStock[];
+  indicators?: TankIndicators;
   select: (id: string, slot: string) => void;
   pause: boolean;
 }
@@ -89,7 +91,7 @@ function Minimap({
   );
 }
 export default function Scene(props: SceneProps) {
-  const { plan, room, live, stocks } = props;
+  const { plan, room, live, stocks, indicators } = props;
   const root = useRef<HTMLCanvasElement>(null);
   const current = useRef(props);
   current.current = props;
@@ -117,8 +119,8 @@ export default function Scene(props: SceneProps) {
     }
   }, [plan, room]);
   useEffect(() => {
-    instance.current?.refresh(live, stocks);
-  }, [live, stocks, plan, room]);
+    instance.current?.refresh(live, stocks, indicators);
+  }, [live, stocks, indicators, plan, room]);
   useEffect(() => {
     instance.current?.pause(still || props.pause);
     instance.current?.block(props.pause);

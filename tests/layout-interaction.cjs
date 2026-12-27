@@ -106,6 +106,7 @@ test('fish mode allows tank selection and double click while dragging only pans 
         quantity: 2,
       },
     ],
+    indicators: { 'tank|p0': [{ text: 'Sayım gerekli', short: 'Sayım', color: 'amber', priority: 80 }] },
     selectedPoint: 0,
     onCornerSelect() {},
     onSelect: (...args) => selected.push(args),
@@ -129,6 +130,9 @@ test('fish mode allows tank selection and double click while dragging only pans 
   try {
     const node = container.querySelector('[data-object="tank"]');
     assert.ok(node);
+    assert.match(node.querySelector('title').textContent, /Sayım gerekli/);
+    assert.ok(Array.from(node.querySelectorAll('text')).some((t) => t.textContent === 'Sayım'));
+    assert.ok(Array.from(node.querySelectorAll('text')).some((t) => t.textContent === 'Silver'));
     for (let i = 0; i < 2; i++) {
       fireEvent.pointerDown(node, { button: 0, clientX: 10, clientY: 10 });
       fireEvent.pointerUp(node, { button: 0, clientX: 10, clientY: 10 });

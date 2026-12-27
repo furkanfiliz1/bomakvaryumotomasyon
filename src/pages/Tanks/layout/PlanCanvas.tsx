@@ -1,5 +1,7 @@
+import { indicatorColors, TankIndicators } from '../../../utils/tankIndicators';
 import {
   displayGroup,
+  compactStockLabel,
   displayFishCount,
   displaySizeFactor,
   displayFishDimensions,
@@ -26,6 +28,7 @@ type Props = Focus & {
   allowTestMascot?: boolean;
   live: Tank[];
   stocks: TankStock[];
+  indicators?: TankIndicators;
   drawing?: 'floor' | 'room';
   selectedPoint: number;
   onCornerSelect: (index: number) => void;
@@ -103,6 +106,7 @@ export default function PlanCanvas({
   tank,
   live,
   stocks,
+  indicators,
   drawing,
   selectedPoint,
   onCornerSelect,
@@ -599,7 +603,23 @@ export default function PlanCanvas({
                     const size = Math.min(14 * scale, w / 5, t.h * 0.25);
                     const clipId = clipPrefix + '-' + tankIndex + '-' + segIndex;
                     const inset = Math.min(1, w * 0.08, t.h * 0.08);
-                    const waterBottom = t.h * (groups.length > 1 ? 0.64 : 0.69);
+                    const waterBottom = t.h * 0.84;
+                    const label = ref
+                      ? locationName(ref, seg.id)
+                      : t.code + (segments.length > 1 ? ' ' + String.fromCharCode(65 + segIndex) : '');
+                    const states = indicators?.[t.id + '|' + seg.id] || [];
+                    const top = states[0];
+                    const statusText = top ? top.short + (states.length > 1 ? ' +' + (states.length - 1) : '') : '';
+                    const codeW = Math.min(
+                      w * (top?.text?.length ? 0.47 : 0.8),
+                      Math.max(w * 0.28, label.length * size * 0.48),
+                    );
+                    const badgeW = Math.min(w - codeW - 2, Math.max(w * 0.35, statusText.length * size * 0.37));
+                    const topH = Math.min(t.h * 0.12, size * 1.15);
+                    const compact = compactStockLabel(groups);
+                    const bottomH = t.h * 0.18;
+                    const lineSize = Math.min(size * 0.66, bottomH / (Math.max(2, compact.lines.length) + 0.1));
+
                     return (
                       <g key={seg.id} data-object={t.id} data-slot={seg.id} cursor="pointer">
                         <rect
@@ -615,7 +635,11 @@ export default function PlanCanvas({
                           vectorEffect="non-scaling-stroke"
                         />
                         <title>
-                          {[ref ? locationName(ref, seg.id) : t.code, ...groups.map(displayGroup)].join(' · ')}
+                          {[
+                            ref ? locationName(ref, seg.id) : t.code,
+                            ...groups.map(displayGroup),
+                            ...states.map((s) => s.text),
+                          ].join(' · ')}
                         </title>
                         <rect
                           x={start + 1}
@@ -781,54 +805,84 @@ export default function PlanCanvas({
                             });
                           })}
                         </g>
-                        <rect
-                          x={start + 0.7}
-                          y={t.h * (groups.length > 1 ? 0.64 : 0.69)}
-                          width={Math.max(0, w - 1.4)}
-                          height={t.h * (groups.length > 1 ? 0.35 : 0.3)}
-                          fill="#092738"
-                          opacity=".93"
-                          pointerEvents="none"
-                        />
-                        <text
-                          x={start + w / 2}
-                          y={t.h * (groups.length > 1 ? 0.76 : 0.82)}
-                          fontWeight="700"
-                          fontSize={size * 0.82}
-                          fill="#eefaff"
-                        >
-                          {ref
-                            ? locationName(ref, seg.id)
-                            : t.code + (segments.length > 1 ? ' ' + String.fromCharCode(65 + segIndex) : '')}
-                        </text>
-                        {groups.length ? (
-                          groups.slice(0, 2).map((g, i) => {
-                            const line =
-                              displayGroup(g) +
-                              (i === 1 && groups.length > 2 ? ' · +' + (groups.length - 2) + ' grup' : '');
-                            const available = Math.min(
-                              size * 0.75,
-                              ((w - 2) / Math.max(1, line.length)) * 1.75,
-                              t.h * (groups.length > 1 ? 0.077 : 0.12),
-                            );
-                            return (
+                        <g pointerEvents="none">
+                          <rect x={start + 0.4} y={0.4} width={codeW} height={topH} rx=".5" fill="#092738" />
+                          <text
+                            x={start + codeW / 2 + 0.4}
+                            y={topH * 0.76}
+                            fontWeight="700"
+                            fontSize={Math.min(size * 0.8, (codeW / Math.max(1, label.length)) * 1.5, topH * 0.8)}
+                            fill="#eefaff"
+                          >
+                            {label}
+                          </text>
+                          {top && (
+                            <g>
+                              <rect
+                                x={start + w - badgeW - 0.4}
+                                y={0.4}
+                                width={badgeW}
+                                height={topH}
+                                rx=".5"
+                                fill={indicatorColors[top.color][0]}
+                              />
                               <text
-                                key={g.id}
-                                x={start + w / 2}
-                                y={t.h * (groups.length > 1 ? 0.86 + i * 0.09 : 0.94)}
+                                x={start + w - badgeW / 2 - 0.4}
+                                y={topH * 0.76}
+                                fontSize={Math.min(topH * 0.65, (badgeW / Math.max(statusText.length, 1)) * 1.55)}
                                 fontWeight="700"
-                                fontSize={available}
+                                fill={indicatorColors[top.color][1]}
+                              >
+                                {statusText}
+                              </text>
+                            </g>
+                          )}
+                          <rect
+                            x={start + 0.4}
+                            y={t.h - bottomH - 0.4}
+                            width={Math.max(0, w - 0.8)}
+                            height={bottomH}
+                            fill="#092738"
+                            opacity=".95"
+                          />
+                          <text
+                            x={start + w * 0.18}
+                            y={t.h - bottomH + lineSize}
+                            fontSize={Math.min(lineSize, ((w * 0.32) / Math.max(1, compact.summary.length)) * 1.6)}
+                            fontWeight="700"
+                            fill="#eefaff"
+                          >
+                            {compact.summary}
+                          </text>
+                          <text
+                            x={start + w * 0.18}
+                            y={t.h - bottomH + lineSize * 2}
+                            fontSize={Math.min(lineSize, ((w * 0.32) / Math.max(1, compact.count.length)) * 1.6)}
+                            fill="#d8edf6"
+                          >
+                            {compact.count}
+                          </text>
+                          {compact.lines.map((line, i) => (
+                            <g key={i}>
+                              <text
+                                x={start + w * 0.61}
+                                y={t.h - bottomH + lineSize * (i + 1)}
+                                fontSize={Math.min(lineSize, ((w * 0.49) / Math.max(1, line.name.length)) * 1.5)}
                                 fill="#d8edf6"
                               >
-                                {line}
+                                {line.name}
                               </text>
-                            );
-                          })
-                        ) : (
-                          <text x={start + w / 2} y={t.h * 0.94} fontSize={size * 0.7} fill="#b5d0dd">
-                            {t.provisionalDimensions?.length ? 'Temsili ölçü' : !ref ? 'Taslak' : 'Boş'}
-                          </text>
-                        )}
+                              <text
+                                x={start + w * 0.92}
+                                y={t.h - bottomH + lineSize * (i + 1)}
+                                fontSize={Math.min(lineSize, ((w * 0.14) / Math.max(1, line.count.length)) * 1.5)}
+                                fill="#d8edf6"
+                              >
+                                {line.count}
+                              </text>
+                            </g>
+                          ))}
+                        </g>
                       </g>
                     );
                   })}

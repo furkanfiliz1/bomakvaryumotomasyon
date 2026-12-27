@@ -4,7 +4,11 @@ export function mountScene(
   canvas: HTMLCanvasElement,
   props: () => SceneRuntimeProps,
 ): {
-  refresh: (live: SceneRuntimeProps['live'], stocks: SceneRuntimeProps['stocks']) => void;
+  refresh: (
+    live: SceneRuntimeProps['live'],
+    stocks: SceneRuntimeProps['stocks'],
+    indicators?: SceneRuntimeProps['indicators'],
+  ) => void;
   reset: () => void;
   enterWalk: () => boolean;
   jump: (point: Point) => boolean;
