@@ -30,11 +30,11 @@ export function displayGroup(s: TankStock) {
   return (s.fishTypeName || 'Tür bilinmiyor') + ' · ' + portion(s) + ' · ' + type;
 }
 // Sampling conveys relative density without rendering hundreds of meshes. Exact count always remains in the label.
-export function displayFishCount(s: Pick<TankStock, 'quantity' | 'unknown'>, groupCount = 1, sectionBudget = 48) {
+export function displayFishCount(s: Pick<TankStock, 'quantity' | 'unknown'>, groupCount = 1, sectionBudget = 30) {
   if (s.unknown) return 1;
   if (s.quantity <= 0) return 0;
   const n =
-    s.quantity <= 12 ? s.quantity : s.quantity <= 40 ? 16 : s.quantity <= 100 ? 24 : s.quantity <= 200 ? 34 : 48;
+    s.quantity <= 12 ? s.quantity : s.quantity <= 40 ? 14 : s.quantity <= 100 ? 18 : s.quantity <= 200 ? 23 : 30;
   return Math.min(s.quantity, n, Math.max(1, Math.floor(sectionBudget / Math.max(1, groupCount))));
 }
 export function rackOccupancy(tanks: Tank[], rows: TankStock[]) {

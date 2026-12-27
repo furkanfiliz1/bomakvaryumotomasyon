@@ -145,6 +145,8 @@ test('fish mode allows tank selection and double click while dragging only pans 
     assert.equal(plan.tanks[0].x, 0);
     const swimmers = container.querySelectorAll('.aq-front-fish');
     assert.equal(swimmers.length, 2);
+    assert.ok(parseFloat(swimmers[0].style.animationDuration) >= 20);
+    assert.ok(swimmers[0].querySelector('.aq-front-fish-turn'));
     assert.equal(swimmers[0].style.animationPlayState, 'running');
     fireEvent.click(getByRole('button', { name: 'Hareketi durdur' }));
     assert.equal(swimmers[0].style.animationPlayState, 'paused');

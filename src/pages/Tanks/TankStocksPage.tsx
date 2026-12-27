@@ -10,7 +10,7 @@ import { useRef } from 'react';
 import { newId } from '../../services/layoutService';
 import { recount } from '../../services/stockMovementService';
 import { watchInventory } from '../../services/tankService';
-import { locations, destination, stockLabel, portion } from '../../utils/partitions';
+import { locations, destination, stockLabel, portion, resolveSection } from '../../utils/partitions';
 import { formatTurkishCurrency as currency } from 'src/utils/currency';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
 import { displayDate } from 'src/utils/reportPeriod';
@@ -406,9 +406,22 @@ const TankStocksPage = () => {
             <>
               <RecordActions
                 edit={() => handleOpenEditDialog(x)}
-                remove={() => bulkDelete.remove([x])}
-                removeReason={deleteReason(x)}
+                remove={x.quantity > 0 || x.unknown ? undefined : () => bulkDelete.remove([x])}
+                removeReason={x.quantity > 0 || x.unknown ? undefined : deleteReason(x)}
               />
+              {(x.quantity > 0 || x.unknown) && (
+                <Button
+                  size="small"
+                  color="error"
+                  onClick={() => {
+                    const target = tanks.find((t) => t.id === x.tankId);
+                    const part = resolveSection(target, x.sectionId);
+                    if (target && part) setTask({ kind: 'remove', target, source: x, slot: part.id, width: 1 });
+                  }}
+                >
+                  Stoku kaldır
+                </Button>
+              )}
               <Button size="small" onClick={() => setPurposeStock(x)}>
                 Kullanım amacı
               </Button>

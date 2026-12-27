@@ -838,22 +838,115 @@
   animation-name: aq-front-swim;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
-  animation-direction: alternate;
   transform-box: view-box;
 }
+.aq-front-fish-turn {
+  animation-name: aq-front-turn;
+  animation-duration: inherit;
+  animation-delay: inherit;
+  animation-iteration-count: infinite;
+  animation-play-state: inherit;
+  animation-timing-function: ease-in-out;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* A full lap: rightward and leftward glides with a small vertical arc and a turn at each endpoint. */
 @keyframes aq-front-swim {
-  0% {
+  0%,
+  100% {
     transform: translate(var(--aq-swim-from), 0);
+    animation-timing-function: ease-in;
+  }
+  25% {
+    transform: translate(calc((var(--aq-swim-from) + var(--aq-swim-to)) / 2), var(--aq-swim-y));
+    animation-timing-function: ease-out;
   }
   50% {
-    transform: translate(calc((var(--aq-swim-from) + var(--aq-swim-to)) / 2), var(--aq-swim-y));
+    transform: translate(var(--aq-swim-to), 0);
+    animation-timing-function: ease-in;
+  }
+  75% {
+    transform: translate(calc((var(--aq-swim-from) + var(--aq-swim-to)) / 2), calc(-1 * var(--aq-swim-y)));
+    animation-timing-function: ease-out;
+  }
+}
+@keyframes aq-front-turn {
+  0%,
+  45% {
+    transform: scaleX(-1);
+  }
+  50% {
+    transform: scaleX(0.12) rotate(3deg);
+  }
+  55%,
+  95% {
+    transform: scaleX(1);
   }
   100% {
-    transform: translate(var(--aq-swim-to), 0);
+    transform: scaleX(-1);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .aq-front-fish {
+  .aq-front-fish,
+  .aq-front-fish-turn {
     animation: none !important;
   }
+}
+
+.aq-entry-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.aq-entry-target .bom-search-select {
+  flex: 1;
+  min-width: 0;
+}
+.aq-entry-groups {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.aq-entry-group {
+  border: 1px solid #d6e2e8;
+  border-radius: 12px;
+  padding: 10px;
+  min-width: 0;
+}
+.aq-entry-heading {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.aq-entry-toggle {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: #244660;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  padding: 4px;
+  cursor: pointer;
+}
+.aq-entry-toggle span {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.aq-entry-toggle small {
+  color: #57727e;
+}
+.aq-entry-fields {
+  border: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  min-width: 0;
+}
+.aq-entry-total {
+  margin-right: auto;
+  color: #507080;
 }

@@ -305,7 +305,7 @@ export function mountScene(canvas, props) {
         .filter((s) => tankIds.has(s.tankId) && (s.quantity > 0 || s.unknown))
         .map((s) => s.tankId + '|' + (s.sectionId || 'main')),
     ).size;
-    const sectionBudget = Math.max(16, Math.min(48, Math.floor(2400 / Math.max(1, occupied))));
+    const sectionBudget = Math.max(12, Math.min(30, Math.floor(1800 / Math.max(1, occupied))));
     for (const { t, frame, rack, base } of tanks) {
       const tank = live.find((r) => r.id === t.id);
       let left = -t.w / 2;
@@ -481,7 +481,7 @@ export function mountScene(canvas, props) {
         sizeFactor,
         index: i,
       }) => {
-        const t = time * 0.64 + phase,
+        const t = time * (tall ? 0.28 : 0.38) + phase,
           size = Math.min(6 * sizeFactor, width * 0.135, h * 0.205, d * 0.25),
           swimX = width * (dense ? Math.min(0.15, 0.43 - Math.abs(lane)) : 0.29),
           swimY = h * (dense ? 0.05 : 0.14),
@@ -496,7 +496,7 @@ export function mountScene(canvas, props) {
           const world = local
             .clone()
             .multiply(new T.Matrix4().makeTranslation(posX, -h * 0.035 + posY, posZ))
-            .multiply(new T.Matrix4().makeRotationY(yaw + Math.sin(t * 10) * 0.11))
+            .multiply(new T.Matrix4().makeRotationY(yaw + Math.sin(t * 6) * 0.07))
             .scale(new T.Vector3(maxW, maxH, 1));
           spriteMesh.setMatrixAt(i, world);
           spriteMesh.instanceMatrix.needsUpdate = true;

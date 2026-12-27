@@ -650,21 +650,25 @@ export default function PlanCanvas({
                           const sample = displayFishCount(
                             stock,
                             groups.length,
-                            Math.max(16, Math.min(48, Math.floor(720 / Math.max(1, tanks.length)))),
+                            Math.max(10, Math.min(24, Math.floor(480 / Math.max(1, tanks.length)))),
                           );
                           const sprite = fishSprite(stock.fishTypeName, stock.categoryName, allowTestMascot);
                           return Array.from({ length: sample }, (_, fi) => {
                             const fraction = ((fi + 0.5) / sample + gi * 0.13) % 1;
-                            const fw = Math.min(w * 0.18, t.h * 0.34, 14) * displaySizeFactor(stock),
+                            const fw = Math.min(
+                                w * 0.2,
+                                t.h * 0.4,
+                                Math.min(w * 0.16, t.h * 0.31, 14) * displaySizeFactor(stock),
+                              ),
                               fh = Math.min(t.h * 0.3, fw / (sprite?.aspect || 1.6));
                             const fx = start + fw / 2 + fraction * Math.max(0, w - fw * 2),
-                              fy = t.h * (0.16 + ((fi + gi) % 5) * 0.095);
+                              fy = t.h * (0.17 + ((fi + gi * 2) % 4) * 0.1);
                             const style = {
                               '--aq-swim-from': Math.max(start + fw / 2 - fx, -w * 0.36) + 'px',
                               '--aq-swim-to': Math.min(start + w - fw / 2 - fx, w * 0.36) + 'px',
-                              '--aq-swim-y': t.h * 0.025 + 'px',
-                              animationDuration: 5 + ((fi + gi * 2) % 5) * 1.4 + 's',
-                              animationDelay: -(fi * 1.37 + gi * 2.1) + 's',
+                              '--aq-swim-y': t.h * (0.035 + (fi % 4) * 0.007) + 'px',
+                              animationDuration: 22 + ((fi + gi * 2) % 6) * 2.6 + 's',
+                              animationDelay: -(fi * 3.73 + gi * 5.1) + 's',
                               animationPlayState: swimming ? 'running' : 'paused',
                             } as CSSProperties;
                             const [l, b, r, top] = sprite?.uv || [0, 0, 1, 1];
@@ -672,34 +676,36 @@ export default function PlanCanvas({
                               ah = sprite?.atlas === 'fahris' ? 1 : 512;
                             return (
                               <g key={stock.id + ':' + fi} className="aq-front-fish" style={style} pointerEvents="none">
-                                {!sprite ? (
-                                  <g fill="#e2d39a">
-                                    <ellipse cx={fx} cy={fy} rx={fw * 0.35} ry={fh * 0.35} />
-                                    <path
-                                      d={`M ${fx - fw * 0.25} ${fy} l ${-fw * 0.25} ${-fh * 0.35} v ${fh * 0.7} z`}
-                                    />
-                                  </g>
-                                ) : (
-                                  <svg
-                                    x={fx - fw / 2}
-                                    y={fy - fh / 2}
-                                    width={fw}
-                                    height={fh}
-                                    viewBox={`${l * aw} ${(1 - top) * ah} ${(r - l) * aw} ${(top - b) * ah}`}
-                                    overflow="hidden"
-                                  >
-                                    <image
-                                      href={
-                                        assetBase +
-                                        'assets/fish/' +
-                                        sprite.atlas +
-                                        (sprite.atlas === 'fahris' ? '.png' : '.webp')
-                                      }
-                                      width={aw}
-                                      height={ah}
-                                    />
-                                  </svg>
-                                )}
+                                <g className="aq-front-fish-turn">
+                                  {!sprite ? (
+                                    <g fill="#e2d39a">
+                                      <ellipse cx={fx} cy={fy} rx={fw * 0.35} ry={fh * 0.35} />
+                                      <path
+                                        d={`M ${fx + fw * 0.25} ${fy} l ${fw * 0.25} ${-fh * 0.35} v ${fh * 0.7} z`}
+                                      />
+                                    </g>
+                                  ) : (
+                                    <svg
+                                      x={fx - fw / 2}
+                                      y={fy - fh / 2}
+                                      width={fw}
+                                      height={fh}
+                                      viewBox={`${l * aw} ${(1 - top) * ah} ${(r - l) * aw} ${(top - b) * ah}`}
+                                      overflow="hidden"
+                                    >
+                                      <image
+                                        href={
+                                          assetBase +
+                                          'assets/fish/' +
+                                          sprite.atlas +
+                                          (sprite.atlas === 'fahris' ? '.png' : '.webp')
+                                        }
+                                        width={aw}
+                                        height={ah}
+                                      />
+                                    </svg>
+                                  )}
+                                </g>
                               </g>
                             );
                           });
@@ -729,11 +735,13 @@ export default function PlanCanvas({
                         </text>
                         {groups.length ? (
                           groups.slice(0, 2).map((g, i) => {
-                            const line = displayGroup(g);
+                            const line =
+                              displayGroup(g) +
+                              (i === 1 && groups.length > 2 ? ' · +' + (groups.length - 2) + ' grup' : '');
                             const available = Math.min(
                               size * 0.75,
                               ((w - 2) / Math.max(1, line.length)) * 1.75,
-                              t.h * 0.12,
+                              t.h * (groups.length > 1 ? 0.077 : 0.12),
                             );
                             return (
                               <text
@@ -751,11 +759,6 @@ export default function PlanCanvas({
                         ) : (
                           <text x={start + w / 2} y={t.h * 0.94} fontSize={size * 0.7} fill="#b5d0dd">
                             {t.provisionalDimensions?.length ? 'Temsili ölçü' : !ref ? 'Taslak' : 'Boş'}
-                          </text>
-                        )}
-                        {groups.length > 2 && (
-                          <text x={start + w / 2} y={t.h * 0.99} fontSize={size * 0.4} fill="#d8edf6">
-                            +{groups.length - 2} grup
                           </text>
                         )}
                       </g>

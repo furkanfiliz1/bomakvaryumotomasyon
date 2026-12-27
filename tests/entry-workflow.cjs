@@ -77,9 +77,9 @@ test('visual occupancy includes actual active pairs, estimated counts and relati
   assert.equal(rackOccupancy([{ id: 't' }], pairs).pairs, 1);
   assert.equal(rackOccupancy([{ id: 't' }], pairs).occupied, 1);
   assert.ok(displayFishCount({ quantity: 300 }) > displayFishCount({ quantity: 2 }));
-  assert.equal(displayFishCount({ quantity: 5000 }), 48);
+  assert.equal(displayFishCount({ quantity: 5000 }), 30);
   assert.equal(displayFishCount({ quantity: 12 }), 12);
-  assert.equal(displayFishCount({ quantity: 350 }), 48);
+  assert.equal(displayFishCount({ quantity: 350 }), 30);
   assert.equal(displayFishCount({ quantity: 350 }, 1, 16), 16);
   assert.match(displayGroup({ fishTypeName: 'Silver', quantity: 300, estimated: true, grade: 'Piç' }), /≈ 300.*Piç/);
 });
@@ -104,4 +104,120 @@ test('3D stock labels sit in front of shelf boards even for recessed tanks and d
   );
   const rotated = rackLabelPlacement(rack, { ...tank, angle: 90 }, 0, 80, 0.4);
   assert.ok(rotated.z > rack.d / 2 + 1.5);
+});
+
+test('bulk intake commits multiple groups, duplicate identities, prices and one pair in a single idempotent transaction', async () => {
+  const { load, state } = store();
+  const { receiveMany } = load('src/services/stockMovementService.ts');
+  state['fishes/g'] = { name: 'Mavi Prenses', gradePrices: { Damızlık: 200 } };
+  const base = {
+    tankId: 't',
+    sectionId: 'main',
+    fishTypeId: 'f',
+    grade: 'Satış',
+    quantity: 2,
+    estimatedPrice: 25,
+    origin: 'purchase',
+    unitCost: 10,
+  };
+  const groups = [
+    { input: base, rememberGradePrice: true },
+    { input: { ...base, quantity: 3, unitCost: 20 }, rememberGradePrice: true },
+    {
+      input: {
+        ...base,
+        fishTypeId: 'g',
+        grade: 'Damızlık',
+        purpose: 'breeding',
+        colony: true,
+        quantity: 12,
+        estimatedPrice: 0,
+      },
+    },
+    { input: { ...base, quantity: 0, unknown: true, estimatedPrice: 25 } },
+  ];
+  const pair = {
+    tankId: 't',
+    sectionId: 'main',
+    pairCode: 'T1',
+    maleFishId: 'f',
+    femaleFishId: 'g',
+    isActive: true,
+    notes: '',
+  };
+  const result = await receiveMany(groups, 'multi', pair);
+  const repeated = await receiveMany(groups, 'multi', pair);
+  assert.equal(result.stockIds.join(','), repeated.stockIds.join(','));
+  assert.equal(result.stockIds[0], result.stockIds[1]);
+  const merged = state['tankStocks/' + result.stockIds[0]];
+  assert.equal(merged.quantity, 5);
+  assert.equal(merged.unitCost, 16);
+  assert.equal(merged.totalCost, 80);
+  assert.equal(state['tankStocks/' + result.stockIds[2]].quantity, 12);
+  assert.equal(state['tankStocks/' + result.stockIds[3]].unknown, true);
+  assert.equal(state['breedingPairs/multi'].femaleFishName, 'Mavi Prenses');
+  assert.equal(state['breedingPairCodes/t1'].pairId, 'multi');
+  assert.equal(state['fishes/f'].gradePrices['Satış'], 25);
+  assert.equal(state['fishes/g'].gradePrices.Damızlık, 200);
+  assert.equal(state['tankMovements/multi'].type, 'add-many');
+});
+
+test('bulk intake rejects invalid group or reused pair code without partial stock or price writes', async () => {
+  const { load, state } = store();
+  const { receiveMany } = load('src/services/stockMovementService.ts');
+  const base = { tankId: 't', sectionId: 'main', fishTypeId: 'f', grade: 'Satış', quantity: 8, estimatedPrice: 25 };
+  const before = JSON.stringify(state);
+  await assert.rejects(
+    receiveMany([{ input: base, rememberGradePrice: true }, { input: { ...base, fishTypeId: 'missing' } }], 'bad'),
+    /bulunamadı/,
+  );
+  assert.equal(JSON.stringify(state), before);
+  await assert.rejects(
+    receiveMany([{ input: base }], 'bad-pair', {
+      tankId: 't',
+      sectionId: 'main',
+      pairCode: '18',
+      maleFishId: 'f',
+      femaleFishId: 'f',
+      isActive: true,
+      notes: '',
+    }),
+    /kodu/,
+  );
+  assert.equal(JSON.stringify(state), before);
+  await assert.rejects(
+    receiveMany(
+      [
+        { input: base, rememberGradePrice: true },
+        { input: { ...base, estimatedPrice: 35 }, rememberGradePrice: true },
+      ],
+      'conflict',
+    ),
+    /varsayılan fiyat/,
+  );
+  assert.equal(JSON.stringify(state), before);
+});
+
+test('wrong stock correction removes only selected quantity or unknown group, preserving history and idempotency', async () => {
+  const { load, state } = store();
+  const { removeStockQuantity, receive } = load('src/services/stockMovementService.ts');
+  Object.assign(state['tankStocks/s'], { unitCost: 5, totalCost: 200, deathCount: 2, totalDeathLoss: 10 });
+  state['sales/a'] = { items: [{ stockId: 's', quantity: 3 }] };
+  const before = { ...state['tankStocks/s'], id: 's' };
+  await removeStockQuantity(before, 12, 'correction', 'Yanlış giriş');
+  await removeStockQuantity(before, 12, 'correction', 'Yanlış giriş');
+  assert.equal(state['tankStocks/s'].quantity, 28);
+  assert.equal(state['tankStocks/s'].totalCost, 140);
+  assert.equal(state['tankStocks/s'].deathCount, 2);
+  assert.equal(state['tankStocks/s'].totalDeathLoss, 10);
+  assert.equal(state['sales/a'].items[0].quantity, 3);
+  assert.equal(state['tankMovements/correction'].type, 'correction');
+  await assert.rejects(removeStockQuantity(before, 12, 'stale'), /Stok değişti/);
+  await removeStockQuantity({ ...state['tankStocks/s'], id: 's' }, 28, 'whole');
+  assert.equal(state['tankStocks/s'].quantity, 0);
+  assert.equal(state['tankStocks/s'].totalCost, 0);
+  const id = await receive({ tankId: 't', sectionId: 'main', fishTypeId: 'f', quantity: 0, unknown: true }, 'unknown');
+  await removeStockQuantity({ ...state['tankStocks/' + id], id }, 0, 'unknown-remove');
+  assert.equal(state['tankStocks/' + id].unknown, false);
+  assert.equal(state['tankStocks/' + id].quantity, 0);
 });

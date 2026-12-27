@@ -32,6 +32,7 @@ import ViewSidebar from '@mui/icons-material/ViewSidebar';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import { fishService } from '../../services/fishService';
 import { breedingService } from '../../services/breedingService';
+import { deleteRecords } from '../../services/deleteService';
 import { watchInventory, InventoryView } from '../../services/tankService';
 import { getDraft, getLayout, publishPlan, saveDraft, newId, testInventoryEnabled } from '../../services/layoutService';
 import {
@@ -121,6 +122,9 @@ export default function LayoutPage() {
   }>();
   const [importIssue, setImportIssue] = useState<{ name: string; message: string }>();
   const [purposeStock, setPurposeStock] = useState<TankStock>();
+  const [pairRemoval, setPairRemoval] = useState<BreedingPair>();
+  const [pairRemovalBusy, setPairRemovalBusy] = useState(false);
+  const [pairRemovalError, setPairRemovalError] = useState('');
   const [layoutMode, setLayoutMode] = useState(true);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -1528,6 +1532,14 @@ export default function LayoutPage() {
                             )}
                             <div className="aq-tools">
                               <button onClick={() => fishTask('count', s)}>Sayım</button>
+                              <button
+                                className="aq-danger"
+                                aria-label={s.fishTypeName + ' stok kaydını düzelt'}
+                                title="Yanlış stok kaydını düzelt"
+                                onClick={() => fishTask('remove', s)}
+                              >
+                                <DeleteOutline fontSize="small" />
+                              </button>
                               <button onClick={() => setPurposeStock(s)}>Kullanım amacı</button>
                               {!s.unknown && (
                                 <>
@@ -1569,9 +1581,24 @@ export default function LayoutPage() {
                                   <small>net adet</small>
                                 </div>
                               </div>
-                              <button onClick={() => navigate('/breeding-pairs', { state: { pairCode: p.pairCode } })}>
-                                Çifti aç
-                              </button>
+                              <div className="aq-tools">
+                                <button
+                                  onClick={() => navigate('/breeding-pairs', { state: { pairCode: p.pairCode } })}
+                                >
+                                  Çifti aç
+                                </button>
+                                <button
+                                  className="aq-danger"
+                                  title="Yanlış çift kaydını kaldır"
+                                  aria-label={p.pairCode + ' çift kaydını kaldır'}
+                                  onClick={() => {
+                                    setPairRemovalError('');
+                                    setPairRemoval(p);
+                                  }}
+                                >
+                                  <DeleteOutline fontSize="small" />
+                                </button>
+                              </div>
                             </div>
                           ))}
                         {batches
@@ -1706,6 +1733,50 @@ export default function LayoutPage() {
           }}
         />
       )}
+
+      <Dialog
+        open={!!pairRemoval}
+        onClose={() => !pairRemovalBusy && setPairRemoval(undefined)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>{pairRemoval?.pairCode} çift kaydı kaldırılsın mı?</DialogTitle>
+        <DialogContent>
+          <small>Yavru, yumurta veya eşleşme geçmişi olan çiftler silinemez. Akvaryum ve diğer balıklar korunur.</small>
+          {pairRemovalError && (
+            <Alert severity="error" sx={{ mt: 1 }}>
+              {pairRemovalError}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={pairRemovalBusy} onClick={() => setPairRemoval(undefined)}>
+            İptal
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={pairRemovalBusy}
+            onClick={async () => {
+              if (!pairRemoval?.id) return;
+              setPairRemovalBusy(true);
+              setPairRemovalError('');
+              try {
+                const failures = await deleteRecords('pair', [pairRemoval.id]);
+                if (failures.size) throw Error(failures.get(pairRemoval.id));
+                setPairRemoval(undefined);
+                setToast('Yanlış çift kaydı kaldırıldı.');
+              } catch (e) {
+                setPairRemovalError(text(e));
+              } finally {
+                setPairRemovalBusy(false);
+              }
+            }}
+          >
+            {pairRemovalBusy ? 'Kaldırılıyor…' : 'Çifti kaldır'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={!!importIssue} onClose={() => setImportIssue(undefined)} fullWidth maxWidth="sm">
         <DialogTitle>Kroki açılamadı</DialogTitle>

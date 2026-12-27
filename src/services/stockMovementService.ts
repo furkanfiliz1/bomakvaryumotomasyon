@@ -1,11 +1,13 @@
 import { mergeFryLineage } from '../utils/fryLineage';
 import { stockPurpose, validPurpose } from '../utils/stockPurpose';
-import { doc, runTransaction, Timestamp } from 'firebase/firestore';
+import { collection, doc, getDocs, runTransaction, Timestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { activeTank } from './layoutService';
 import { resolveSection, stockKey, intakeKey } from '../utils/partitions';
 import type { StockPurpose, TankStock } from '../types/tank';
 import type { Destination } from '../types/layout';
+import type { PairInput } from './breedingService';
+import type { BreedingPair } from '../types/breeding';
 
 export type Entry = Pick<
   TankStock,
@@ -85,10 +87,14 @@ function credit(s: TankStock | undefined, item: Entry) {
     lastUpdated: Timestamp.now(),
   };
 }
-export async function receive(input: Entry, op: string, rememberGradePrice = false) {
+export interface EntryGroup {
+  input: Entry;
+  rememberGradePrice?: boolean;
+}
+function normalizeEntry(input: Entry): Entry {
   if (!input.fishTypeId || (!input.unknown && !natural(input.quantity)) || (input.unknown && input.quantity !== 0))
     throw Error('Tür ve geçerli adet gerekli.');
-  const item = {
+  return {
     ...input,
     purpose: validPurpose(input.purpose || 'sale'),
     colony: input.purpose === 'breeding' && !!input.colony,
@@ -96,46 +102,168 @@ export async function receive(input: Entry, op: string, rememberGradePrice = fal
     size: input.size || 'medium',
     estimated: !!input.estimated,
     unknown: !!input.unknown,
-  } as Entry;
-
+  };
+}
+export async function receive(input: Entry, op: string, rememberGradePrice = false) {
+  return (await receiveMany([{ input, rememberGradePrice }], op)).stockIds[0];
+}
+export async function receiveMany(groups: EntryGroup[], op: string, pair?: PairInput) {
+  if ((!groups.length && !pair) || groups.length + Number(!!pair) > 20) throw Error('1–20 balık grubu girin.');
+  const items = groups.map((g) => ({ ...g, item: normalizeEntry(g.input) }));
+  const dest = items[0]?.item || pair;
+  if (
+    !dest?.tankId ||
+    !dest.sectionId ||
+    items.some(({ item }) => item.tankId !== dest.tankId || item.sectionId !== dest.sectionId) ||
+    (pair && (pair.tankId !== dest.tankId || pair.sectionId !== dest.sectionId))
+  )
+    throw Error('Tüm gruplar aynı akvaryum bölümüne eklenmeli.');
+  const { tankId, sectionId } = dest;
+  const code = pair?.pairCode.trim() || '';
+  if (pair && (!code || !pair.maleFishId || !pair.femaleFishId || !pair.isActive))
+    throw Error('Çift bilgilerini tamamlayın.');
+  const previousPairs = pair
+    ? (await getDocs(collection(db, 'breedingPairs'))).docs.map((d) => ({ ...d.data(), id: d.id }) as BreedingPair)
+    : [];
   return runTransaction(db, async (tx) => {
     const history = doc(db, 'tankMovements', op);
     const receipt = (await tx.get(history)).data();
-    if (receipt) return receipt.stockId as string;
-    const id = await intakeKey(key(item), item, async (id) => (await tx.get(doc(db, 'tankStocks', id))).data());
-    const t = await activeTank(tx, item.tankId, item.sectionId);
-    if (resolveSection(t, item.sectionId)?.id !== item.sectionId) throw Error('Bölme değişti. Hedefi yeniden seçin.');
-    const fishRef = doc(db, 'fishes', item.fishTypeId);
-    const fish = (await tx.get(fishRef)).data();
-    if (!fish) throw Error('Balık türü bulunamadı.');
-    const r = doc(db, 'tankStocks', id),
-      old = (await tx.get(r)).data() as TankStock | undefined;
-    const fields = credit(old, item);
-    tx.set(r, {
-      ...(old || {}),
-      ...item,
-      ...fields,
-      ...mergeFryLineage([...(old?.quantity ? [old] : []), item]),
-      ...(t.inventoryId ? { inventoryId: t.inventoryId } : {}),
-      tankName: t.name,
-      fishTypeName: fish.name,
-      categoryName: item.categoryName || '',
-      estimatedPrice: amount(item.estimatedPrice ?? old?.estimatedPrice ?? 0),
-    });
-    if (rememberGradePrice && item.grade && stockPurpose(item) === 'sale') {
-      tx.update(fishRef, {
-        gradePrices: { ...(fish.gradePrices || {}), [item.grade]: amount(item.estimatedPrice ?? 0) },
+    if (receipt)
+      return {
+        stockIds: (receipt.stockIds || (receipt.stockId ? [receipt.stockId] : [])) as string[],
+        pairId: receipt.pairId as string | undefined,
+      };
+    const t = await activeTank(tx, tankId, sectionId);
+    if (resolveSection(t, sectionId)?.id !== sectionId) throw Error('Bölme değişti. Hedefi yeniden seçin.');
+    const fishIds = [
+      ...new Set([...items.map(({ item }) => item.fishTypeId), ...(pair ? [pair.maleFishId, pair.femaleFishId] : [])]),
+    ];
+    const catalog = new Map(
+      await Promise.all(
+        fishIds.map(async (id) => {
+          const fish = (await tx.get(doc(db, 'fishes', id))).data();
+          if (!fish) throw Error('Balık türü bulunamadı.');
+          return [id, fish] as const;
+        }),
+      ),
+    );
+    const staged = new Map<string, TankStock>();
+    const stockIds: string[] = [];
+    const prices = new Map<string, Record<string, number>>();
+    const remembered = new Map<string, number>();
+    for (const { item, rememberGradePrice } of items) {
+      const lookup = async (id: string) =>
+        staged.get(id) || ((await tx.get(doc(db, 'tankStocks', id))).data() as TankStock | undefined);
+      const id = await intakeKey(key(item), item, lookup);
+      const old = await lookup(id);
+      const fields = credit(old, item);
+      const fish = catalog.get(item.fishTypeId)!;
+      staged.set(id, {
+        ...(old || {}),
+        ...item,
+        ...fields,
+        ...mergeFryLineage([...(old?.quantity ? [old] : []), item]),
+        ...(t.inventoryId ? { inventoryId: t.inventoryId } : {}),
+        tankName: t.name,
+        fishTypeName: fish.name,
+        categoryName: item.categoryName || '',
+        estimatedPrice: amount(item.estimatedPrice ?? old?.estimatedPrice ?? 0),
+      });
+      stockIds.push(id);
+      if (rememberGradePrice && item.grade && stockPurpose(item) === 'sale') {
+        const price = amount(item.estimatedPrice ?? 0);
+        const priceKey = item.fishTypeId + '|' + item.grade;
+        if (remembered.has(priceKey) && remembered.get(priceKey) !== price)
+          throw Error('Aynı tür ve boy için iki farklı varsayılan fiyat seçilemez.');
+        remembered.set(priceKey, price);
+        prices.set(item.fishTypeId, {
+          ...(prices.get(item.fishTypeId) || fish.gradePrices || {}),
+          [item.grade]: price,
+        });
+      }
+    }
+    const pairId = pair ? op : undefined;
+    const codeRef = pair && doc(db, 'breedingPairCodes', encodeURIComponent(code.toLocaleLowerCase('tr-TR')));
+    const pairRef = pairId && doc(db, 'breedingPairs', pairId);
+    if (pair && codeRef && pairRef) {
+      const index = await tx.get(codeRef);
+      const existing = await tx.get(pairRef);
+      if (
+        existing.exists() ||
+        index.exists() ||
+        previousPairs.some(
+          (p) => String(p.pairCode || '').toLocaleLowerCase('tr-TR') === code.toLocaleLowerCase('tr-TR'),
+        )
+      )
+        throw Error('Bu çift kodu kullanılıyor.');
+      if (
+        previousPairs.some((p) => p.isActive && p.tankId === tankId && resolveSection(t, p.sectionId)?.id === sectionId)
+      )
+        throw Error('Bu bölümde zaten aktif çift var.');
+    }
+    // All reads and validations precede every write. Duplicate stock identities are merged in memory.
+    for (const [id, row] of staged) tx.set(doc(db, 'tankStocks', id), row);
+    for (const [id, gradePrices] of prices) tx.update(doc(db, 'fishes', id), { gradePrices });
+    if (pair && pairRef && codeRef && pairId) {
+      tx.set(codeRef, { pairId });
+      tx.set(pairRef, {
+        ...pair,
+        pairCode: code,
+        maleFishName: catalog.get(pair.maleFishId)!.name,
+        femaleFishName: catalog.get(pair.femaleFishId)!.name,
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
       });
     }
     tx.set(history, {
-      type: 'add',
-      tankId: item.tankId,
-      stockId: id,
-      quantity: item.quantity,
-      unknown: !!item.unknown,
+      type: groups.length === 1 && !pair ? 'add' : 'add-many',
+      tankId,
+      stockIds,
+      ...(stockIds.length === 1
+        ? { stockId: stockIds[0], quantity: items[0].item.quantity, unknown: !!items[0].item.unknown }
+        : {}),
+      groups: items.map(({ item }, i) => ({ stockId: stockIds[i], quantity: item.quantity, unknown: !!item.unknown })),
+      ...(pairId ? { pairId } : {}),
       at: Timestamp.now(),
     });
-    return id;
+    return { stockIds, pairId };
+  });
+}
+
+// Correction of a mistaken entry, not a sale or biological loss. Keep the original stock identity and all references.
+export async function removeStockQuantity(before: TankStock, qty: number, op: string, note = '') {
+  if (!before.id || (before.unknown ? qty !== 0 : !natural(qty) || qty > before.quantity))
+    throw Error('Kaldırılacak adet geçersiz.');
+  return runTransaction(db, async (tx) => {
+    const history = doc(db, 'tankMovements', op);
+    if ((await tx.get(history)).exists()) return;
+    const r = doc(db, 'tankStocks', before.id!);
+    const s = (await tx.get(r)).data() as TankStock;
+    unchanged(s, before);
+    if (!!s.unknown !== !!before.unknown || !!s.estimated !== !!before.estimated)
+      throw Error('Sayım değişti. Yeniden seçin.');
+    const t = await activeTank(tx, s.tankId, s.sectionId || 'main');
+    if (t.inventoryId !== s.inventoryId) throw Error('Arşiv stoku değiştirilemez.');
+    const quantity = s.unknown ? 0 : natural(s.quantity - qty);
+    tx.update(r, {
+      quantity,
+      unknown: false,
+      totalCost: quantity * amount(s.unitCost || 0),
+      version: (s.version || 0) + 1,
+      lastUpdated: Timestamp.now(),
+    });
+    tx.set(history, {
+      type: 'correction',
+      reason: 'entry-error',
+      stockId: before.id,
+      tankId: s.tankId,
+      before: s.quantity,
+      quantity,
+      removedQuantity: qty,
+      wasUnknown: !!s.unknown,
+      note: note.trim().slice(0, 250),
+      at: Timestamp.now(),
+    });
   });
 }
 export async function recount(
