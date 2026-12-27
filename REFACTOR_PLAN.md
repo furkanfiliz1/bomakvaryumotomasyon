@@ -348,3 +348,9 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Marble ve Marble Tül için siyah ağırlıklı, Mavi Zebra için ayrı şeffaf WebP sprite. 2D ön ve 3D ortak fiziksel boy ölçeği kullandığından dar bölmedeki damızlık gereksiz küçülmez. Görsel alan sınırına sığma korunur; aşırı küçük bölmelerde fiziksel sınır önceliklidir.
 - Yerel/izole test dışında canlı Firebase kaydı değiştirilmedi.
 - 118 otomatik test, TypeScript, lint ve test derlemesi başarılı. Gerçek tarayıcı/WebGL ve fiziksel mobil cihaz kontrolü yapılamadı.
+
+## 27 Aralık · Bağımsız balık hareketi ve yüzey canlıları
+- Önden ve 3D görünümde bireysel tank/bölme/stok kimliğiyle kararlı, farklı başlangıç pozisyonu, yüzme fazı, tur süresi ve rota oluşturulur. Yeniden render animasyonu rastgele sıçratmaz; aynı raftaki çiftler eş zamanlı hareket etmez. Su ve cam sınırları korunur.
+- Cüce vatoz, L144 ve nerite salyangoz için ayrı şeffaf WebP görselleri, yavaş dip gezinmesi ve cam üzerinde hareket. Diğer vatoz/salyangoz türleri şimdilik temsili görsel olarak tanımlanır. Balık türleri sayfasında Özel görsel / Benzer görsel / Görsel yok filtreleri ve katalog sayıları eklenir.
+- Canlı Firebase kayıtlarına müdahale edilmedi. Gerçek tarayıcı/WebGL ve fiziksel cihaz kontrolü yapılamadı.
+- Güncel dalın analiz testi de birleştirildi; JSDOM'daki Map yayılımı için test transpile hedefi ES2022 ve DocumentFragment tanımlandı. 121 otomatik test başarılı; TypeScript ve lint başarılı.

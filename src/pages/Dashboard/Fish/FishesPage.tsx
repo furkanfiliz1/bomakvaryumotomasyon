@@ -1,3 +1,4 @@
+import { fishVisualStatus } from '../../Tanks/layout/fishSprites';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
 import { displayDate, calendarDay } from 'src/utils/reportPeriod';
 import { Workspace, FilterBar, matchesSearch, usePeriod, group } from 'src/components/Workspace';
@@ -91,6 +92,20 @@ const FishesPage = () => {
 
   // Filtered fishes based on form filters
   const [query, setQuery] = useState('');
+  const [visualFilter, setVisualFilter] = useState('');
+  const visualStatuses = useMemo(
+    () =>
+      new Map(
+        fishes.map((f) => [
+          f.id,
+          fishVisualStatus(f.name, categories.find((c) => c.id === f.categoryId)?.name || f.categoryName),
+        ]),
+      ),
+    [fishes, categories],
+  );
+  const visualCount = (kind: 'specific' | 'generic' | 'missing') =>
+    [...visualStatuses.values()].filter((v) => v === kind).length;
+
   const { period } = usePeriod();
   const matchedRows = useMemo(() => {
     return fishes.filter((fish) => {
@@ -104,9 +119,13 @@ const FishesPage = () => {
       matchedRows.filter(
         (r) =>
           inPeriod(r.createdAt, period) &&
+          (!visualFilter ||
+            (visualFilter === 'needs'
+              ? visualStatuses.get(r.id) !== 'specific'
+              : visualStatuses.get(r.id) === visualFilter)) &&
           matchesSearch(query, r.name, r.categoryName, categories.find((c) => c.id === r.categoryId)?.name),
       ),
-    [matchedRows, period, query, categories],
+    [matchedRows, period, query, categories, visualFilter, visualStatuses],
   );
 
   const loadCategories = async () => {
@@ -354,7 +373,15 @@ const FishesPage = () => {
           </Button>
         }
         filters={
-          <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
+          <FilterBar
+            query={query}
+            setQuery={setQuery}
+            active={activeFilterCount + Number(!!visualFilter)}
+            clear={() => {
+              filterForm.reset();
+              setVisualFilter('');
+            }}
+          >
             <select aria-label="Balık adı" {...filterForm.register('name')}>
               <option value="">Balık adı</option>
               {fishes.map((x) => (
@@ -370,6 +397,13 @@ const FishesPage = () => {
                   {c.name}
                 </option>
               ))}
+            </select>
+            <select aria-label="Görsel durumu" value={visualFilter} onChange={(e) => setVisualFilter(e.target.value)}>
+              <option value="">Tüm görseller</option>
+              <option value="needs">Görsel gerekli ({visualCount('generic') + visualCount('missing')})</option>
+              <option value="missing">Görsel yok ({visualCount('missing')})</option>
+              <option value="generic">Benzer görsel ({visualCount('generic')})</option>
+              <option value="specific">Özel görsel ({visualCount('specific')})</option>
             </select>
           </FilterBar>
         }
@@ -400,6 +434,14 @@ const FishesPage = () => {
               'Mevcut boyutlar',
               (x) =>
                 x.availableSizes?.map((v) => ({ small: 'Küçük', medium: 'Orta', large: 'Büyük' })[v] || v).join(', '),
+            ],
+            [
+              'Yerleşim görseli',
+              (x) =>
+                ({ specific: 'Özel görsel', generic: 'Benzer görsel', missing: 'Görsel yok' })[
+                  visualStatuses.get(x.id) || 'missing'
+                ],
+              (x) => visualStatuses.get(x.id),
             ],
             ['Kayıt tarihi', (x) => displayDate(x.createdAt), (x) => calendarDay(x.createdAt)],
           ]}

@@ -27,7 +27,7 @@ test('fish atlas selects all 16 known variants and safe fallback', () => {
     assert.equal(f.cell, i === 2 || i === 3 ? 0 : i % 8);
     assert.ok(f.uv.every((v) => v >= 0 && v <= 1) && f.aspect > 0);
   });
-  assert.equal(fishSprite('L144', 'Vatoz'), undefined);
+  assert.equal(fishSprite('L144', 'Vatoz').atlas, 'l144');
 });
 
 test('Fahris mascot is opt-in for test environments', () => {
@@ -93,4 +93,39 @@ test('blue zebra and dark marble variants use distinct transparent standalone im
     assert.ok(fs.statSync('public/assets/fish/' + atlas + '.webp').size > 1000);
   }
   assert.equal(fishSprite('Zebra', 'Ciklet').atlas, 'cichlids');
+});
+
+test('surface animals have distinct sprites and the catalog distinguishes generic and missing visuals', () => {
+  const { fishVisualStatus, isSurfaceAnimal } = load('src/pages/Tanks/layout/fishSprites.ts');
+  const fs = require('node:fs');
+  for (const [name, category, atlas] of [
+    ['Cüce Vatoz', 'Vatoz', 'pleco'],
+    ['L144', 'Vatoz', 'l144'],
+    ['Nerite Salyangoz', 'Omurgasızlar', 'snail'],
+  ]) {
+    const sprite = fishSprite(name, category);
+    assert.equal(sprite.atlas, atlas);
+    assert.ok(isSurfaceAnimal(sprite));
+    assert.equal(fishVisualStatus(name, category), 'specific');
+    assert.ok(fs.statSync('public/assets/fish/' + atlas + '.webp').size > 1000);
+  }
+  assert.equal(fishVisualStatus('Helena', 'Omurgasızlar'), 'generic');
+  assert.equal(fishVisualStatus('Albino Melek', 'Melek'), 'generic');
+  assert.equal(fishVisualStatus('Lepistes', 'Canlı Doğuran'), 'missing');
+  assert.equal(isSurfaceAnimal(fishSprite('Silver', 'Melek')), false);
+});
+
+test('individual fish in different tanks have stable independent timing and slow crawling routes', () => {
+  const { fishMotionVariation } = load('src/utils/layoutOccupancy.ts');
+  const first = fishMotionVariation('tank1|p0|pair', 0);
+  assert.deepEqual(first, fishMotionVariation('tank1|p0|pair', 0));
+  assert.notEqual(first.phase, fishMotionVariation('tank1|p0|pair', 1).phase);
+  assert.notEqual(first.duration, fishMotionVariation('tank2|p0|pair', 0).duration);
+  assert.notEqual(first.phase, fishMotionVariation('tank1|p1|pair', 0).phase);
+  assert.equal(first.mode, 'swim');
+  assert.ok(first.duration >= 22 && first.duration <= 43);
+  const surface = Array.from({ length: 30 }, (_, i) => fishMotionVariation('tank|surface', i, true));
+  assert.equal(new Set(surface.map((v) => v.mode)).size, 2);
+  assert.ok(surface.every((v) => v.duration >= 75 && v.duration <= 170));
+  assert.ok(new Set(surface.map((v) => v.phase)).size === surface.length);
 });

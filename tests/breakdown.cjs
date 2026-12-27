@@ -10,12 +10,18 @@ test('long analysis lists show five rows and open the full list in a drawer', ()
   global.document = dom.window.document;
   global.navigator = dom.window.navigator;
   global.HTMLElement = dom.window.HTMLElement;
+  global.DocumentFragment = dom.window.DocumentFragment;
   global.IS_REACT_ACT_ENVIRONMENT = true;
   const React = require('react');
   const { render, fireEvent, cleanup, screen, within } = require('@testing-library/react');
   const module = { exports: {} };
   const code = ts.transpileModule(fs.readFileSync('src/components/Workspace.tsx', 'utf8'), {
-    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, esModuleInterop: true },
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+      module: ts.ModuleKind.CommonJS,
+      esModuleInterop: true,
+    },
   }).outputText;
   new Function('require', 'module', 'exports', code)(
     (name) => (name.startsWith('.') ? { formatTurkishCurrency: String } : require(name)),

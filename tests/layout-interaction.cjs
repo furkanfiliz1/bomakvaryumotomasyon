@@ -167,6 +167,38 @@ test('fish mode allows tank selection and double click while dragging only pans 
       }),
     );
     assert.ok(container.querySelector('image[href$="/gold.webp"]'));
+    rerender(
+      React.createElement(PlanCanvas, {
+        ...props,
+        stocks: [
+          props.stocks[0],
+          { ...props.stocks[0], id: 'other-pair', sectionId: 'p1' },
+          { ...props.stocks[0], id: 'vatoz', sectionId: 'p2', fishTypeName: 'L144', categoryName: 'Vatoz' },
+          {
+            ...props.stocks[0],
+            id: 'snail',
+            sectionId: 'p3',
+            fishTypeName: 'Nerite Salyangoz',
+            categoryName: 'Omurgasızlar',
+          },
+        ],
+      }),
+    );
+    const pairA = container.querySelector('[data-swim-area="p0"] .aq-front-fish');
+    const pairB = container.querySelector('[data-swim-area="p1"] .aq-front-fish');
+    assert.ok(pairA && pairB);
+    assert.notEqual(pairA.style.animationDelay, pairB.style.animationDelay);
+    assert.notEqual(pairA.style.animationDuration, pairB.style.animationDuration);
+    for (const [section, atlas] of [
+      ['p2', 'l144'],
+      ['p3', 'snail'],
+    ]) {
+      const animal = container.querySelector('[data-swim-area="' + section + '"] .aq-front-fish');
+      assert.ok(animal);
+      assert.match(animal.getAttribute('data-motion'), /^(glass|bottom)$/);
+      assert.ok(parseFloat(animal.style.animationDuration) >= 75);
+      assert.ok(animal.querySelector('image[href$="/' + atlas + '.webp"]'));
+    }
     rerender(React.createElement(PlanCanvas, { ...props, view: 'plan' }));
     assert.equal(container.querySelectorAll('[data-occupancy-segment="full"]').length, 1);
     assert.equal(container.querySelectorAll('[data-occupancy-segment="empty"]').length, 4);

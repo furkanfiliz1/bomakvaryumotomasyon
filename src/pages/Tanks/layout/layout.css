@@ -1123,3 +1123,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Surface animals glide on a fixed pane or creep along the visible bottom, not in midwater. */
+.aq-front-glass {
+  animation-name: aq-front-climb;
+}
+.aq-front-glass .aq-front-fish-turn {
+  animation-name: none;
+}
+@keyframes aq-front-climb {
+  0%,
+  100% {
+    transform: translateY(var(--aq-climb-from));
+  }
+  50% {
+    transform: translateY(var(--aq-climb-to));
+  }
+}

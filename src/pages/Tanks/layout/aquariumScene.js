@@ -4,12 +4,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { wallSegments, extent } from '../../../utils/layout';
 import { moveWalk, walkable, walkSpawn, rackViewpoint } from '../../../utils/walkNavigation';
 import { partitions, locationName, initialPartitions } from '../../../utils/partitions';
-import { fishSprite } from './fishSprites';
+import { fishSprite, isSurfaceAnimal } from './fishSprites';
 import {
   displayGroup,
   displayFishCount,
   displaySizeFactor,
   displayFishDimensions,
+  fishMotionVariation,
   rackLabelPlacement,
   swimAxis,
 } from '../../../utils/layoutOccupancy';
@@ -376,6 +377,11 @@ export function mountScene(canvas, props) {
                 : 0x95edd4;
           const sample = displayFishCount(s, rows.length, sectionBudget);
           for (let n = 0; n < sample; n++) {
+            const variation = fishMotionVariation(
+              t.id + '|' + part.id + '|' + (s.id || s.fishTypeId),
+              n,
+              isSurfaceAnimal(sprite),
+            );
             fish.push({
               local,
               width,
@@ -384,11 +390,14 @@ export function mountScene(canvas, props) {
               tall,
               color,
               sprite,
-              sizeFactor: displaySizeFactor(s),
-              phase: fish.length * 2.37,
-              lane: sample > 12 ? ((n + 0.5) / sample - 0.5) * 0.72 : 0,
-              verticalLane: sample > 12 ? ((n % 5) - 2) * 0.105 : 0,
-              depthLane: sample > 12 ? ((n % 4) - 1.5) * 0.13 : 0,
+              sizeFactor: displaySizeFactor(s) * (sprite?.atlas === 'snail' ? 0.38 : 1),
+              phase: variation.phase * Math.PI * 2,
+              motion: variation.mode,
+              speed: (Math.PI * 2) / variation.duration,
+              route: variation.route,
+              lane: sample > 12 ? ((n + variation.x) / sample - 0.5) * 0.72 : (variation.x - 0.5) * 0.48,
+              verticalLane: (variation.y - 0.5) * 0.36,
+              depthLane: (variation.z - 0.5) * 0.36,
               dense: sample > 12,
             });
           }
@@ -450,6 +459,9 @@ export function mountScene(canvas, props) {
     'marble',
     'marble-veil',
     'blue-zebra',
+    'pleco',
+    'l144',
+    'snail',
     ...(allowTestMascot ? ['fahris'] : []),
   ]) {
     loader.load(
@@ -486,6 +498,9 @@ export function mountScene(canvas, props) {
         d,
         tall,
         phase,
+        motion,
+        speed,
+        route,
         lane,
         verticalLane,
         depthLane,
@@ -497,9 +512,9 @@ export function mountScene(canvas, props) {
         sizeFactor,
         index: i,
       }) => {
-        const t = time * (tall ? 0.28 : 0.38) + phase,
+        const t = time * speed + phase,
           size = Math.min(6 * sizeFactor, width * 0.135, h * 0.205, d * 0.25),
-          swimX = width * (dense ? Math.min(0.15, 0.43 - Math.abs(lane)) : 0.29),
+          swimX = width * (dense ? Math.min(0.15, 0.43 - Math.abs(lane)) : 0.18 + route * 0.15),
           swimY = h * (dense ? 0.05 : 0.14),
           swimZ = d * (dense ? 0.12 : 0.19);
         const position = (halfW, halfH, centerY = 0) => [
@@ -509,11 +524,26 @@ export function mountScene(canvas, props) {
         ];
         if (spriteMesh) {
           const { width: maxW, height: maxH } = displayFishDimensions(sizeFactor, sprite.aspect, width, h, d);
-          const yaw = Math.atan2(-Math.sin(t) * swimZ, -Math.cos(t) * swimX);
+          let yaw = Math.atan2(-Math.sin(t) * swimZ, -Math.cos(t) * swimX);
+          let at = position(maxW / 2, maxH / 2, -h * 0.035);
+          if (motion === 'bottom') {
+            at = [
+              swimAxis(lane * width, swimX * 0.7, Math.sin(t), width, maxW / 2),
+              -h / 2 + maxH / 2 + 1,
+              swimAxis(depthLane * d, swimZ * 0.4, Math.cos(t), d, maxW / 2),
+            ];
+          } else if (motion === 'glass') {
+            at = [
+              swimAxis(lane * width, swimX * 0.14, Math.sin(t), width, maxW / 2),
+              swimAxis(verticalLane * h, h * 0.28, Math.cos(t), h, maxH / 2),
+              d / 2 - 0.65,
+            ];
+            yaw = 0;
+          }
           const world = local
             .clone()
-            .multiply(new T.Matrix4().makeTranslation(...position(maxW / 2, maxH / 2, -h * 0.035)))
-            .multiply(new T.Matrix4().makeRotationY(yaw + Math.sin(t * 6) * 0.07))
+            .multiply(new T.Matrix4().makeTranslation(...at))
+            .multiply(new T.Matrix4().makeRotationY(yaw + (motion === 'glass' ? 0 : Math.sin(t * 6) * 0.07)))
             .scale(new T.Vector3(maxW, maxH, 1));
           spriteMesh.setMatrixAt(i, world);
           spriteMesh.instanceMatrix.needsUpdate = true;

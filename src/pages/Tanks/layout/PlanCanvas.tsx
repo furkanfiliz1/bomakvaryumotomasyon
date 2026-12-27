@@ -3,9 +3,10 @@ import {
   displayFishCount,
   displaySizeFactor,
   displayFishDimensions,
+  fishMotionVariation,
   rackOccupancy,
 } from '../../../utils/layoutOccupancy';
-import { fishSprite, standaloneFishAtlas } from './fishSprites';
+import { fishSprite, standaloneFishAtlas, isSurfaceAnimal } from './fishSprites';
 import { rackTop } from '../../../utils/shelves';
 import { useEffect, useId, useRef, useState, PointerEvent, CSSProperties } from 'react';
 import type { Plan, Point, Room, Rack, Placement, Floor } from '../../../types/layout';
@@ -682,9 +683,15 @@ export default function PlanCanvas({
                             );
                             const sprite = fishSprite(stock.fishTypeName, stock.categoryName, allowTestMascot);
                             return Array.from({ length: sample }, (_, fi) => {
-                              const fraction = ((fi + 0.5) / sample + gi * 0.13) % 1;
+                              const variation = fishMotionVariation(
+                                t.id + '|' + seg.id + '|' + (stock.id || stock.fishTypeId) + '|' + gi,
+                                fi,
+                                isSurfaceAnimal(sprite),
+                              );
+                              const fraction =
+                                sample > 12 ? ((fi + variation.x) / sample + variation.route * 0.13) % 1 : variation.x;
                               const { width: fw, height: fh } = displayFishDimensions(
-                                displaySizeFactor(stock),
+                                displaySizeFactor(stock) * (sprite?.atlas === 'snail' ? 0.38 : 1),
                                 sprite?.aspect || 1.6,
                                 w,
                                 t.h,
@@ -693,16 +700,22 @@ export default function PlanCanvas({
                               const low = start + inset + fw / 2,
                                 high = start + w - inset - fw / 2,
                                 fx = low + fraction * Math.max(0, high - low),
-                                bob = t.h * (0.035 + (fi % 4) * 0.007),
+                                bob = variation.mode === 'swim' ? t.h * (0.025 + variation.bob * 0.045) : 0,
                                 topY = inset + fh / 2 + bob,
                                 bottomY = waterBottom - fh / 2 - bob,
-                                fy = topY + (((fi + gi * 2) % 4) / 3) * Math.max(0, bottomY - topY);
+                                fy =
+                                  variation.mode === 'bottom'
+                                    ? bottomY
+                                    : topY + variation.y * Math.max(0, bottomY - topY),
+                                span = w * (0.22 + variation.route * 0.19);
                               const style = {
-                                '--aq-swim-from': Math.max(low - fx, -w * 0.36) + 'px',
-                                '--aq-swim-to': Math.min(high - fx, w * 0.36) + 'px',
+                                '--aq-swim-from': Math.max(low - fx, -span) + 'px',
+                                '--aq-swim-to': Math.min(high - fx, span) + 'px',
                                 '--aq-swim-y': bob + 'px',
-                                animationDuration: 22 + ((fi + gi * 2) % 6) * 2.6 + 's',
-                                animationDelay: -(fi * 3.73 + gi * 5.1) + 's',
+                                '--aq-climb-from': topY - fy + 'px',
+                                '--aq-climb-to': bottomY - fy + 'px',
+                                animationDuration: variation.duration + 's',
+                                animationDelay: -variation.phase * variation.duration + 's',
                                 animationPlayState: swimming ? 'running' : 'paused',
                               } as CSSProperties;
                               const [l, b, r, top] = sprite?.uv || [0, 0, 1, 1];
@@ -712,7 +725,8 @@ export default function PlanCanvas({
                               return (
                                 <g
                                   key={stock.id + ':' + fi}
-                                  className="aq-front-fish"
+                                  className={'aq-front-fish aq-front-' + variation.mode}
+                                  data-motion={variation.mode}
                                   style={style}
                                   pointerEvents="none"
                                 >
