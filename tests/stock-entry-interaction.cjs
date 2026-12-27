@@ -89,9 +89,12 @@ test('multi-entry form preserves separate group fields when collapsing cards and
     assert.equal(ui.getByLabelText('Tahmini fiyat · TL').value, '25');
     const gradeGroup = ui.getByRole('group', { name: 'Boy grubu' });
     const { within } = require('@testing-library/react');
-    assert.equal(within(gradeGroup).getAllByRole('button').length, 9);
+    assert.equal(within(gradeGroup).getAllByRole('button').length, 10);
+    assert.ok(within(gradeGroup).getByRole('button', { name: 'Yeni yavru', exact: true }));
+    assert.ok(within(gradeGroup).getByRole('button', { name: 'Yavru', exact: true }));
+    assert.ok(within(gradeGroup).getByRole('button', { name: 'Sırtlanmış', exact: true }));
     fireEvent.click(within(gradeGroup).getByRole('button', { name: 'Satış altı', exact: true }));
-    assert.equal(within(gradeGroup).getAllByRole('button').length, 9);
+    assert.equal(within(gradeGroup).getAllByRole('button').length, 10);
     assert.equal(
       within(gradeGroup).getByRole('button', { name: 'Satış altı', exact: true }).getAttribute('aria-pressed'),
       'true',
@@ -150,6 +153,47 @@ test('multi-entry form preserves separate group fields when collapsing cards and
     assert.equal(submitted[3][2].trialStartedOn, '2025-01-01');
     assert.equal(submitted[3][2].maleFishId, 'f');
     assert.equal(submitted[3][2].femaleFishId, 'f');
+    trialUi.unmount();
+    const source = {
+      id: 'original',
+      tankId: 't',
+      sectionId: 'main',
+      fishTypeId: 'f',
+      grade: 'Piç',
+      quantity: 150,
+      estimated: true,
+      estimatedPrice: 7.5,
+      origin: 'own',
+      purpose: 'sale',
+      frySourceIds: ['history'],
+    };
+    const copyUi = render(
+      h(mod.exports.StockEntryDialog, { ...props, task: { ...props.task, source }, stocks: [source] }),
+    );
+    assert.equal(copyUi.getByLabelText('Hedef akvaryum').value, '');
+    assert.equal(copyUi.getByRole('button', { name: 'Kaydet' }).disabled, true);
+    assert.equal(copyUi.getByLabelText('Hedef akvaryum').querySelector('option[value="t|main"]'), null);
+    assert.equal(copyUi.getByLabelText('Eklenecek adet').value, '150');
+    assert.equal(copyUi.getByLabelText('Tahmini fiyat · TL').value, '7.5');
+    assert.equal(
+      within(copyUi.getByRole('group', { name: 'Boy grubu' }))
+        .getByRole('button', { name: 'Yeni yavru' })
+        .getAttribute('aria-pressed'),
+      'true',
+    );
+    fireEvent.change(copyUi.getByLabelText('Hedef akvaryum'), { target: { value: 't2|main' } });
+    fireEvent.click(copyUi.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => assert.equal(done.length, 4));
+    const copied = submitted[4][0][0].input;
+    assert.equal(copied.tankId, 't2');
+    assert.equal(copied.quantity, 150);
+    assert.equal(copied.grade, 'Piç');
+    assert.equal(copied.estimatedPrice, 7.5);
+    assert.equal(copied.estimated, true);
+    assert.equal(copied.frySourceIds, undefined);
+    assert.equal(copied.id, undefined);
+    assert.equal(source.quantity, 150);
+    assert.notEqual(submitted[4][1], submitted[3][1]);
   } finally {
     cleanup();
     dom.window.close();

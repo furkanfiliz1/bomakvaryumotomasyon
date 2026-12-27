@@ -10,7 +10,15 @@ import { useRef } from 'react';
 import { newId } from '../../services/layoutService';
 import { recount } from '../../services/stockMovementService';
 import { watchInventory } from '../../services/tankService';
-import { locations, destination, stockLabel, portion, resolveSection } from '../../utils/partitions';
+import {
+  locations,
+  destination,
+  stockLabel,
+  portion,
+  resolveSection,
+  grades,
+  gradeLabel,
+} from '../../utils/partitions';
 import { formatTurkishCurrency as currency } from 'src/utils/currency';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
 import { displayDate } from 'src/utils/reportPeriod';
@@ -217,7 +225,7 @@ const TankStocksPage = () => {
       (!selectedTankId || x.tankId === selectedTankId) &&
       (!fish || x.fishTypeId === fish) &&
       (!category || x.categoryName === category) &&
-      (!size || (x.size || 'medium') === size) &&
+      (!size || (size.startsWith('grade:') ? x.grade === size.slice(6) : !x.grade && (x.size || 'medium') === size)) &&
       (!precision || (x.unknown ? 'unknown' : x.estimated ? 'estimated' : 'exact') === precision) &&
       matchesSearch(
         query,
@@ -335,10 +343,15 @@ const TankStocksPage = () => {
               ))}
             </select>
             <select aria-label="Boy" value={size} onChange={(e) => setSize(e.target.value)}>
-              <option value="">Boy</option>
-              <option value="small">Küçük</option>
-              <option value="medium">Orta</option>
-              <option value="large">Büyük</option>
+              <option value="">Boy grubu</option>
+              {grades.map((g) => (
+                <option key={g} value={'grade:' + g}>
+                  {gradeLabel(g)}
+                </option>
+              ))}
+              <option value="small">Küçük (eski)</option>
+              <option value="medium">Orta (eski)</option>
+              <option value="large">Büyük (eski)</option>
             </select>
             <select aria-label="Sayım" value={precision} onChange={(e) => setPrecision(e.target.value)}>
               <option value="">Sayım</option>
@@ -420,6 +433,18 @@ const TankStocksPage = () => {
                   }}
                 >
                   Stoku kaldır
+                </Button>
+              )}
+              {(x.quantity > 0 || x.unknown) && (
+                <Button
+                  size="small"
+                  onClick={() => {
+                    const target = tanks.find((t) => t.id === x.tankId);
+                    const part = resolveSection(target, x.sectionId);
+                    if (target && part) setTask({ kind: 'add', target, source: x, slot: part.id, width: 1 });
+                  }}
+                >
+                  Kopyala
                 </Button>
               )}
               <Button size="small" onClick={() => setPurposeStock(x)}>

@@ -13,6 +13,7 @@ import {
   stockLabel,
   resolveSection,
   grades,
+  gradeLabel,
 } from '../../utils/partitions';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -833,7 +834,7 @@ function BreedingEditor({
       ['spawn', 'count', 'check', 'growout', 'correctCheck', 'correctGrowout'].includes(mode),
     ),
     grade: select(
-      grades.map((id) => ({ id, name: id })),
+      grades.map((id) => ({ id, name: gradeLabel(id) })),
       'Boy grubu · yeni hedef',
       mode === 'stock',
     ),

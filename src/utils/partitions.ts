@@ -10,10 +10,15 @@ export const grades = [
   'Satış',
   'Satış altı',
   'Satış altının altı',
+  'Sırtlanmış',
   'Piç üstü',
   'Piç',
   'Karışık boy',
 ];
+// Existing grade keys are part of stock IDs and price dictionaries; rename only the display label.
+export function gradeLabel(grade?: string) {
+  return grade === 'Piç' ? 'Yeni yavru' : grade === 'Piç üstü' ? 'Yavru' : grade || '';
+}
 export const portion = (s: Pick<TankStock, 'quantity' | 'unknown' | 'estimated'>) =>
   s.unknown ? 'Sayılmadı' : (s.estimated ? '≈ ' : '') + s.quantity.toLocaleString('tr-TR');
 export const partitions = (t?: Pick<Tank, 'partitions'>): Partition[] =>
@@ -58,7 +63,7 @@ export function locationKey(t: Tank | undefined, slot?: string) {
 export function stockLabel(s: TankStock) {
   return [
     s.sectionName ? 'Bölme ' + s.sectionName : '',
-    s.grade || { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium'],
+    gradeLabel(s.grade) || { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium'],
     s.origin === 'purchase' || s.unitCost ? 'Alış' : 'Üretim',
     stockPurpose(s) === 'breeding' ? (s.colony ? 'Üretim kolonisi' : 'Üretim damızlığı') : '',
   ]

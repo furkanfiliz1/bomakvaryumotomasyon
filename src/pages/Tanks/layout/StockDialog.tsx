@@ -9,6 +9,7 @@ import {
   destination,
   locations,
   grades,
+  gradeLabel,
   partitions,
   sectionName,
   resolveSection,
@@ -66,7 +67,7 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
   const [keepIndex, setKeepIndex] = useState(0);
   const [sources, setSources] = useState<TankStock[]>([]);
   const [lines, setLines] = useState(
-    [2, 3, 4, 7].map((n) => ({ grade: grades[n], key: '', qty: '', estimated: false })),
+    ['Satış üstü', 'Satış', 'Satış altı', 'Piç'].map((grade) => ({ grade, key: '', qty: '', estimated: false })),
   );
   const [preview, setPreview] = useState({
     qty: '',
@@ -99,7 +100,11 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
       )?.id === destination(key).sectionId &&
       (s.unknown || s.quantity > 0),
   );
-  const gradeOptions = grades.map((g) => <option key={g}>{g}</option>);
+  const gradeOptions = grades.map((g) => (
+    <option key={g} value={g}>
+      {gradeLabel(g)}
+    </option>
+  ));
   const sum = sources.reduce((n, s) => n + s.quantity, 0);
   const out = lines.reduce((n, l) => n + Number(l.qty), 0);
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -163,7 +168,7 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
                   (o, i) =>
                     options.find((t) => t.id === lines.filter((l) => Number(l.qty) > 0)[i].key)?.name +
                     ' · ' +
-                    o.grade +
+                    gradeLabel(o.grade) +
                     ' · ' +
                     o.quantity,
                 )

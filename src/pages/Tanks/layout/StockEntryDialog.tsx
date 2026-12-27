@@ -5,7 +5,16 @@ import SearchSelect from '../../../components/shared/SearchSelect';
 import { calendarDay } from '../../../utils/reportPeriod';
 import { validDay } from '../../../utils/breeding';
 import { gradePrice } from '../../../utils/saleSuggestions';
-import { destination, grades, locationName, locations, resolveSection, sectionName } from '../../../utils/partitions';
+import {
+  destination,
+  grades,
+  gradeLabel,
+  locationName,
+  locations,
+  resolveSection,
+  sectionName,
+} from '../../../utils/partitions';
+import { stockPurpose } from '../../../utils/stockPurpose';
 import { receiveMany, EntryGroup } from '../../../services/stockMovementService';
 import { newId } from '../../../services/layoutService';
 import type { PairInput } from '../../../services/breedingService';
@@ -32,6 +41,7 @@ type Row = {
   fishSearch: string;
   trial: boolean;
   trialDate: string;
+  size?: TankStock['size'];
 };
 function freshRow(category = ''): Row {
   return {
@@ -124,9 +134,29 @@ const origins = [
 ];
 export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fishes, close, done }: StockDialogProps) {
   const [op, setOp] = useState(newId);
-  const [rows, setRows] = useState<Row[]>(() => [freshRow()]);
+  // A saved stock row is a data-entry template only, never a source for a physical transfer.
+  const copy = task.kind === 'add' ? task.source : undefined;
+  const [rows, setRows] = useState<Row[]>(() => {
+    if (!copy) return [freshRow()];
+    const fish = fishes.find((f) => f.id === copy.fishTypeId);
+    return [
+      {
+        ...freshRow(fish?.categoryId || 'uncategorized'),
+        mode: copy.colony ? 'colony' : 'stock',
+        fishId: copy.fishTypeId,
+        grade: grades.includes(copy.grade || '') ? copy.grade! : '',
+        size: copy.size,
+        purpose: stockPurpose(copy),
+        count: copy.unknown ? 'unknown' : copy.estimated ? 'estimated' : 'exact',
+        qty: copy.unknown ? '' : String(copy.quantity),
+        origin: copy.origin || (copy.unitCost ? 'purchase' : 'own'),
+        cost: String(copy.unitCost || 0),
+        priceOverride: copy.estimatedPrice == null ? null : String(copy.estimatedPrice),
+      },
+    ];
+  });
   const [expanded, setExpanded] = useState<string | null>(rows[0].id);
-  const [targetKey, setTargetKey] = useState(task.target.id + '|' + task.slot);
+  const [targetKey, setTargetKey] = useState(copy ? '' : task.target.id + '|' + task.slot);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -134,7 +164,15 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
   const target = tanks.find((t) => t.id === dest.tankId);
   const section = resolveSection(target, dest.sectionId);
   const pairCode = [target?.code || target?.name, sectionName(target, dest.sectionId)].filter(Boolean).join('-');
-  const options = locations(tanks);
+  const sourceKey = copy
+    ? copy.tankId +
+      '|' +
+      (resolveSection(
+        tanks.find((t) => t.id === copy.tankId),
+        copy.sectionId,
+      )?.id || task.slot)
+    : '';
+  const options = locations(tanks).filter((o) => o.id !== sourceKey);
   const ordered = [...options].sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
   const currentIndex = ordered.findIndex((o) => o.id === targetKey);
   const nextTarget = currentIndex >= 0 ? ordered[currentIndex + 1] : undefined;
@@ -193,7 +231,7 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
     setNotice('');
     const groups: EntryGroup[] = [];
     let pair: PairInput | undefined;
-    if (!target || !section) return setError('Hedef akvaryum seçin.');
+    if (!target || !section || !options.some((o) => o.id === targetKey)) return setError('Hedef akvaryum seçin.');
     for (const [i, r] of rows.entries()) {
       try {
         const fish = fishes.find((f) => f.id === r.fishId);
@@ -218,6 +256,7 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
             ...(r.trial ? { trialStartedOn: r.trialDate } : {}),
           };
         } else {
+          if (!grades.includes(r.grade)) throw Error('Boy grubu seçin.');
           const quantity = r.count === 'unknown' ? 0 : Number(r.qty);
           if (r.count !== 'unknown' && (!Number.isSafeInteger(quantity) || quantity < 1))
             throw Error('Geçerli adet girin.');
@@ -232,6 +271,7 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
               fishTypeId: fish.id,
               categoryName: fish.categoryName || '',
               grade: r.grade,
+              ...(r.size ? { size: r.size } : {}),
               purpose,
               colony: r.mode === 'colony',
               estimated: r.count === 'estimated',
@@ -266,10 +306,10 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
             ? {
                 ...rows[0],
                 id: newId(),
-                qty: '',
+                qty: copy ? rows[0].qty : '',
                 pairCode: '',
                 rememberPrice: false,
-                priceOverride: null,
+                priceOverride: copy ? rows[0].priceOverride : null,
                 fishSearch: '',
               }
             : freshRow(rows[0].category);
@@ -298,8 +338,15 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
   return (
     <Dialog className="bom-editor" open fullWidth maxWidth="sm" onClose={busy ? undefined : close}>
       <form onSubmit={save} noValidate>
-        <DialogTitle>Balık ekle · {locationName(target || task.target, dest.sectionId)}</DialogTitle>
+        <DialogTitle>
+          {copy
+            ? 'Yeni stok · ' + locationName(task.target, task.slot) + ' kopyası'
+            : 'Balık ekle · ' + locationName(target || task.target, dest.sectionId)}
+        </DialogTitle>
         <DialogContent>
+          {copy && (
+            <small className="aq-entry-notice">Kaynak stok değişmez. Başka akvaryum seçip yeni kayıt oluştur.</small>
+          )}
           <div className="aq-entry-target">
             <SearchSelect
               label="Hedef akvaryum"
@@ -350,7 +397,7 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
                               ? r.trial
                                 ? 'Deneme çifti'
                                 : 'Çift'
-                              : r.grade + (r.mode === 'colony' ? ' · Koloni' : '')}{' '}
+                              : gradeLabel(r.grade) + (r.mode === 'colony' ? ' · Koloni' : '')}{' '}
                             ·{' '}
                             {r.mode !== 'pair' && r.count === 'unknown'
                               ? 'Sayılmadı'
@@ -380,7 +427,11 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
                         value={r.mode}
                         options={[
                           { id: 'stock', name: 'Stok' },
-                          { id: 'pair', name: 'Çift', disabled: rows.some((x) => x.id !== r.id && x.mode === 'pair') },
+                          {
+                            id: 'pair',
+                            name: 'Çift',
+                            disabled: !!copy || rows.some((x) => x.id !== r.id && x.mode === 'pair'),
+                          },
                           { id: 'colony', name: 'Koloni' },
                         ]}
                         onChange={(id) => {
@@ -510,7 +561,7 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
                           <Choices
                             label="Boy grubu"
                             three
-                            options={grades.map((g) => ({ id: g, name: g }))}
+                            options={grades.map((g) => ({ id: g, name: gradeLabel(g) }))}
                             value={r.grade}
                             onChange={(id) => update(r.id, { grade: id, priceOverride: null })}
                           />
@@ -674,7 +725,7 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
               Kaydet ve sonraki tanka geç
             </Button>
           )}
-          <Button type="submit" variant="contained" disabled={busy}>
+          <Button type="submit" variant="contained" disabled={busy || !targetKey}>
             {busy ? 'Kaydediliyor…' : rows.length > 1 ? 'Tümünü kaydet' : 'Kaydet'}
           </Button>
         </DialogActions>

@@ -2,7 +2,7 @@ import type { Placement, Rack } from '../types/layout';
 import type { BreedingPair } from '../types/breeding';
 import type { Tank, TankStock } from '../types/tank';
 import { isTrial, trialAge } from './breeding';
-import { partitions, portion } from './partitions';
+import { partitions, portion, gradeLabel } from './partitions';
 
 export function pairOccupancy(pairs: BreedingPair[]): TankStock[] {
   return pairs
@@ -19,7 +19,7 @@ export function pairOccupancy(pairs: BreedingPair[]): TankStock[] {
     }));
 }
 export function displayGroup(s: TankStock) {
-  const grade = s.grade || { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium'];
+  const grade = gradeLabel(s.grade) || { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium'];
   const type =
     s.purpose === 'breeding' && !s.id?.startsWith('pair:')
       ? s.colony
@@ -66,6 +66,7 @@ export function displaySizeFactor(s: Pick<TankStock, 'grade' | 'size' | 'purpose
     Satış: 0.72,
     'Satış altı': 0.58,
     'Satış altının altı': 0.48,
+    Sırtlanmış: 0.44,
     'Piç üstü': 0.39,
     Piç: 0.31,
     Yavru: 0.26,

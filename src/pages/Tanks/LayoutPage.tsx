@@ -58,7 +58,7 @@ import {
   checkChangedRackCapacities,
   rackRemainingWidth,
 } from '../../utils/layout';
-import { partitions, resolveSection, portion, sectionName, locationName } from '../../utils/partitions';
+import { partitions, resolveSection, portion, sectionName, locationName, gradeLabel } from '../../utils/partitions';
 import type { Draft, Plan, Point } from '../../types/layout';
 import type { BreedingPair, FryBatch } from '../../types/breeding';
 import type { Fish } from '../../types/fish';
@@ -1534,7 +1534,8 @@ export default function LayoutPage() {
                                 <strong>{s.fishTypeName}</strong>
                                 <div className="aq-stock-tags">
                                   <span>
-                                    {s.grade || { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium']}
+                                    {gradeLabel(s.grade) ||
+                                      { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium']}
                                   </span>
                                   {s.purpose === 'breeding' && (
                                     <span className="aq-breeding-tag">{s.colony ? 'Koloni' : 'Üretim'}</span>
@@ -1555,6 +1556,13 @@ export default function LayoutPage() {
                             )}
                             <div className="aq-tools">
                               <button onClick={() => fishTask('count', s)}>Sayım</button>
+                              <button
+                                title="Başka akvaryuma yeni stok olarak kopyala"
+                                aria-label={s.fishTypeName + ' stok bilgilerini kopyala'}
+                                onClick={() => fishTask('add', s)}
+                              >
+                                <ContentCopy fontSize="small" />
+                              </button>
                               <button
                                 className="aq-danger"
                                 aria-label={s.fishTypeName + ' stok kaydını düzelt'}

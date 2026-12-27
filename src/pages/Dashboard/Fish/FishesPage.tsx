@@ -21,7 +21,7 @@ import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { createFishSpeciesSchema, createFishFilterSchema, FishSpeciesFormData } from './fish.validation';
 import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
-import { grades } from '../../../utils/partitions';
+import { grades, gradeLabel } from '../../../utils/partitions';
 import { deleteRecords } from 'src/services/deleteService';
 
 interface FishCategory {
@@ -448,7 +448,7 @@ const FishesPage = () => {
                   key={grade}
                   size="small"
                   type="number"
-                  label={grade}
+                  label={gradeLabel(grade)}
                   inputProps={{ min: 0, step: 0.01 }}
                   value={priceDraft[grade] ?? ''}
                   onChange={(e) => setPriceDraft((old) => ({ ...old, [grade]: e.target.value }))}

@@ -81,7 +81,10 @@ test('visual occupancy includes actual active pairs, estimated counts and relati
   assert.equal(displayFishCount({ quantity: 12 }), 12);
   assert.equal(displayFishCount({ quantity: 350 }), 30);
   assert.equal(displayFishCount({ quantity: 350 }, 1, 16), 16);
-  assert.match(displayGroup({ fishTypeName: 'Silver', quantity: 300, estimated: true, grade: 'Piç' }), /≈ 300.*Piç/);
+  assert.match(
+    displayGroup({ fishTypeName: 'Silver', quantity: 300, estimated: true, grade: 'Piç' }),
+    /≈ 300.*Yeni yavru/,
+  );
 });
 
 test('3D stock labels sit in front of shelf boards even for recessed tanks and divided sections', () => {
@@ -220,4 +223,31 @@ test('wrong stock correction removes only selected quantity or unknown group, pr
   await removeStockQuantity({ ...state['tankStocks/' + id], id }, 0, 'unknown-remove');
   assert.equal(state['tankStocks/' + id].unknown, false);
   assert.equal(state['tankStocks/' + id].quantity, 0);
+});
+
+test('renamed fry grades preserve price and stock keys; Sırtlanmış is an independent size', async () => {
+  const { load, state } = store();
+  const { grades, gradeLabel, stockLabel } = load('src/utils/partitions.ts');
+  const { gradePrice } = load('src/utils/saleSuggestions.ts');
+  const { displaySizeFactor } = load('src/utils/layoutOccupancy.ts');
+  const { receive } = load('src/services/stockMovementService.ts');
+  assert.equal(gradeLabel('Piç'), 'Yeni yavru');
+  assert.equal(gradeLabel('Piç üstü'), 'Yavru');
+  assert.equal(grades.map(gradeLabel).slice(-4).join(','), 'Sırtlanmış,Yavru,Yeni yavru,Karışık boy');
+  assert.match(stockLabel({ grade: 'Piç üstü' }), /Yavru/);
+  state['fishes/f'].gradePrices = { Piç: 3, 'Piç üstü': 5 };
+  assert.equal(gradePrice(state['fishes/f'], 'Piç'), 3);
+  assert.equal(gradePrice(state['fishes/f'], 'Piç üstü'), 5);
+  assert.ok(displaySizeFactor({ grade: 'Piç üstü' }) < displaySizeFactor({ grade: 'Sırtlanmış' }));
+  assert.ok(displaySizeFactor({ grade: 'Sırtlanmış' }) < displaySizeFactor({ grade: 'Satış altının altı' }));
+  const row = { tankId: 't', sectionId: 'main', fishTypeId: 'f', grade: 'Piç', quantity: 150, estimatedPrice: 3 };
+  const source = await receive(row, 'original');
+  const copy = await receive({ ...row, tankId: 'u' }, 'new-entry');
+  assert.notEqual(source, copy);
+  assert.equal(state['tankStocks/' + source].quantity, 150);
+  assert.equal(state['tankStocks/' + copy].quantity, 150);
+  const newStage = await receive({ ...row, grade: 'Sırtlanmış', estimatedPrice: 8 }, 'new-stage', true);
+  assert.notEqual(newStage, source);
+  assert.equal(state['fishes/f'].gradePrices['Sırtlanmış'], 8);
+  assert.equal(state['fishes/f'].gradePrices['Piç'], 3);
 });

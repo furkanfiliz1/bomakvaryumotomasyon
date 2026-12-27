@@ -1,3 +1,4 @@
+import { gradeLabel } from '../../../utils/partitions';
 import { includedInSaleValue, purposeLabels, stockPurpose } from '../../../utils/stockPurpose';
 import { ResponsiveTable } from '../components/ResponsiveTable';
 import { Workspace, group, usePeriod, FilterBar, matchesSearch } from 'src/components/Workspace';
@@ -43,7 +44,10 @@ const StockReportPage = () => {
         setTankStocks(
           stocks
             .filter((t) => !t.unknown)
-            .map((s) => ({ ...s, tankName: [s.tankName, s.sectionName, s.grade].filter(Boolean).join(' / ') })),
+            .map((s) => ({
+              ...s,
+              tankName: [s.tankName, s.sectionName, gradeLabel(s.grade)].filter(Boolean).join(' / '),
+            })),
         );
         setLoading(false);
       },

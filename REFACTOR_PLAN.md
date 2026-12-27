@@ -320,3 +320,9 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 ## 27 Aralık · Boy grubu hızlı seçim
 - Balık girişinde boy grubu üç sütunlu ve her zaman açık; seçince katlanmaz. Kategori/tür özetleri, fiyat ve çoklu giriş korunur. DOM testinde 9 seçenek ve seçim sonrası açık kalması doğrulandı.
 - 108 otomatik test, TypeScript, lint ve test derlemesi başarılı; gerçek tarayıcı/telefon doğrulaması yapılamadı.
+
+## 27 Aralık · Yavru boy grupları ve bağımsız stok kopyalama
+- Piç ekranda Yeni yavru, Piç üstü Yavru olarak gösterilir. Eski stok kimlikleri, fiyat anahtarları ve geçmiş kayıtlar değişmez. Küçükten büyüğe Yeni yavru → Yavru → Sırtlanmış; yeni boy bağımsız stok/fiyat anahtarı ve temsili balık boyutuyla desteklenir. Stok filtresi, boylama, satış, rapor, fiyat tanımı, yavrudan stoğa alım ve yerleşim ortak etiketleri kullanır.
+- Stok kartı ve stok listesinde Kopyala seçilen grubun tür, boy, sayım, adet, amaç, kaynak, maliyet ve fiyat bilgilerini yeni giriş formuna doldurur. Kaynak tank/bölme hedef seçiminde bulunmaz. Yeni hedef seçimi ve kaydetme zorunludur; kaynak miktarı, çift/yumurta/yavru geçmişi değişmez. Aynı hedefte aynı stok kimliği varsa normal giriş kurallarına göre birleşir. Kopya modunda sonraki tanka geçiş adet ve fiyatı korur; her kayıt yeni işlem kimliğiyle yazılır.
+- Canlı Firebase verisi değiştirilmedi; gerçek tarayıcı ve fiziksel cihaz kontrolü yapılamadı.
+- 109 otomatik test, TypeScript, lint ve test derlemesi başarılı.
