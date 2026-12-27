@@ -13,6 +13,8 @@ type Props = Focus & {
   plan: Plan;
   view: View;
   readOnly?: boolean;
+  initialViewport?: CanvasViewport;
+  rememberViewport?: (value: CanvasViewport) => void;
   assetBase?: string;
   allowTestMascot?: boolean;
   live: Tank[];
@@ -68,6 +70,7 @@ function Walls({ area, edit = false }: { area: Room; edit?: boolean }) {
   );
 }
 type Box = Point & { w: number; d: number };
+export type CanvasViewport = { camera?: Box; neighbor: boolean };
 type Drag = {
   at: Point;
   id: string;
@@ -83,6 +86,8 @@ export default function PlanCanvas({
   plan,
   view,
   readOnly = false,
+  initialViewport,
+  rememberViewport,
   assetBase = '/',
   allowTestMascot = false,
   floor,
@@ -110,9 +115,13 @@ export default function PlanCanvas({
     return () => node?.removeEventListener('wheel', stop);
   }, []);
   const [preview, setPreview] = useState<Plan>(),
-    [camera, setCamera] = useState<Box>(),
+    [camera, changeCamera] = useState<Box | undefined>(() => initialViewport?.camera),
     [pan, setPan] = useState(false),
-    [neighbor, setNeighbor] = useState(true);
+    [neighbor, setNeighbor] = useState(() => initialViewport?.neighbor ?? true);
+  function setCamera(value: Box | undefined) {
+    changeCamera(value);
+    rememberViewport?.({ camera: value, neighbor });
+  }
   const [swimming, setSwimming] = useState(true);
   const latest = useRef<Plan>(),
     gesture = useRef<Drag>(),
@@ -857,7 +866,8 @@ export default function PlanCanvas({
             aria-pressed={neighbor}
             onClick={() => {
               setNeighbor(!neighbor);
-              setCamera(undefined);
+              changeCamera(undefined);
+              rememberViewport?.({ camera: undefined, neighbor: !neighbor });
             }}
           >
             Komşular

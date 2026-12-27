@@ -310,3 +310,9 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Seçili kategori, tür ve boy tek satıra katlanır ve yeniden açılabilir. Adet/fiyat yan yana, çiftte dişi/kod ayrıntı altında; farklı tür/kod değiştirilebilir. Önceki toplu giriş, hızlı adet ve sonraki tanka geçme korunur.
 - Canlı Firebase verisi değiştirilmedi. Bölme numarası uygulaması kullanıcıya bırakıldı.
 - 107 otomatik test, TypeScript, lint ve test derlemesi başarılı. Gerçek masaüstü/mobil tarayıcı ve fiziksel cihaz doğrulaması Chromium eksikliği nedeniyle yapılmadı.
+
+## 27 Aralık · Tank ataması filtresi
+- Damızlık çiftlerde Tank durumu: tümü, atanmış ve atanmamış (adetli). Yalnız tankId bulunmayan kayıtlar atanmamış sayılır; eski/mükerrer olduğu varsayılmaz. Var olan tank kimliği silinmiş/arşivlenmiş olsa bile otomatik olarak atanmamış sayılmaz.
+- Tank filtresi değiştiğinde tablo seçimi sıfırlanır; toplu silme yalnız görünür ve silme engeli bulunmayan kayıtları kapsar. Mevcut yumurta/yavru/eşleşme geçmişi korumaları korunur. Canlı kayıt silinmedi.
+- 2D kat/oda/ön görünüm kamerası aynı yerleşim ekranı oturumu boyunca envanter, mod, görünüm, kat, oda ve set anahtarıyla ayrı saklanır. Oda → set/3D → oda dönüşünde zoom, kaydırma ve komşu seçimi geri yüklenir; Ortala açıkça kamerayı sıfırlar. Diğer odaların farklı koordinatları etkilenmez. DOM testinde gerçek remount, zoom, pan, komşu ve sıfırlama doğrulandı.
+- 108 otomatik test, TypeScript, lint ve test derlemesi başarılı; gerçek masaüstü/mobil tarayıcı kontrolü Chromium çalıştırılamadığı için yapılamadı.

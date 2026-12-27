@@ -63,7 +63,7 @@ import type { Draft, Plan, Point } from '../../types/layout';
 import type { BreedingPair, FryBatch } from '../../types/breeding';
 import type { Fish } from '../../types/fish';
 import type { TankStock } from '../../types/tank';
-import PlanCanvas, { View } from './layout/PlanCanvas';
+import PlanCanvas, { View, CanvasViewport } from './layout/PlanCanvas';
 import { LayoutForm, Edit } from './layout/LayoutForm';
 import { StockDialog, FishTask } from './layout/StockDialog';
 import './layout/layout.css';
@@ -101,6 +101,7 @@ export default function LayoutPage() {
   const navigate = useNavigate(),
     location = useLocation();
   const initial = useRef(location.state?.tank as string | undefined);
+  const viewportMemory = useRef(new Map<string, CanvasViewport>());
   const [plan, setPlan] = useState<Plan>(emptyPlan),
     [base, setBase] = useState(0),
     [version, setVersion] = useState(0),
@@ -658,6 +659,16 @@ export default function LayoutPage() {
     }
     return items;
   }, [plan, active]);
+  // Each coordinate system has its own viewport. A return from a rack or 3D must not reset the room camera.
+  const viewportKey = [
+    current?.inventoryId || 'draft',
+    layoutMode ? 'edit' : 'fish',
+    view,
+    floor?.id,
+    view !== 'floor' ? room?.id : '',
+    view === 'front' ? rack?.id : '',
+    drawing,
+  ].join('/');
   const navigationLocked = !!drawing || editing || busy;
   function goTo(id: string, slot?: string) {
     if (navigationLocked) return;
@@ -1187,13 +1198,9 @@ export default function LayoutPage() {
               </Suspense>
             ) : (
               <PlanCanvas
-                key={[
-                  view,
-                  floor?.id,
-                  view !== 'floor' ? room?.id : '',
-                  view === 'front' ? rack?.id : '',
-                  drawing,
-                ].join('/')}
+                key={viewportKey}
+                initialViewport={viewportMemory.current.get(viewportKey)}
+                rememberViewport={(value) => viewportMemory.current.set(viewportKey, value)}
                 {...refs}
                 assetBase={import.meta.env.BASE_URL}
                 allowTestMascot={['pages', 'pages-firebase'].includes(import.meta.env.MODE)}

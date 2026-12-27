@@ -193,6 +193,44 @@ test('fish mode allows tank selection and double click while dragging only pans 
     rerender(React.createElement(PlanCanvas, { ...props, view: 'plan', readOnly: false }));
     assert.equal(container.querySelector('[data-object="neighbor-rack"]'), null);
     assert.equal(writes, 0);
+
+    // The real page changes the canvas key on room/front transitions. Each scope retains its own camera.
+    const memory = new Map();
+    function canvas(key, extra = {}) {
+      return React.createElement(PlanCanvas, {
+        ...props,
+        view: 'plan',
+        ...extra,
+        key,
+        initialViewport: memory.get(key),
+        rememberViewport: (value) => memory.set(key, value),
+      });
+    }
+    const viewBox = () => container.querySelector('svg').getAttribute('viewBox');
+    rerender(canvas('room'));
+    const fit = viewBox();
+    fireEvent.click(getByRole('button', { name: 'Yakınlaştır' }));
+    fireEvent.pointerDown(container.querySelector('svg'), { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(container.querySelector('svg'), { buttons: 1, clientX: 150, clientY: 120 });
+    fireEvent.pointerUp(container.querySelector('svg'), { button: 0, clientX: 150, clientY: 120 });
+    const zoomed = viewBox();
+    assert.notEqual(zoomed, fit);
+    rerender(canvas('front', { view: 'front' }));
+    rerender(canvas('room'));
+    assert.equal(viewBox(), zoomed);
+    rerender(canvas('neighbor', { room: other, rack: otherRack }));
+    assert.notEqual(viewBox(), zoomed);
+    rerender(canvas('room'));
+    assert.equal(viewBox(), zoomed);
+    fireEvent.click(getByRole('button', { name: 'Ortala' }));
+    assert.equal(viewBox(), fit);
+    rerender(canvas('front', { view: 'front' }));
+    rerender(canvas('room'));
+    assert.equal(viewBox(), fit);
+    fireEvent.click(getByRole('button', { name: 'Komşular' }));
+    rerender(canvas('front', { view: 'front' }));
+    rerender(canvas('room'));
+    assert.equal(container.querySelector('[data-object="neighbor-rack"]'), null);
   } finally {
     cleanup();
     dom.window.close();

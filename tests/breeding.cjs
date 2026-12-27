@@ -305,3 +305,24 @@ test('a late first observation cannot reset a source count after partial split',
   assert.equal(state['fryBatches/split'].quantity, 40);
   assert.equal(state['fryBatches/a'].firstCheck.quantity, 100);
 });
+
+test('unassigned pair filter only includes pairs without a stored tank assignment', () => {
+  const { load } = isolatedStore();
+  const { matchesPairTank } = load('src/utils/breeding.ts');
+  const pairs = [
+    { id: 'old1' },
+    { id: 'old2', tankId: '' },
+    { id: 'old3', tankId: null },
+    { id: 'new', tankId: 'tank-1' },
+    { id: 'archived-location', tankId: 'missing-tank' },
+  ];
+  assert.deepEqual(
+    pairs.filter((p) => matchesPairTank(p, 'unassigned')).map((p) => p.id),
+    ['old1', 'old2', 'old3'],
+  );
+  assert.deepEqual(
+    pairs.filter((p) => matchesPairTank(p, 'assigned')).map((p) => p.id),
+    ['new', 'archived-location'],
+  );
+  assert.equal(pairs.filter((p) => matchesPairTank(p, '')).length, 5);
+});

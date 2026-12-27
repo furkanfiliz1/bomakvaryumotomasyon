@@ -56,6 +56,8 @@ import { Fish } from 'src/types/fish';
 import { Tank, TankStock } from 'src/types/tank';
 import {
   batchCount,
+  matchesPairTank,
+  PairTankFilter,
   countLabels,
   daysSince,
   pairPerformance,
@@ -117,6 +119,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   const navState = useLocation().state;
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
+  const [tankFilter, setTankFilter] = useState<PairTankFilter>('');
   const [editor, setEditor] = useState<Editor | null>(null);
   const [trialPair, setTrialPair] = useState<BreedingPair>();
   const [taskEditor, setTaskEditor] = useState<{ task: ProductionTask; status: ProductionTaskState['status'] }>();
@@ -192,6 +195,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   useEffect(() => {
     setQuery(view === 'pairs' ? navState?.pairCode || '' : '');
     setStatus('');
+    setTankFilter('');
     setEditor(null);
   }, [view, navState?.pairCode]);
   const pairs = data.pairs
@@ -207,7 +211,8 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
             p.sectionId,
           ),
         ) &&
-        (!status || (p.isActive ? 'active' : 'inactive') === status),
+        (!status || (p.isActive ? 'active' : 'inactive') === status) &&
+        matchesPairTank(p, tankFilter),
     )
     .sort((a, b) => a.pairCode.localeCompare(b.pairCode, 'tr', { numeric: true }));
   const batches = data.batches
@@ -377,7 +382,15 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
           )
         }
         filters={
-          <FilterBar query={query} setQuery={setQuery} active={Number(!!status)} clear={() => setStatus('')}>
+          <FilterBar
+            query={query}
+            setQuery={setQuery}
+            active={Number(!!status) + Number(view === 'pairs' && !!tankFilter)}
+            clear={() => {
+              setStatus('');
+              setTankFilter('');
+            }}
+          >
             <TextField
               select
               size="small"
@@ -402,6 +415,22 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                     </MenuItem>
                   ))}
             </TextField>
+            {view === 'pairs' && (
+              <TextField
+                select
+                size="small"
+                label="Tank durumu"
+                value={tankFilter}
+                onChange={(e) => setTankFilter(e.target.value as PairTankFilter)}
+                sx={{ minWidth: 200 }}
+              >
+                <MenuItem value="">Tüm çiftler</MenuItem>
+                <MenuItem value="assigned">Tankı atanmış çiftler</MenuItem>
+                <MenuItem value="unassigned">
+                  Tankı atanmamış çiftler ({data.pairs.filter((p) => matchesPairTank(p, 'unassigned')).length})
+                </MenuItem>
+              </TextField>
+            )}
           </FilterBar>
         }
         summary={
@@ -489,6 +518,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
         )}
         {view === 'pairs' ? (
           <RecordTable
+            key={'pairs-' + tankFilter}
             rows={pairs}
             columns={[
               ['Çift', (p) => p.pairCode, (p) => p.pairCode],

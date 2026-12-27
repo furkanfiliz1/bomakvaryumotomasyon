@@ -32,6 +32,13 @@ export const pairEndLabels = {
 export const effectiveFirstCheck = (b: FryBatch) => b.firstCheckCorrection || b.firstCheck;
 export const effectiveGrowout = (b: FryBatch) => b.growoutCorrection || b.growoutCheckpoint;
 
+export type PairTankFilter = '' | 'assigned' | 'unassigned';
+export function matchesPairTank(pair: Pick<BreedingPair, 'tankId'>, filter: PairTankFilter) {
+  // A missing tank document is not evidence that a stored assignment should be deleted.
+  const assigned = typeof pair.tankId === 'string' && pair.tankId.trim().length > 0;
+  return !filter || (filter === 'assigned' ? assigned : !assigned);
+}
+
 export function isTrial(pair: Pick<BreedingPair, 'trialStartedOn' | 'trialConfirmedOn'>) {
   return !!pair.trialStartedOn && !pair.trialConfirmedOn;
 }
