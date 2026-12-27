@@ -684,3 +684,136 @@
   background: transparent;
   padding: 4px 6px;
 }
+.aq-fields .bom-search-select {
+  min-width: 0;
+  margin-top: 5px;
+}
+.aq-fields .bom-search-select input:not([type='hidden']) {
+  padding: 4px !important;
+  margin: 0;
+}
+.aq-fields .bom-search-select input[type='hidden'] {
+  display: none;
+}
+.aq-info-trigger {
+  color: #946a16 !important;
+  min-width: 36px;
+}
+.aq-tank-heading,
+.aq-stock-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.aq-tank-heading h3 {
+  margin: 0 0 3px;
+}
+.aq-stock-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0;
+}
+.aq-stock-summary > div {
+  flex: 1;
+  min-width: 88px;
+  background: #edf5f8;
+  padding: 9px;
+  border-radius: 8px;
+}
+.aq-stock-summary b {
+  display: block;
+  font-size: 19px;
+  line-height: 1.2;
+  color: #184b65;
+}
+.aq-stock-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #d7e5ed;
+  border-radius: 10px;
+  background: white;
+}
+.aq-stock-card-heading > div:first-child {
+  min-width: 0;
+}
+.aq-stock-card-heading strong {
+  display: block;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.aq-stock-quantity {
+  text-align: right;
+  flex-shrink: 0;
+}
+.aq-stock-quantity b {
+  display: block;
+  color: #0f6f8a;
+  font-size: 21px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.aq-stock-quantity small {
+  display: block;
+  font-size: 11px;
+}
+.aq-stock-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.aq-stock-tags span {
+  display: inline-block;
+  font-size: 11px;
+  color: #3c5c71;
+  background: #eaf2f7;
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+.aq-stock-tags .aq-breeding-tag {
+  background: #dff2e5;
+  color: #23603c;
+}
+.aq-stock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 5px 0;
+}
+.aq-stock-actions button {
+  flex: 1;
+  min-width: 110px;
+}
+.aq-scene > .aq-walk-toolbar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  max-width: calc(100% - 180px);
+  padding: 4px;
+  gap: 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+}
+.aq-scene > .aq-walk-toolbar .aq-switch {
+  flex-wrap: nowrap;
+}
+.aq-scene > .aq-walk-toolbar button,
+.aq-scene > .aq-walk-toolbar select {
+  font-size: 12px;
+  padding: 5px 8px;
+  min-height: 30px;
+}
+@media (max-width: 650px) {
+  .aq-scene > .aq-walk-toolbar {
+    max-width: calc(100% - 16px);
+    right: 8px;
+  }
+  .aq-scene > .aq-walk-map {
+    top: 58px;
+  }
+}

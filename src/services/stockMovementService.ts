@@ -14,6 +14,7 @@ export type Entry = Pick<
   | 'fryAgeThrough'
   | 'ageUncertain'
   | 'purpose'
+  | 'colony'
   | 'fishTypeId'
   | 'fishTypeName'
   | 'categoryName'
@@ -46,6 +47,7 @@ function key(s: Entry) {
     s.origin || 'own',
     s.unknown ? 'unknown' : s.estimated ? 'estimate' : 'exact',
     stockPurpose(s),
+    !!s.colony,
   );
 }
 function unchanged(s: TankStock, before: TankStock) {
@@ -68,6 +70,7 @@ function credit(s: TankStock | undefined, item: Entry) {
       !!s.unknown !== !!item.unknown ||
       originOf(s) !== item.origin ||
       stockPurpose(s) !== stockPurpose(item) ||
+      !!s.colony !== !!item.colony ||
       (s.grade || '') !== (item.grade || ''))
   )
     throw Error('Stok niteliği değişti. Yeni grup seçin.');
@@ -82,12 +85,13 @@ function credit(s: TankStock | undefined, item: Entry) {
     lastUpdated: Timestamp.now(),
   };
 }
-export async function receive(input: Entry, op: string) {
+export async function receive(input: Entry, op: string, rememberGradePrice = false) {
   if (!input.fishTypeId || (!input.unknown && !natural(input.quantity)) || (input.unknown && input.quantity !== 0))
     throw Error('Tür ve geçerli adet gerekli.');
   const item = {
     ...input,
     purpose: validPurpose(input.purpose || 'sale'),
+    colony: input.purpose === 'breeding' && !!input.colony,
     origin: input.origin || 'own',
     size: input.size || 'medium',
     estimated: !!input.estimated,
@@ -101,7 +105,8 @@ export async function receive(input: Entry, op: string) {
     const id = await intakeKey(key(item), item, async (id) => (await tx.get(doc(db, 'tankStocks', id))).data());
     const t = await activeTank(tx, item.tankId, item.sectionId);
     if (resolveSection(t, item.sectionId)?.id !== item.sectionId) throw Error('Bölme değişti. Hedefi yeniden seçin.');
-    const fish = (await tx.get(doc(db, 'fishes', item.fishTypeId))).data();
+    const fishRef = doc(db, 'fishes', item.fishTypeId);
+    const fish = (await tx.get(fishRef)).data();
     if (!fish) throw Error('Balık türü bulunamadı.');
     const r = doc(db, 'tankStocks', id),
       old = (await tx.get(r)).data() as TankStock | undefined;
@@ -117,6 +122,11 @@ export async function receive(input: Entry, op: string) {
       categoryName: item.categoryName || '',
       estimatedPrice: amount(item.estimatedPrice ?? old?.estimatedPrice ?? 0),
     });
+    if (rememberGradePrice && item.grade && stockPurpose(item) === 'sale') {
+      tx.update(fishRef, {
+        gradePrices: { ...(fish.gradePrices || {}), [item.grade]: amount(item.estimatedPrice ?? 0) },
+      });
+    }
     tx.set(history, {
       type: 'add',
       tankId: item.tankId,
@@ -191,6 +201,7 @@ export function validateDistribution(
         s.unknown ||
         s.fishTypeId !== sources[0].fishTypeId ||
         stockPurpose(s) !== stockPurpose(sources[0]) ||
+        !!s.colony !== !!sources[0].colony ||
         originOf(s) !== originOf(sources[0]),
     )
   )
@@ -232,6 +243,8 @@ export async function distribute(
     const tanks = new Map(await Promise.all(ids.map(async (id) => [id, await activeTank(tx, id)] as const)));
     const first = sources[0],
       origin = originOf(first);
+    const priceByGrade = partial ? {} : (await tx.get(doc(db, 'fishes', first.fishTypeId))).data()?.gradePrices || {};
+
     const list: Entry[] = outputs.map((o) => {
       const target = tanks.get(o.tankId)!;
       if (resolveSection(target, o.sectionId)?.id !== o.sectionId) throw Error('Bölme değişti. Hedefi tekrar seçin.');
@@ -240,13 +253,17 @@ export async function distribute(
       return {
         ...o,
         purpose: stockPurpose(first),
+        colony: !!first.colony,
         ...mergeFryLineage(sources),
         origin,
         fishTypeId: first.fishTypeId,
         fishTypeName: first.fishTypeName || '',
         categoryName: first.categoryName || '',
         size: first.size || 'medium',
-        estimatedPrice: first.estimatedPrice || 0,
+        estimatedPrice:
+          stockPurpose(first) === 'sale' && !partial
+            ? (priceByGrade[o.grade] ?? first.estimatedPrice ?? 0)
+            : first.estimatedPrice || 0,
         unknown: false,
       };
     });
@@ -335,7 +352,12 @@ export async function setStockPurpose(before: TankStock, value: StockPurpose, op
     unchanged(stock, before);
     const tank = await activeTank(tx, stock.tankId, stock.sectionId || 'main');
     if (tank.inventoryId !== stock.inventoryId) throw Error('Arşiv stokunun amacı değiştirilemez.');
-    tx.update(target, { purpose, version: (stock.version || 0) + 1, lastUpdated: Timestamp.now() });
+    tx.update(target, {
+      purpose,
+      ...(purpose === 'sale' ? { colony: false } : {}),
+      version: (stock.version || 0) + 1,
+      lastUpdated: Timestamp.now(),
+    });
     tx.set(history, {
       type: 'purpose',
       stockId: before.id,

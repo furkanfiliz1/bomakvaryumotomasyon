@@ -1,3 +1,5 @@
+import { displayGroup, displayFishCount, displaySizeFactor, rackOccupancy } from '../../../utils/layoutOccupancy';
+import { fishSprite } from './fishSprites';
 import { rackTop } from '../../../utils/shelves';
 import { useEffect, useRef, useState, PointerEvent } from 'react';
 import type { Plan, Point, Room, Rack, Placement, Floor } from '../../../types/layout';
@@ -11,6 +13,8 @@ type Props = Focus & {
   plan: Plan;
   view: View;
   readOnly?: boolean;
+  assetBase?: string;
+  allowTestMascot?: boolean;
   live: Tank[];
   stocks: TankStock[];
   drawing?: 'floor' | 'room';
@@ -79,6 +83,8 @@ export default function PlanCanvas({
   plan,
   view,
   readOnly = false,
+  assetBase = '/',
+  allowTestMascot = false,
   floor,
   room,
   rack,
@@ -332,32 +338,59 @@ export default function PlanCanvas({
             ) : (
               <Walls area={rm} edit />
             )}
-            {sets.map((r) => (
-              <g key={r.id} data-object={r.id} transform={transform(r)} cursor="move">
-                <rect
-                  x={-r.w / 2}
-                  y={-r.d / 2}
-                  width={r.w}
-                  height={r.d}
-                  rx={3}
-                  strokeWidth={2 * scale}
-                  stroke={rack?.id === r.id ? '#e18126' : '#137fa3'}
-                  fill={rack?.id === r.id ? '#ffebca' : '#bde8f2'}
-                />
-                <path d={`M -9 ${r.d / 2 - 5} h 18 l -9 5 z`} fill="#08637a" pointerEvents="none">
-                  <title>Koridora bakan ön yüz</title>
-                </path>
-                <text
-                  transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
-                  y={4 * scale}
-                  fontWeight="700"
-                  fill="#224962"
-                  fontSize={Math.min(14 * scale, r.d * 0.45)}
-                >
-                  {r.name}
-                </text>
-              </g>
-            ))}
+            {sets.map((r) => {
+              const visible = live.filter((t) => plan.tanks.some((p) => p.id === t.id && p.rackId === r.id));
+              const summary = rackOccupancy(visible, stocks);
+              const size = Math.min(12 * scale, r.d * 0.23, r.w / 8);
+              return (
+                <g key={r.id} data-object={r.id} transform={transform(r)} cursor="move">
+                  <rect
+                    x={-r.w / 2}
+                    y={-r.d / 2}
+                    width={r.w}
+                    height={r.d}
+                    rx={3}
+                    strokeWidth={2 * scale}
+                    stroke={rack?.id === r.id ? '#e18126' : '#137fa3'}
+                    fill={rack?.id === r.id ? '#ffebca' : summary.occupied ? '#9ad7c7' : '#bde8f2'}
+                  />
+                  <path d={`M -9 ${r.d / 2 - 5} h 18 l -9 5 z`} fill="#08637a" pointerEvents="none">
+                    <title>Koridora bakan ön yüz</title>
+                  </path>
+                  <text
+                    transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
+                    y={-size * 0.35}
+                    fontWeight="700"
+                    fill="#224962"
+                    fontSize={size * 1.25}
+                  >
+                    {r.name}
+                  </text>
+                  <text
+                    transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
+                    y={size * 1.1}
+                    fontSize={size}
+                    fill="#164554"
+                  >
+                    {summary.total ? summary.occupied + '/' + summary.total + ' dolu' : 'Taslak'}
+                  </text>
+                  {(summary.pairs > 0 || summary.brood > 0) && (
+                    <text
+                      transform={r.angle % 360 === 180 ? 'rotate(180)' : undefined}
+                      y={size * 2.25}
+                      fontSize={size * 0.85}
+                      fill="#144d48"
+                    >
+                      {summary.pairs} çift · {summary.brood} dam.
+                    </text>
+                  )}
+                  <title>
+                    {r.name} · {summary.occupied}/{summary.total} dolu alan · {summary.pairs} çift · {summary.brood}{' '}
+                    damızlık grubu
+                  </title>
+                </g>
+              );
+            })}
             {rack && !drawing && !readOnly && (
               <g
                 data-turn="yes"
@@ -468,7 +501,74 @@ export default function PlanCanvas({
                           strokeWidth={tank?.id === t.id ? 2.6 : 1.4}
                           vectorEffect="non-scaling-stroke"
                         />
-                        <text x={start + w / 2} y={t.h / 2} fontWeight="700" fontSize={size} fill="#194563">
+                        <title>
+                          {[t.code, ref ? sectionName(ref, seg.id) : '', ...groups.map(displayGroup)].join(' · ')}
+                        </title>
+                        <rect
+                          x={start + 1}
+                          y={t.h - 3}
+                          width={Math.max(0, w - 2)}
+                          height={2.4}
+                          fill="#9b703e"
+                          opacity=".8"
+                        />
+                        <path
+                          d={`M ${start + 1} 3 H ${start + w - 1}`}
+                          stroke="#fff"
+                          strokeOpacity=".8"
+                          strokeWidth=".8"
+                        />
+                        {groups.slice(0, 5).flatMap((stock, gi) => {
+                          const sample = displayFishCount(stock, groups.length);
+                          const sprite = fishSprite(stock.fishTypeName, stock.categoryName, allowTestMascot);
+                          return Array.from({ length: sample }, (_, fi) => {
+                            const fraction = ((fi + 0.5) / sample + gi * 0.13) % 1;
+                            const fw = Math.min(w * 0.18, t.h * 0.34, 14) * displaySizeFactor(stock),
+                              fh = Math.min(t.h * 0.3, fw / (sprite?.aspect || 1.6));
+                            const fx = start + fw / 2 + fraction * Math.max(0, w - fw * 2),
+                              fy = t.h * (0.26 + ((fi + gi) % 3) * 0.12);
+                            if (!sprite)
+                              return (
+                                <g key={stock.id + ':' + fi} pointerEvents="none" fill="#e2d39a">
+                                  <ellipse cx={fx} cy={fy} rx={fw * 0.35} ry={fh * 0.35} />
+                                  <path d={`M ${fx - fw * 0.25} ${fy} l ${-fw * 0.25} ${-fh * 0.35} v ${fh * 0.7} z`} />
+                                </g>
+                              );
+                            const [l, b, r, top] = sprite.uv;
+                            const aw = sprite.atlas === 'fahris' ? 1 : 1024,
+                              ah = sprite.atlas === 'fahris' ? 1 : 512;
+                            return (
+                              <svg
+                                key={stock.id + ':' + fi}
+                                x={fx - fw / 2}
+                                y={fy - fh / 2}
+                                width={fw}
+                                height={fh}
+                                viewBox={`${l * aw} ${(1 - top) * ah} ${(r - l) * aw} ${(top - b) * ah}`}
+                                pointerEvents="none"
+                                overflow="hidden"
+                              >
+                                <image
+                                  href={
+                                    assetBase +
+                                    'assets/fish/' +
+                                    sprite.atlas +
+                                    (sprite.atlas === 'fahris' ? '.png' : '.webp')
+                                  }
+                                  width={aw}
+                                  height={ah}
+                                />
+                              </svg>
+                            );
+                          });
+                        })}
+                        <text
+                          x={start + w / 2}
+                          y={Math.max(size, t.h * 0.15)}
+                          fontWeight="700"
+                          fontSize={size * 0.82}
+                          fill="#194563"
+                        >
                           {t.code}{' '}
                           {ref
                             ? sectionName(ref, seg.id)
@@ -476,15 +576,37 @@ export default function PlanCanvas({
                               ? String.fromCharCode(65 + segIndex)
                               : ''}
                         </text>
-                        <text x={start + w / 2} y={t.h / 2 + size * 1.3} fontSize={size * 0.76} fill="#27617b">
-                          {t.provisionalDimensions?.length
-                            ? 'Temsili ölçü'
-                            : groups.length
-                              ? groups.length + ' grup'
-                              : !ref
-                                ? 'Taslak'
-                                : 'Boş'}
-                        </text>
+                        {groups.length ? (
+                          groups.slice(0, 2).map((g, i) => {
+                            const line = displayGroup(g);
+                            const available = Math.min(
+                              size * 0.75,
+                              ((w - 2) / Math.max(1, line.length)) * 1.75,
+                              t.h * 0.12,
+                            );
+                            return (
+                              <text
+                                key={g.id}
+                                x={start + w / 2}
+                                y={t.h * (0.72 + i * 0.13)}
+                                fontWeight="700"
+                                fontSize={available}
+                                fill="#123e53"
+                              >
+                                {line}
+                              </text>
+                            );
+                          })
+                        ) : (
+                          <text x={start + w / 2} y={t.h * 0.75} fontSize={size * 0.7} fill="#27617b">
+                            {t.provisionalDimensions?.length ? 'Temsili ölçü' : !ref ? 'Taslak' : 'Boş'}
+                          </text>
+                        )}
+                        {groups.length > 2 && (
+                          <text x={start + w / 2} y={t.h * 0.96} fontSize={size * 0.58} fill="#194563">
+                            +{groups.length - 2} grup
+                          </text>
+                        )}
                       </g>
                     );
                   })}

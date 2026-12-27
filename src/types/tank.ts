@@ -23,6 +23,7 @@ export type StockPurpose = 'sale' | 'breeding';
 
 export interface TankStock {
   purpose?: StockPurpose;
+  colony?: boolean;
   frySourceIds?: string[];
   fryAgeFrom?: string;
   fryAgeThrough?: string;

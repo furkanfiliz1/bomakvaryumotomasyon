@@ -1,3 +1,4 @@
+import SearchSelect from '../../components/shared/SearchSelect';
 import { suggestedSalePrice, saleSuggestions } from '../../utils/saleSuggestions';
 import { useRef } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -801,26 +802,14 @@ const SalesPage = () => {
                   <Typography variant="caption" sx={{ mb: 0.5, display: 'block', fontWeight: 600 }}>
                     Tank Seçiniz *
                   </Typography>
-                  <select
+                  <SearchSelect
+                    label="Tank ara"
                     value={currentItem.tankId}
-                    onChange={(e) => handleTankChange(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      borderRadius: '4px',
-                      border: '1px solid #ccc',
-                      fontSize: '14px',
-                    }}
-                  >
-                    <option value="">Tank Seçiniz</option>
-                    {tanks
+                    onChange={handleTankChange}
+                    options={tanks
                       .filter((t) => t.isActive)
-                      .map((tank) => (
-                        <option key={tank.id} value={tank.id}>
-                          {tank.name} ({tank.code})
-                        </option>
-                      ))}
-                  </select>
+                      .map((t) => ({ id: t.id!, name: t.name + ' (' + t.code + ')' }))}
+                  />
                 </Box>
               </Paper>
 

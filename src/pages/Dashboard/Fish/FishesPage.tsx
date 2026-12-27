@@ -2,7 +2,17 @@ import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
 import { displayDate, calendarDay } from 'src/utils/reportPeriod';
 import { Workspace, FilterBar, matchesSearch, usePeriod, group } from 'src/components/Workspace';
 import { inPeriod } from 'src/utils/reportPeriod';
-import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, useTheme } from '@mui/material';
+import {
+  Box,
+  Button,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
+  Stack,
+  useTheme,
+} from '@mui/material';
 import { useState, useEffect, useMemo } from 'react';
 import { Form, useNotice } from '@components';
 import { db } from '../../../config/firebase';
@@ -11,6 +21,7 @@ import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { createFishSpeciesSchema, createFishFilterSchema, FishSpeciesFormData } from './fish.validation';
 import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
+import { grades } from '../../../utils/partitions';
 import { deleteRecords } from 'src/services/deleteService';
 
 interface FishCategory {
@@ -26,6 +37,7 @@ interface Fish {
   categoryId: string;
   categoryName?: string;
   availableSizes?: string[];
+  gradePrices?: Record<string, number>;
   createdAt?: Date;
 }
 
@@ -39,6 +51,7 @@ const FishesPage = () => {
 
   // Fish Dialog
   const [openFishDialog, setOpenFishDialog] = useState(false);
+  const [priceDraft, setPriceDraft] = useState<Record<string, string>>({});
   const [editingFishId, setEditingFishId] = useState<string | null>(null);
 
   // Create schema with current categories
@@ -158,6 +171,7 @@ const FishesPage = () => {
           categoryId: data.categoryId || '',
           categoryName: category?.name || 'Bilinmiyor',
           availableSizes: data.availableSizes || [],
+          gradePrices: data.gradePrices || {},
           createdAt: data.createdAt?.toDate() || new Date(),
         };
 
@@ -200,6 +214,16 @@ const FishesPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categories.length]);
 
+  function prices() {
+    const result: Record<string, number> = {};
+    for (const [grade, raw] of Object.entries(priceDraft)) {
+      if (!raw.trim()) continue;
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 0) throw Error('Boy fiyatları negatif olamaz.');
+      result[grade] = n;
+    }
+    return result;
+  }
   const handleAddFish = async (values: FishSpeciesFormData) => {
     try {
       setLoading(true);
@@ -209,6 +233,7 @@ const FishesPage = () => {
         name: values.name,
         categoryId: values.categoryId,
         availableSizes: values.availableSizes || [],
+        gradePrices: prices(),
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -253,6 +278,7 @@ const FishesPage = () => {
 
   const handleEditFish = (fish: Fish) => {
     setEditingFishId(fish.id || null);
+    setPriceDraft(Object.fromEntries(Object.entries(fish.gradePrices || {}).map(([k, v]) => [k, String(v)])));
     editFishForm.reset({
       name: fish.name,
       categoryId: fish.categoryId,
@@ -272,6 +298,7 @@ const FishesPage = () => {
         name: values.name,
         categoryId: values.categoryId,
         availableSizes: values.availableSizes || [],
+        gradePrices: prices(),
         updatedAt: new Date(),
       };
 
@@ -289,6 +316,7 @@ const FishesPage = () => {
       });
 
       setEditingFishId(null);
+      setPriceDraft({});
       editFishForm.reset();
       setOpenFishDialog(false);
 
@@ -314,7 +342,14 @@ const FishesPage = () => {
         loading={loading}
         count={filteredFishes.length}
         action={
-          <Button variant="contained" disabled={!categories.length} onClick={() => setOpenFishDialog(true)}>
+          <Button
+            variant="contained"
+            disabled={!categories.length}
+            onClick={() => {
+              setPriceDraft({});
+              setOpenFishDialog(true);
+            }}
+          >
             ＋ Yeni tür
           </Button>
         }
@@ -322,7 +357,11 @@ const FishesPage = () => {
           <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
             <select aria-label="Balık adı" {...filterForm.register('name')}>
               <option value="">Balık adı</option>
-              {fishes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
+              {fishes.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
             </select>
             <select aria-label="Kategori" {...filterForm.register('categoryId')}>
               <option value="">Kategori</option>
@@ -379,6 +418,7 @@ const FishesPage = () => {
           onClose={() => {
             setOpenFishDialog(false);
             setEditingFishId(null);
+            setPriceDraft({});
             addFishForm.reset();
             editFishForm.reset();
           }}
@@ -401,12 +441,27 @@ const FishesPage = () => {
                 }
               }}
             />
+            <Stack spacing={1} sx={{ mt: 2 }}>
+              <strong>Boy grubuna göre birim satış fiyatı (₺)</strong>
+              {grades.map((grade) => (
+                <TextField
+                  key={grade}
+                  size="small"
+                  type="number"
+                  label={grade}
+                  inputProps={{ min: 0, step: 0.01 }}
+                  value={priceDraft[grade] ?? ''}
+                  onChange={(e) => setPriceDraft((old) => ({ ...old, [grade]: e.target.value }))}
+                />
+              ))}
+            </Stack>
           </DialogContent>
           <DialogActions sx={{ p: 2 }}>
             <Button
               onClick={() => {
                 setOpenFishDialog(false);
                 setEditingFishId(null);
+                setPriceDraft({});
                 addFishForm.reset();
                 editFishForm.reset();
               }}

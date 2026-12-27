@@ -1,8 +1,14 @@
+import SearchSelect from '../../components/shared/SearchSelect';
+import { StockDialog, FishTask } from './layout/StockDialog';
+import { breedingService } from '../../services/breedingService';
+import { fryOccupancy } from '../../utils/tankRisk';
+import { pairOccupancy } from '../../utils/layoutOccupancy';
+import type { FryBatch, BreedingPair } from '../../types/breeding';
 import { StockPurposeDialog } from './layout/StockPurposeDialog';
 import { includedInSaleValue, purposeLabels, stockPurpose } from '../../utils/stockPurpose';
 import { useRef } from 'react';
 import { newId } from '../../services/layoutService';
-import { receive, recount } from '../../services/stockMovementService';
+import { recount } from '../../services/stockMovementService';
 import { watchInventory } from '../../services/tankService';
 import { locations, destination, stockLabel, portion } from '../../utils/partitions';
 import { formatTurkishCurrency as currency } from 'src/utils/currency';
@@ -11,7 +17,7 @@ import { displayDate } from 'src/utils/reportPeriod';
 import { Workspace, FilterBar, matchesSearch, usePeriod, group, Summary } from 'src/components/Workspace';
 import { inPeriod } from 'src/utils/reportPeriod';
 import { useQuickEntry } from '../../hooks/useQuickEntry';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Box,
   Button,
@@ -27,12 +33,9 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import { fishService } from '../../services/fishService';
-import { Tank, TankStock, StockPurpose } from '../../types/tank';
-import { Fish, FishCategory } from '../../types/fish';
-import { useNotice, Form } from '@components';
-import { useForm } from 'react-hook-form';
-import { yupResolver } from '@hookform/resolvers/yup';
-import { createTankStockSchema, TankStockFormData } from './tank-stock.validation';
+import { Tank, TankStock } from '../../types/tank';
+import { Fish } from '../../types/fish';
+import { useNotice } from '@components';
 import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
 import { deleteRecords } from 'src/services/deleteService';
 
@@ -42,7 +45,12 @@ const TankStocksPage = () => {
   const [tanks, setTanks] = useState<Tank[]>([]);
   const [tankStocks, setTankStocks] = useState<TankStock[]>([]);
   const [fishes, setFishes] = useState<Fish[]>([]);
-  const [categories, setCategories] = useState<FishCategory[]>([]);
+  const [pairs, setPairs] = useState<BreedingPair[]>([]);
+  const [batches, setBatches] = useState<FryBatch[]>([]);
+  const [task, setTask] = useState<FishTask>();
+  const [entryTarget, setEntryTarget] = useState('');
+  useEffect(() => breedingService.watchActivePairs(setPairs, console.warn), []);
+  useEffect(() => breedingService.watchOpenBatches(setBatches, console.warn), []);
   const [loading, setLoading] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
   const [openAddDialog, setOpenAddDialog] = useState(false);
@@ -78,73 +86,6 @@ const TankStocksPage = () => {
     size: 'small' | 'medium' | 'large';
   } | null>(null);
 
-  // Create dynamic options for form selects
-  const tankOptions = useMemo(() => locations(tanks), [tanks]);
-  const categoryOptions = useMemo(() => categories.map((cat) => ({ id: cat.id!, name: cat.name })), [categories]);
-
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
-
-  const fishOptions = useMemo(
-    () =>
-      fishes
-        .filter((fish) => !selectedCategoryId || fish.categoryId === selectedCategoryId)
-        .map((fish) => ({ id: fish.id!, name: fish.name })),
-    [fishes, selectedCategoryId],
-  );
-
-  // Log options for debugging
-  useEffect(() => {
-    console.log('📊 Options updated:', {
-      tanks: tankOptions.length,
-      categories: categoryOptions.length,
-      fishes: fishOptions.length,
-    });
-  }, [tankOptions, categoryOptions, fishOptions]);
-
-  // Create schema with current options
-  const tankStockSchema = useMemo(
-    () => createTankStockSchema(tankOptions, categoryOptions, fishOptions, !selectedCategoryId),
-    [tankOptions, categoryOptions, fishOptions, selectedCategoryId],
-  );
-
-  // Form for adding new stock - recreate when schema changes
-  const addStockForm = useForm<TankStockFormData>({
-    resolver: yupResolver(tankStockSchema),
-    defaultValues: {
-      tankId: '',
-      categoryId: '',
-      fishId: '',
-      size: 'medium',
-      quantity: 0,
-      estimatedPrice: 0,
-      purpose: 'sale',
-    },
-  });
-
-  // Reset resolver when schema changes
-  useEffect(() => {
-    const subscription = addStockForm.watch(() => {});
-    return () => subscription.unsubscribe();
-  }, [addStockForm, tankStockSchema]);
-
-  // Watch categoryId changes to filter fish options
-  const watchedCategoryId = addStockForm.watch('categoryId');
-
-  useEffect(() => {
-    const categoryId = String(watchedCategoryId || '');
-    if (categoryId !== selectedCategoryId) {
-      setSelectedCategoryId(categoryId);
-      if (categoryId) {
-        addStockForm.setValue('fishId', '');
-      }
-    }
-  }, [watchedCategoryId, selectedCategoryId, addStockForm]);
-
-  // Update resolver when schema changes
-  useEffect(() => {
-    addStockForm.clearErrors();
-  }, [tankStockSchema, addStockForm]);
-
   useEffect(() => {
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -154,9 +95,7 @@ const TankStocksPage = () => {
     setLoading(true);
     try {
       const fishesData = await fishService.getAllFishes();
-      const categoriesData = await fishService.getAllCategories();
       setFishes(fishesData);
-      setCategories(categoriesData);
     } catch (error) {
       console.log('Error loading data:', error);
       notice({
@@ -211,72 +150,10 @@ const TankStocksPage = () => {
   };
 
   const handleOpenAddDialog = () => {
-    op.current = newId();
-    setEstimated(false);
-    setSelectedCategoryId('');
-    addStockForm.reset({
-      tankId: '',
-      categoryId: '',
-      fishId: '',
-      quantity: 0,
-      estimatedPrice: 0,
-      purpose: 'sale',
-    });
+    setEntryTarget('');
     setOpenAddDialog(true);
   };
-
-  const handleCloseAddDialog = () => {
-    setOpenAddDialog(false);
-    setSelectedCategoryId('');
-    addStockForm.reset();
-  };
-
-  const handleAddNewStock = async (data: TankStockFormData) => {
-    setLoading(true);
-    try {
-      const dest = destination(String(data.tankId));
-      const tank = tanks.find((t) => t.id === dest.tankId);
-      const fish = fishes.find((f) => f.id === data.fishId);
-      const category = categories.find((c) => c.id === fish?.categoryId);
-
-      if (!tank || !fish) {
-        throw new Error('Tank veya balık bulunamadı');
-      }
-
-      await receive(
-        {
-          ...dest,
-          fishTypeId: fish.id!,
-          categoryName: category?.name || '',
-          quantity: Number(data.quantity),
-          size: data.size as 'small' | 'medium' | 'large',
-          estimatedPrice: data.estimatedPrice || 0,
-          purpose: data.purpose as StockPurpose,
-          estimated,
-        },
-        op.current,
-      );
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Stok eklendi',
-        buttonTitle: 'Tamam',
-      });
-
-      handleCloseAddDialog();
-      loadData();
-    } catch (error) {
-      console.error('Error adding stock:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: error instanceof Error ? error.message : 'Stok eklenirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const handleCloseAddDialog = () => setOpenAddDialog(false);
 
   const handleSaveStock = async () => {
     if (!editingStock) return;
@@ -437,14 +314,12 @@ const TankStocksPage = () => {
               setPrecision('');
             }}
           >
-            <select aria-label="Tank" value={selectedTankId} onChange={(e) => setSelectedTankId(e.target.value)}>
-              <option value="">Tüm tanklar</option>
-              {tanks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.code} · {t.name}
-                </option>
-              ))}
-            </select>
+            <SearchSelect
+              label="Tank ara"
+              options={tanks.map((t) => ({ id: t.id!, name: t.code + ' · ' + t.name }))}
+              value={selectedTankId}
+              onChange={setSelectedTankId}
+            />
             <select aria-label="Kategori" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">Kategori</option>
               {[...new Set(tankStocks.map((x) => x.categoryName).filter(Boolean))].map((c) => (
@@ -679,27 +554,52 @@ const TankStocksPage = () => {
           </DialogActions>
         </Dialog>
 
-        {/* Add New Stock Dialog */}
         <Dialog className="bom-editor" open={openAddDialog} onClose={handleCloseAddDialog} maxWidth="sm" fullWidth>
-          <DialogTitle>Yeni Stok Ekle</DialogTitle>
-          <DialogContent>
-            <Box sx={{ mt: 2 }}>
-              {countField}
-              <Form
-                id="stock-add"
-                form={addStockForm}
-                schema={tankStockSchema}
-                onSubmit={addStockForm.handleSubmit(handleAddNewStock)}
-              />
-            </Box>
+          <DialogTitle>Yeni stok / üretim girişi</DialogTitle>
+          <DialogContent sx={{ pt: 2 }}>
+            <SearchSelect
+              label="Tank ve bölüm"
+              options={locations(tanks)}
+              value={entryTarget}
+              onChange={setEntryTarget}
+              required
+            />
           </DialogContent>
           <DialogActions>
             <Button onClick={handleCloseAddDialog}>İptal</Button>
-            <Button form="stock-add" type="submit" variant="contained" disabled={loading}>
-              Ekle
+            <Button
+              disabled={!entryTarget}
+              variant="contained"
+              onClick={() => {
+                const dest = destination(entryTarget);
+                const target = tanks.find((t) => t.id === dest.tankId);
+                if (target) {
+                  setTask({ kind: 'add', target, slot: dest.sectionId, width: 1 });
+                  setOpenAddDialog(false);
+                }
+              }}
+            >
+              Devam
             </Button>
           </DialogActions>
         </Dialog>
+        {task && (
+          <StockDialog
+            task={task}
+            geometry={[]}
+            occupancy={[...fryOccupancy(batches), ...pairOccupancy(pairs)]}
+            stocks={tankStocks}
+            tanks={tanks}
+            fishes={fishes}
+            author="stock"
+            close={() => setTask(undefined)}
+            done={(msg) => {
+              setTask(undefined);
+              loadData();
+              notice({ variant: 'success', title: 'Başarılı', message: msg, buttonTitle: 'Tamam' });
+            }}
+          />
+        )}
       </Workspace>
     </Box>
   );

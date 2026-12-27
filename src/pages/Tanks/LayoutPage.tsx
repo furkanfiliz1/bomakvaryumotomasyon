@@ -1,3 +1,4 @@
+import { pairOccupancy } from '../../utils/layoutOccupancy';
 import { refreshShelves } from '../../utils/shelves';
 import { fryOccupancy } from '../../utils/tankRisk';
 import { TankRiskPanel } from './layout/TankRiskPanel';
@@ -28,6 +29,7 @@ import RotateRight from '@mui/icons-material/RotateRight';
 import GridView from '@mui/icons-material/GridView';
 import ViewInAr from '@mui/icons-material/ViewInAr';
 import ViewSidebar from '@mui/icons-material/ViewSidebar';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import { fishService } from '../../services/fishService';
 import { breedingService } from '../../services/breedingService';
 import { watchInventory, InventoryView } from '../../services/tankService';
@@ -52,7 +54,7 @@ import {
   checkChangedRackCapacities,
   rackRemainingWidth,
 } from '../../utils/layout';
-import { partitions, resolveSection, portion, stockLabel, sectionName } from '../../utils/partitions';
+import { partitions, resolveSection, portion, sectionName } from '../../utils/partitions';
 import type { Draft, Plan, Point } from '../../types/layout';
 import type { BreedingPair, FryBatch } from '../../types/breeding';
 import type { Fish } from '../../types/fish';
@@ -137,6 +139,7 @@ export default function LayoutPage() {
     publishId = useRef(''),
     file = useRef<HTMLInputElement>(null),
     inspectorPanel = useRef<HTMLElement>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [liveError, setLiveError] = useState('');
   const [inventoryReady, setInventoryReady] = useState(false);
   const [recovery, setRecovery] = useState<Plan>();
@@ -145,6 +148,10 @@ export default function LayoutPage() {
   const room = plan.rooms.find((q) => q.id === sel.room && q.floorId === floor?.id);
   const rack = plan.racks.find((q) => q.id === sel.rack && q.roomId === room?.id);
   const tank = plan.tanks.find((q) => q.id === sel.tank && q.rackId === rack?.id);
+  const visibleStock = useMemo(
+    () => [...data.stocks, ...fryOccupancy(batches), ...pairOccupancy(pairs)],
+    [data.stocks, batches, pairs],
+  );
   const active = useMemo(() => data.tanks.filter((t) => t.isActive), [data.tanks]);
   const free = active.filter((t) => t.inventoryId && !plan.tanks.some((a) => a.id === t.id));
   const ref = active.find((t) => t.id === tank?.id && !!t.inventoryId);
@@ -229,13 +236,16 @@ export default function LayoutPage() {
       })
       .catch(report);
     fishService.getAllFishes().then(setFish).catch(report);
-    breedingService
-      .getPairs()
-      .then((items) => {
+    const stopPairs = breedingService.watchActivePairs(
+      (items) => {
         setPairs(items);
         setPairsReady(true);
-      })
-      .catch(report);
+      },
+      (error) => {
+        setPairsReady(false);
+        report(error);
+      },
+    );
     const stopBatches = breedingService.watchOpenBatches(
       (items) => {
         setBatches(items);
@@ -250,6 +260,7 @@ export default function LayoutPage() {
       disposed = true;
       stop();
       stopBatches();
+      stopPairs();
     };
   }, [author, key]);
   useEffect(() => {
@@ -691,6 +702,17 @@ export default function LayoutPage() {
           </small>
         </div>
         <div className="aq-tools">
+          {!!plan.importNotes?.length && (
+            <button
+              type="button"
+              className="aq-info-trigger"
+              aria-label="Yerleşim ve eksik ölçü notları"
+              title="Yerleşim ve eksik ölçü notları"
+              onClick={() => setNotesOpen(true)}
+            >
+              <InfoOutlined fontSize="small" />
+            </button>
+          )}
           {ready && (
             <div className="aq-switch" role="group" aria-label="Çalışma modu">
               <button aria-pressed={layoutMode} disabled={!!drawing || editing} onClick={() => setLayoutMode(true)}>
@@ -799,17 +821,17 @@ export default function LayoutPage() {
         </Alert>
       )}
       {liveError && <Alert severity="error">Canlı stok bağlantısı kurulamadı. {liveError}</Alert>}
-      {!!plan.importNotes?.length && (
-        <Alert severity="warning" sx={{ mb: 2 }}>
-          <strong>Geçici ölçü yerleşimi</strong>
-          <details>
-            <summary>Yerleşim ve eksik ölçü notları</summary>
-            {plan.importNotes.map((note, i) => (
-              <p key={i}>{note}</p>
-            ))}
-          </details>
-        </Alert>
-      )}
+      <Dialog open={notesOpen} onClose={() => setNotesOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Yerleşim ve eksik ölçü notları</DialogTitle>
+        <DialogContent>
+          {(plan.importNotes || []).map((note, i) => (
+            <p key={i}>{note}</p>
+          ))}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setNotesOpen(false)}>Kapat</Button>
+        </DialogActions>
+      </Dialog>
       {recovery && (
         <Alert
           severity="warning"
@@ -996,102 +1018,96 @@ export default function LayoutPage() {
               </nav>
               <fieldset className="aq-switch">{navigation}</fieldset>
             </div>
-            <fieldset className="aq-tools aq-edit-tools">
-              {tank && !drawing && (
-                <>
-                  <button
-                    className="aq-primary"
-                    disabled={editing || !!splitHint || (!ref && (!inventoryReady || !!liveError || conflict))}
-                    onClick={() =>
-                      ref ? fishTask('split') : setDraftCount(Math.max(2, tank.initialCompartments || 1))
-                    }
-                  >
-                    Akvaryumu böl
-                  </button>
-                  {splitHint && <small>{splitHint}</small>}
-                  {ref && parts.length > 1 && (
-                    <select
-                      aria-label="İşlem yapılacak bölme"
-                      value={section.id}
-                      disabled={editing}
-                      onChange={(event) => setSel({ ...sel, slot: event.target.value })}
+            {layoutMode && (
+              <fieldset className="aq-tools aq-edit-tools">
+                {tank && !drawing && (
+                  <>
+                    <button
+                      className="aq-primary"
+                      disabled={editing || !!splitHint || (!ref && (!inventoryReady || !!liveError || conflict))}
+                      onClick={() =>
+                        ref ? fishTask('split') : setDraftCount(Math.max(2, tank.initialCompartments || 1))
+                      }
                     >
-                      {parts.map((part) => (
-                        <option key={part.id} value={part.id}>
-                          Bölme {sectionName(ref, part.id)} · {+((tank.w * part.share) / 10000).toFixed(1)} cm
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </>
-              )}
-              {!layoutMode ? (
-                <>
-                  {rack && <button onClick={() => setSel(focus(plan, room?.id, 'plan'))}>Odaya dön</button>}
-                  <button className="aq-primary" onClick={() => fishTask('add')} disabled={!ref}>
-                    + Balık ekle
-                  </button>
-                  {!tank && <small>Stok, taşıma ve satış işlemleri için bir akvaryum seç.</small>}
-                </>
-              ) : drawing ? (
-                <>
-                  <button onClick={() => finish(true)}>İptal</button>
-                  <button onClick={() => finish()} className="aq-primary">
-                    Çizimi bitir
-                  </button>
-                  <button onClick={() => insert()}>+ Köşe ekle</button>
-                  <button disabled={!area || area.outline.length <= 3} onClick={() => changeCorner()}>
-                    Köşeyi kaldır
-                  </button>
-                  <small>Köşeyi seç / sürükle. Boş alana tıkla veya + Köşe ekle. Ok tuşları ile taşı.</small>
-                </>
-              ) : (
-                <>
-                  <button onClick={() => restore()} title="Geri al" disabled={!undo.current.length}>
-                    <Undo fontSize="small" />
-                  </button>
-                  <button onClick={() => restore(true)} title="Yinele" disabled={!redo.current.length}>
-                    <Redo fontSize="small" />
-                  </button>
-                  {!room && floor && <button onClick={() => edit('room')}>+ Oda ekle</button>}
-                  <button onClick={() => begin('room')} disabled={!room}>
-                    Köşeleri düzenle
-                  </button>
-                  {room && rack && <button onClick={() => setSel(focus(plan, room.id, 'plan'))}>Odaya dön</button>}
-                  <button onClick={() => edit('rack')} disabled={!room}>
-                    + Set
-                  </button>
-                  <button
-                    onClick={() => edit('tank')}
-                    disabled={!rack || !rack.shelfHeights.some((_, i) => rackRemainingWidth(plan, rack, i) >= 1)}
-                  >
-                    + Akvaryum ekle
-                  </button>
-                  <button disabled={!object} onClick={() => modify(0, 0, 90)} title="Döndür · R">
-                    <RotateRight fontSize="small" />
-                  </button>
-                  <button disabled={!object && !floor} onClick={copy} title="Çoğalt · Ctrl+D">
-                    Çoğalt
-                  </button>
-                  <button disabled={!rack} onClick={copySet} title="Seti kopyala · Ctrl+C / ⌘C">
-                    <ContentCopy fontSize="small" /> Kopyala
-                  </button>
-                  <button disabled={!clipboard || !room} onClick={pasteSet} title="Seti yapıştır · Ctrl+V / ⌘V">
-                    <ContentPaste fontSize="small" /> Yapıştır
-                  </button>
-                  <button disabled={!object && !floor} onClick={() => remove()} title="Plandan kaldır">
-                    <DeleteOutline fontSize="small" />
-                    {inspectorKind === 'tank'
-                      ? 'Akvaryumu kaldır'
-                      : inspectorKind === 'rack'
-                        ? 'Seti kaldır'
-                        : inspectorKind === 'room'
-                          ? 'Odayı kaldır'
-                          : 'Katı kaldır'}
-                  </button>
-                </>
-              )}
-            </fieldset>
+                      Akvaryumu böl
+                    </button>
+                    {splitHint && <small>{splitHint}</small>}
+                    {ref && parts.length > 1 && (
+                      <select
+                        aria-label="İşlem yapılacak bölme"
+                        value={section.id}
+                        disabled={editing}
+                        onChange={(event) => setSel({ ...sel, slot: event.target.value })}
+                      >
+                        {parts.map((part) => (
+                          <option key={part.id} value={part.id}>
+                            Bölme {sectionName(ref, part.id)} · {+((tank.w * part.share) / 10000).toFixed(1)} cm
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </>
+                )}
+                {drawing ? (
+                  <>
+                    <button onClick={() => finish(true)}>İptal</button>
+                    <button onClick={() => finish()} className="aq-primary">
+                      Çizimi bitir
+                    </button>
+                    <button onClick={() => insert()}>+ Köşe ekle</button>
+                    <button disabled={!area || area.outline.length <= 3} onClick={() => changeCorner()}>
+                      Köşeyi kaldır
+                    </button>
+                    <small>Köşeyi seç / sürükle. Boş alana tıkla veya + Köşe ekle. Ok tuşları ile taşı.</small>
+                  </>
+                ) : (
+                  <>
+                    <button onClick={() => restore()} title="Geri al" disabled={!undo.current.length}>
+                      <Undo fontSize="small" />
+                    </button>
+                    <button onClick={() => restore(true)} title="Yinele" disabled={!redo.current.length}>
+                      <Redo fontSize="small" />
+                    </button>
+                    {!room && floor && <button onClick={() => edit('room')}>+ Oda ekle</button>}
+                    <button onClick={() => begin('room')} disabled={!room}>
+                      Köşeleri düzenle
+                    </button>
+                    {room && rack && <button onClick={() => setSel(focus(plan, room.id, 'plan'))}>Odaya dön</button>}
+                    <button onClick={() => edit('rack')} disabled={!room}>
+                      + Set
+                    </button>
+                    <button
+                      onClick={() => edit('tank')}
+                      disabled={!rack || !rack.shelfHeights.some((_, i) => rackRemainingWidth(plan, rack, i) >= 1)}
+                    >
+                      + Akvaryum ekle
+                    </button>
+                    <button disabled={!object} onClick={() => modify(0, 0, 90)} title="Döndür · R">
+                      <RotateRight fontSize="small" />
+                    </button>
+                    <button disabled={!object && !floor} onClick={copy} title="Çoğalt · Ctrl+D">
+                      Çoğalt
+                    </button>
+                    <button disabled={!rack} onClick={copySet} title="Seti kopyala · Ctrl+C / ⌘C">
+                      <ContentCopy fontSize="small" /> Kopyala
+                    </button>
+                    <button disabled={!clipboard || !room} onClick={pasteSet} title="Seti yapıştır · Ctrl+V / ⌘V">
+                      <ContentPaste fontSize="small" /> Yapıştır
+                    </button>
+                    <button disabled={!object && !floor} onClick={() => remove()} title="Plandan kaldır">
+                      <DeleteOutline fontSize="small" />
+                      {inspectorKind === 'tank'
+                        ? 'Akvaryumu kaldır'
+                        : inspectorKind === 'rack'
+                          ? 'Seti kaldır'
+                          : inspectorKind === 'room'
+                            ? 'Odayı kaldır'
+                            : 'Katı kaldır'}
+                    </button>
+                  </>
+                )}
+              </fieldset>
+            )}
             {!floor || (!room && !drawing && view !== 'floor') ? (
               <div className="aq-empty">
                 <GridView />
@@ -1112,7 +1128,7 @@ export default function LayoutPage() {
                   plan={plan}
                   room={room!}
                   live={active}
-                  stocks={data.stocks}
+                  stocks={visibleStock}
                   select={(id, slot) => pick(id, false, slot)}
                   pause={editing}
                 />
@@ -1127,11 +1143,13 @@ export default function LayoutPage() {
                   drawing,
                 ].join('/')}
                 {...refs}
+                assetBase={import.meta.env.BASE_URL}
+                allowTestMascot={['pages', 'pages-firebase'].includes(import.meta.env.MODE)}
                 readOnly={!layoutMode}
                 plan={plan}
                 view={view}
                 live={active}
-                stocks={data.stocks}
+                stocks={visibleStock}
                 drawing={drawing}
                 selectedPoint={point}
                 onCornerSelect={setPoint}
@@ -1154,6 +1172,9 @@ export default function LayoutPage() {
                 {plan.floors.length} kat · {plan.rooms.length} alan · {plan.racks.length} set · {plan.tanks.length}{' '}
                 akvaryum
               </small>
+              {!layoutMode && (view === 'front' || view === 'three') && (
+                <small>Balık çizimleri temsili · adetler etikette</small>
+              )}
               <small>
                 {layoutMode ? 'Oklar 1 cm · Shift 10 cm · R · Delete · Ctrl+C/V' : 'Akvaryum seç · Stok · Taşı · Sat'}
               </small>
@@ -1324,27 +1345,47 @@ export default function LayoutPage() {
                 )}
                 {!layoutMode && tank && rack && (
                   <>
-                    <small>
-                      {tank.w} × {tank.d} × {tank.h} cm ·{' '}
-                      {tank.provisionalDimensions?.length
-                        ? 'Temsili ölçü · litre hesaplanmaz'
-                        : +((tank.w * tank.d * tank.h) / 1000).toFixed(1) + ' L brüt'}
-                    </small>
-                    <h3>{tank.code} · Balıklar</h3>
-                    {tank.sourceCode && (
-                      <small>
-                        Dosya etiketi: {tank.sourceCode} · Ölçü kaynağı: {tank.measurementStatus}
-                      </small>
-                    )}
-                    <TankRiskPanel
-                      geometry={tank}
-                      stocks={[...groupRows, ...fryOccupancy(batches).filter(inSection)]}
-                      share={section.share / 10000}
-                    />
-                    {!ref ? (
-                      <div className="aq-note">
-                        Taslak akvaryum. Bölmeleri üstteki Akvaryumu böl ile düzenle. Stok işlemleri için planı uygula.
+                    <div className="aq-tank-heading">
+                      <div>
+                        <h3>{tank.code} · Balıklar</h3>
+                        <small>
+                          {tank.w} × {tank.d} × {tank.h} cm{tank.provisionalDimensions?.length ? ' · temsili' : ''}
+                        </small>
                       </div>
+                      <TankRiskPanel
+                        geometry={tank}
+                        stocks={[
+                          ...groupRows,
+                          ...fryOccupancy(batches).filter(inSection),
+                          ...pairOccupancy(pairs).filter(inSection),
+                        ]}
+                        share={section.share / 10000}
+                        iconOnly
+                        details={
+                          tank.sourceCode
+                            ? 'Dosya etiketi: ' +
+                              tank.sourceCode +
+                              ' · Ölçü kaynağı: ' +
+                              (tank.measurementStatus || '—')
+                            : undefined
+                        }
+                      />
+                    </div>
+                    <div className="aq-stock-actions">
+                      <button className="aq-primary" onClick={() => fishTask('add')} disabled={!ref || editing}>
+                        + Balık ekle
+                      </button>
+                      <button
+                        disabled={editing || !!splitHint || (!ref && (!inventoryReady || !!liveError || conflict))}
+                        onClick={() =>
+                          ref ? fishTask('split') : setDraftCount(Math.max(2, tank.initialCompartments || 1))
+                        }
+                      >
+                        Akvaryumu böl
+                      </button>
+                    </div>
+                    {!ref ? (
+                      <div className="aq-note">Stok işlemleri için planı uygula.</div>
                     ) : (
                       <>
                         <div className="aq-mini">
@@ -1369,30 +1410,63 @@ export default function LayoutPage() {
                         {parts.indexOf(section) < parts.length - 1 && (
                           <button onClick={() => fishTask('join')}>Sağdaki ayırıcıyı kaldır</button>
                         )}
-                        <div className="aq-row">
-                          <b>Stok {sectionName(ref, section.id)}</b>
-                          <button onClick={() => fishTask('add')}>+ Balık</button>
-                        </div>
+
                         {carry && !layoutMode && (
                           <button className="aq-primary" onClick={() => fishTask('move', carry)}>
                             Buraya taşı
                           </button>
                         )}
-                        {!groupRows.length && <small>Bu alanda stok yok.</small>}
-                        {groupRows.length > 1 && (
-                          <small>
-                            Net{' '}
-                            {groupRows.filter((s) => !s.estimated && !s.unknown).reduce((n, s) => n + s.quantity, 0)} ·
-                            Tahmini {groupRows.filter((s) => s.estimated).reduce((n, s) => n + s.quantity, 0)} ·
-                            Sayılmadı {groupRows.filter((s) => s.unknown).length} grup
-                          </small>
+                        {(() => {
+                          const rows = visibleStock.filter((s) => inSection(s) && (s.quantity > 0 || s.unknown));
+                          const net = rows
+                            .filter((s) => !s.estimated && !s.unknown)
+                            .reduce((n, s) => n + s.quantity, 0);
+                          const approx = rows
+                            .filter((s) => s.estimated && !s.unknown)
+                            .reduce((n, s) => n + s.quantity, 0);
+                          const unknown = rows.filter((s) => s.unknown).length;
+                          return (
+                            <div className="aq-stock-summary">
+                              <div>
+                                <small>Net adet</small>
+                                <b>{net.toLocaleString('tr-TR')}</b>
+                              </div>
+                              <div>
+                                <small>Tahmini adet</small>
+                                <b>{approx ? '≈ ' + approx.toLocaleString('tr-TR') : '—'}</b>
+                              </div>
+                              {unknown > 0 && (
+                                <div>
+                                  <small>Sayılmadı</small>
+                                  <b>{unknown} grup</b>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                        {!visibleStock.some((s) => inSection(s) && (s.quantity > 0 || s.unknown)) && (
+                          <small>Bu alanda balık yok.</small>
                         )}
                         {groupRows.map((s) => (
-                          <div className="aq-group" key={s.id}>
-                            <strong>
-                              {s.fishTypeName} · {portion(s)}
-                            </strong>
-                            <small>{stockLabel(s)}</small>
+                          <div className="aq-group aq-stock-card" key={s.id}>
+                            <div className="aq-stock-card-heading">
+                              <div>
+                                <strong>{s.fishTypeName}</strong>
+                                <div className="aq-stock-tags">
+                                  <span>
+                                    {s.grade || { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium']}
+                                  </span>
+                                  {s.purpose === 'breeding' && (
+                                    <span className="aq-breeding-tag">{s.colony ? 'Koloni' : 'Damızlık'}</span>
+                                  )}
+                                  <span>{s.origin === 'purchase' || s.unitCost ? 'Alış' : 'Kendi üretim'}</span>
+                                </div>
+                              </div>
+                              <div className="aq-stock-quantity">
+                                <b>{portion(s)}</b>
+                                <small>{s.unknown ? '' : s.estimated ? 'tahmini adet' : 'net adet'}</small>
+                              </div>
+                            </div>
                             {s.fryAgeFrom && (
                               <small>
                                 Bilinen serbest yüzüş tarihleri: {s.fryAgeFrom} – {s.fryAgeThrough || s.fryAgeFrom}
@@ -1422,16 +1496,57 @@ export default function LayoutPage() {
                         <button disabled={!data.stocks.some((s) => s.quantity > 0)} onClick={() => fishTask('grade')}>
                           Toplu boylama
                         </button>
-                        <button onClick={() => navigate('/breeding-pairs')}>
-                          Çiftler ·{' '}
-                          {pairs
-                            .filter((s) => s.isActive && inSection(s))
-                            .map((s) => s.pairCode)
-                            .join(', ') || '0'}
-                        </button>
-                        <button onClick={() => navigate('/fry-batches')}>
-                          Açık yavru partileri · {batches.filter((s) => s.stage !== 'closed' && inSection(s)).length}
-                        </button>
+                        {pairs
+                          .filter((p) => p.isActive && inSection(p))
+                          .map((p) => (
+                            <div className="aq-group aq-stock-card" key={p.id}>
+                              <div className="aq-stock-card-heading">
+                                <div>
+                                  <strong>
+                                    {p.maleFishName === p.femaleFishName
+                                      ? p.maleFishName
+                                      : p.maleFishName + ' / ' + p.femaleFishName}
+                                  </strong>
+                                  <div className="aq-stock-tags">
+                                    <span className="aq-breeding-tag">Çift · {p.pairCode}</span>
+                                  </div>
+                                </div>
+                                <div className="aq-stock-quantity">
+                                  <b>2</b>
+                                  <small>net adet</small>
+                                </div>
+                              </div>
+                              <button onClick={() => navigate('/breeding-pairs', { state: { pairCode: p.pairCode } })}>
+                                Çifti aç
+                              </button>
+                            </div>
+                          ))}
+                        {batches
+                          .filter((b) => b.stage !== 'closed' && inSection(b))
+                          .map((b) => (
+                            <div className="aq-group aq-stock-card" key={b.id}>
+                              <div className="aq-stock-card-heading">
+                                <div>
+                                  <strong>{b.fishTypeName}</strong>
+                                  <div className="aq-stock-tags">
+                                    <span>{b.stage === 'eggs' ? 'Yumurta' : 'Yavru'}</span>
+                                    <span>{b.pairCode}</span>
+                                  </div>
+                                </div>
+                                <div className="aq-stock-quantity">
+                                  <b>
+                                    {b.stage === 'eggs'
+                                      ? (b.eggQuantity ?? '—')
+                                      : b.countKind === 'unknown'
+                                        ? '—'
+                                        : (b.countKind === 'estimated' ? '≈ ' : '') + (b.quantity ?? '—')}
+                                  </b>
+                                  <small>{b.stage === 'eggs' ? 'yumurta' : 'adet'}</small>
+                                </div>
+                              </div>
+                              <button onClick={() => navigate('/fry-batches')}>Yavruları aç</button>
+                            </div>
+                          ))}
                       </>
                     )}
                   </>
@@ -1521,7 +1636,7 @@ export default function LayoutPage() {
       )}
       {action && (
         <StockDialog
-          occupancy={fryOccupancy(batches)}
+          occupancy={[...fryOccupancy(batches), ...pairOccupancy(pairs)]}
           task={action}
           geometry={plan.tanks}
           author={author}
@@ -1534,6 +1649,7 @@ export default function LayoutPage() {
             if (plan.tanks.some((t) => t.id === id)) setSel(focus(plan, id, view, slot));
             setAction(undefined);
             setToast(msg);
+            fishService.getAllFishes().then(setFish).catch(report);
           }}
         />
       )}

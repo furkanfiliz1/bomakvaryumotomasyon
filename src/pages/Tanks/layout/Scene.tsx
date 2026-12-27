@@ -173,35 +173,36 @@ export default function Scene(props: SceneProps) {
   }
   return (
     <>
-      {!failed && (
-        <div className="aq-walk-toolbar">
-          <div className="aq-switch">
-            <button aria-pressed={!walking} disabled={props.pause} onClick={reset}>
-              Genel bakış
-            </button>
-            <button aria-pressed={walking} disabled={props.pause} onClick={enter}>
-              Gezinme
-            </button>
-          </div>
-          <select
-            aria-label="Sete git"
-            value=""
-            disabled={!racks.length || props.pause}
-            onChange={(e) => go(e.target.value)}
-          >
-            <option value="" disabled>
-              Sete git…
-            </option>
-            {racks.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
       <div className="aq-scene">
         <canvas ref={root} tabIndex={0} aria-label="3 boyutlu oda, akvaryuma veya bölmeye dokun" />
+        {!failed && (
+          <div className="aq-walk-toolbar">
+            <div className="aq-switch">
+              <button aria-pressed={!walking} disabled={props.pause} onClick={reset}>
+                Genel bakış
+              </button>
+              <button aria-pressed={walking} disabled={props.pause} onClick={enter}>
+                Gezinme
+              </button>
+            </div>
+            <select
+              aria-label="Sete git"
+              value=""
+              disabled={!racks.length || props.pause}
+              onChange={(e) => go(e.target.value)}
+            >
+              <option value="" disabled>
+                Sete git…
+              </option>
+              {racks.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {failed ? (
           <div role="alert" className="aq-zoom" style={{ color: 'white' }}>
             3D başlatılamadı. Önden görünümde işlemlere devam edebilirsin.

@@ -60,7 +60,7 @@ export function stockLabel(s: TankStock) {
     s.sectionName ? 'Bölme ' + s.sectionName : '',
     s.grade || { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[s.size || 'medium'],
     s.origin === 'purchase' || s.unitCost ? 'Alış' : 'Üretim',
-    stockPurpose(s) === 'breeding' ? 'Üretim damızlığı · satış değeri dışında' : '',
+    stockPurpose(s) === 'breeding' ? (s.colony ? 'Üretim kolonisi' : 'Üretim damızlığı') : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -68,7 +68,8 @@ export function stockLabel(s: TankStock) {
 // A physical divider changes where an immutable stock slot appears. Historical keys never move.
 export type DividerAction =
   | { type: 'split'; id: string; leftPercent: number; keep: 'left' | 'right'; newId: string }
-  | { type: 'join'; id: string };
+  | { type: 'join'; id: string }
+  | { type: 'split-many'; id: string; newIds: string[]; keepIndex: number };
 export function divide(parts: Partition[], act: DividerAction): Partition[] {
   const i = parts.findIndex((p) => p.id === act.id),
     part = parts[i];
@@ -78,6 +79,33 @@ export function divide(parts: Partition[], act: DividerAction): Partition[] {
     const next = parts[i + 1];
     if (!next) throw Error('Kaldırılacak ayırıcı yok.');
     out.splice(i, 2, { id: part.id, slots: [...part.slots, ...next.slots], share: part.share + next.share });
+  } else if (act.type === 'split-many') {
+    const n = act.newIds.length + 1;
+    if (
+      n < 2 ||
+      parts.length + n - 1 > 12 ||
+      !Number.isInteger(act.keepIndex) ||
+      act.keepIndex < 0 ||
+      act.keepIndex >= n ||
+      new Set(act.newIds).size !== act.newIds.length ||
+      act.newIds.some((id) => !id || parts.some((p) => p.slots.includes(id)))
+    )
+      throw Error('Geçerli bölme adedi ve mevcut stok bölümü seçin.');
+    const share = Math.floor(part.share / n);
+    if (share < 1) throw Error('Bölümler çok küçük.');
+    let next = 0;
+    out.splice(
+      i,
+      1,
+      ...Array.from({ length: n }, (_, index) => {
+        const id = index === act.keepIndex ? part.id : act.newIds[next++];
+        return {
+          id,
+          slots: index === act.keepIndex ? part.slots : [id],
+          share: index === n - 1 ? part.share - share * (n - 1) : share,
+        };
+      }),
+    );
   } else {
     if (parts.length >= 12 || !act.newId || parts.some((p) => p.slots.includes(act.newId)))
       throw Error('En fazla 12 farklı bölme kullanılabilir.');
@@ -103,8 +131,19 @@ export function stockKey(
   origin: string,
   precision: string,
   purpose: StockPurpose = 'sale',
+  colony = false,
 ) {
-  return [tankId, slot, fish, grade, size, origin, precision, ...(purpose === 'breeding' ? ['breeding'] : [])]
+  return [
+    tankId,
+    slot,
+    fish,
+    grade,
+    size,
+    origin,
+    precision,
+    ...(purpose === 'breeding' ? ['breeding'] : []),
+    ...(colony && purpose === 'breeding' ? ['colony'] : []),
+  ]
     .map((x) => encodeURIComponent(x).replace(/~/g, '%7E'))
     .join('~');
 }
@@ -126,8 +165,10 @@ export function saleAmounts(q: number, g: number, price: number, cost: number) {
 // choose a different key when a future intake requires the original precision.
 export async function intakeKey(
   base: string,
-  item: { estimated?: boolean; unknown?: boolean; purpose?: StockPurpose },
-  lookup: (id: string) => Promise<{ estimated?: boolean; unknown?: boolean; purpose?: StockPurpose } | undefined>,
+  item: { estimated?: boolean; unknown?: boolean; purpose?: StockPurpose; colony?: boolean },
+  lookup: (
+    id: string,
+  ) => Promise<{ estimated?: boolean; unknown?: boolean; purpose?: StockPurpose; colony?: boolean } | undefined>,
 ) {
   for (let i = 0; i < 100; i++) {
     const id = i ? base + '~' + i : base;
@@ -136,7 +177,8 @@ export async function intakeKey(
       !row ||
       (!!row.estimated === !!item.estimated &&
         !!row.unknown === !!item.unknown &&
-        stockPurpose(row) === stockPurpose(item))
+        stockPurpose(row) === stockPurpose(item) &&
+        !!row.colony === !!item.colony)
     )
       return id;
   }

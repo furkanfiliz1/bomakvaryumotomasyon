@@ -266,3 +266,11 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 ## Modal işlem düğmeleri
 - Form ile sarılı modallarda (balık ekle/taşı/sat, gider kategorisi, aylık gider) alttaki düğmeler kırpılıyordu. Ortak `bom-editor` stilinde düzeltildi.
 - Yerel Pages statik derlemesinde 390 ve 1280 px genişlikte balık ekle ile diğer ekleme modalları denendi. Tahsilat, kısmi ödeme ve düzenleme modalları ayrıca açılmadı; bunlarda düğmeler formun içinde değil.
+
+## 27 Aralık · Açılış stoku, üretim girişi ve kroki kullanım kolaylığı
+- Yerleşim ve stok sayfası ortak giriş formunu kullanır. Kategoriye göre tür, boy, net/tahmini/sayılmadı ve kaynak bilgisi; tarih ve çift zorunlu olmayan açılış stoku. Çift modunda gerçek çift belgesi ve iki balık; koloni modunda satış değerinden ayrı damızlık stoku ve kalıcı koloni işareti. Eski kayıtlar değiştirilmez.
+- Tür kataloğunda boy bazlı fiyatlar; stok girişi sırasında isteğe bağlı fiyat hatırlatma stok transaction'ına dahil. Satış önerisinde varsa katalog boy fiyatı önceliklidir; eski stok değerleri topluca yeniden fiyatlandırılmaz.
+- Ortak seçim alanları ve tank/bölme seçimleri yazıyla aranır. Mevcut fiziksel bölüm iki özel genişlik veya üç ve daha fazla eşit alana tek transaction ile bölünür; eski slot kimliği seçilen alanda korunur.
+- 2D setlerde dolu/toplam alan ve çift/damızlık grubu özeti, önden ve 3D görünümlerde tür/adet/boy etiketi, temsili yoğunluk ve mevcut tür görselleri. Çift/yavru verileri yalnız fiziksel görünümde stoklara eklenir; satış stoku oluşturulmaz.
+- Sağ panelde net/tahmini adet, boy ve üretim etiketleri; ölçü notları ve tank bilgisi ikon ile açılır. Balık ve bölme işlemleri sağa, gezinme tuşları sahne içine taşındı.
+- Otomatik testler: 96 (açılış fiyatı, koloni taşıma, üçlü bölme, çift ve yoğunluk dahil). Gerçek Firebase yazması yapılmadı; fiziksel telefon ve büyük yerleşim performansı ayrıca doğrulanmalı.

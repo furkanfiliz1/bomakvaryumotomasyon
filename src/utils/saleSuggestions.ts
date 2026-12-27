@@ -2,8 +2,11 @@ import { includedInSaleValue } from './stockPurpose';
 import { Tank, TankStock } from '../types/tank';
 import { Fish } from '../types/fish';
 
+export function gradePrice(fish: Pick<Fish, 'gradePrices' | 'unitPrice'> | undefined, grade: string) {
+  return fish?.gradePrices?.[grade] ?? fish?.unitPrice ?? 0;
+}
 export function suggestedSalePrice(stock: TankStock, fish?: Fish) {
-  return stock.estimatedPrice ?? fish?.unitPrice ?? 0;
+  return (stock.grade ? fish?.gradePrices?.[stock.grade] : undefined) ?? stock.estimatedPrice ?? fish?.unitPrice ?? 0;
 }
 export function saleSuggestions(
   stocks: TankStock[],

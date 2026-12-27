@@ -5,6 +5,7 @@ import { wallSegments, extent } from '../../../utils/layout';
 import { moveWalk, walkable, walkSpawn, rackViewpoint } from '../../../utils/walkNavigation';
 import { partitions, sectionName, initialPartitions } from '../../../utils/partitions';
 import { fishSprite } from './fishSprites';
+import { displayGroup, displayFishCount, displaySizeFactor } from '../../../utils/layoutOccupancy';
 
 export function mountScene(canvas, props) {
   const { plan, room } = props();
@@ -269,17 +270,21 @@ export function mountScene(canvas, props) {
     geos.forEach((g) => g.dispose());
     root.clear();
   }
-  function badge(label) {
+  function badge(label, rows) {
     const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 72;
+    c.width = 512;
+    const lines = rows.slice(0, 3).map(displayGroup);
+    if (rows.length > 3) lines.push('+' + (rows.length - 3) + ' grup');
+    c.height = 64 + lines.length * 36;
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#062438';
-    ctx.fillRect(0, 0, 256, 72);
+    ctx.fillRect(0, 0, c.width, c.height);
     ctx.fillStyle = '#eefaff';
     ctx.font = 'bold 44px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(label, 128, 52, 240);
+    ctx.fillText(label, 256, 49, 490);
+    ctx.font = '28px sans-serif';
+    lines.forEach((line, i) => ctx.fillText(line, 256, 88 + i * 36, 490));
     const map = new T.CanvasTexture(c);
     map.colorSpace = T.SRGBColorSpace;
     return new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map }));
@@ -306,18 +311,23 @@ export function mountScene(canvas, props) {
         region.userData = { id: t.id, slot: part.id };
         targets.push(region);
         school.add(region);
+        const rows = stocks.filter(
+          (s) => s.tankId === t.id && part.slots.includes(s.sectionId || 'main') && (s.quantity || s.unknown),
+        );
         const tag = badge(
             t.code +
               ' ' +
               (tank ? sectionName(tank, part.id) : segments.length > 1 ? String.fromCharCode(65 + partIndex) : '') +
               (t.provisionalDimensions?.length ? ' *' : ''),
+            rows,
           ),
-          ww = Math.min(width * 0.76, t.h * 0.69, 33);
+          ww = Math.min(width * 0.94, t.h * 2, 100),
+          hh = Math.min(t.h * 0.46, (ww * tag.material.map.image.height) / tag.material.map.image.width);
         tag.matrixAutoUpdate = false;
         tag.matrix
           .copy(local)
-          .multiply(new T.Matrix4().makeTranslation((ww - width) / 2 + 1, -t.h / 2 + ww * 0.15 + 1, t.d / 2 + 1.2))
-          .scale(new T.Vector3(ww, ww * 0.28, 1));
+          .multiply(new T.Matrix4().makeTranslation(0, -t.h / 2 + hh / 2 + 1, t.d / 2 + 1.2))
+          .scale(new T.Vector3(ww, hh, 1));
         school.add(tag);
         if (left > -t.w / 2) {
           const pane = new T.Mesh(unit, trim);
@@ -329,9 +339,6 @@ export function mountScene(canvas, props) {
           school.add(pane);
         }
         left += width;
-        const rows = stocks.filter(
-          (s) => s.tankId === t.id && part.slots.includes(s.sectionId || 'main') && (s.quantity || s.unknown),
-        );
         for (const s of rows.slice(0, 5)) {
           const name = s.fishTypeName || '';
           const sprite = fishSprite(name, s.categoryName, allowTestMascot);
@@ -343,7 +350,7 @@ export function mountScene(canvas, props) {
               : /yunus|mavi/i.test(name)
                 ? 0x77afff
                 : 0x95edd4;
-          for (let n = 0; n < Math.min(s.unknown ? 1 : s.quantity, rows.length > 2 ? 1 : 3); n++) {
+          for (let n = 0; n < displayFishCount(s, rows.length); n++) {
             fish.push({
               local,
               width,
@@ -352,7 +359,7 @@ export function mountScene(canvas, props) {
               tall,
               color,
               sprite,
-              sizeFactor: s.size === 'small' ? 0.7 : s.size === 'large' ? 1.2 : 1,
+              sizeFactor: displaySizeFactor(s),
               phase: fish.length * 2.37,
             });
           }
