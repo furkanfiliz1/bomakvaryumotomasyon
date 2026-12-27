@@ -87,6 +87,16 @@ test('multi-entry form preserves separate group fields when collapsing cards and
     fireEvent.click(ui.getByRole('button', { name: 'Silver' }));
     fireEvent.change(ui.getByLabelText('Eklenecek adet'), { target: { value: '25' } });
     assert.equal(ui.getByLabelText('Tahmini fiyat · TL').value, '25');
+    const gradeGroup = ui.getByRole('group', { name: 'Boy grubu' });
+    const { within } = require('@testing-library/react');
+    assert.equal(within(gradeGroup).getAllByRole('button').length, 9);
+    fireEvent.click(within(gradeGroup).getByRole('button', { name: 'Satış altı', exact: true }));
+    assert.equal(within(gradeGroup).getAllByRole('button').length, 9);
+    assert.equal(
+      within(gradeGroup).getByRole('button', { name: 'Satış altı', exact: true }).getAttribute('aria-pressed'),
+      'true',
+    );
+    fireEvent.click(within(gradeGroup).getByRole('button', { name: 'Satış', exact: true }));
     fireEvent.click(ui.getByRole('button', { name: '+50' }));
     assert.equal(ui.getByLabelText('Eklenecek adet').value, '75');
     fireEvent.click(ui.getByRole('button', { name: 'Bir azalt' }));

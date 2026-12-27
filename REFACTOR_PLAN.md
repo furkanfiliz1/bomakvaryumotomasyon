@@ -316,3 +316,7 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Tank filtresi değiştiğinde tablo seçimi sıfırlanır; toplu silme yalnız görünür ve silme engeli bulunmayan kayıtları kapsar. Mevcut yumurta/yavru/eşleşme geçmişi korumaları korunur. Canlı kayıt silinmedi.
 - 2D kat/oda/ön görünüm kamerası aynı yerleşim ekranı oturumu boyunca envanter, mod, görünüm, kat, oda ve set anahtarıyla ayrı saklanır. Oda → set/3D → oda dönüşünde zoom, kaydırma ve komşu seçimi geri yüklenir; Ortala açıkça kamerayı sıfırlar. Diğer odaların farklı koordinatları etkilenmez. DOM testinde gerçek remount, zoom, pan, komşu ve sıfırlama doğrulandı.
 - 108 otomatik test, TypeScript, lint ve test derlemesi başarılı; gerçek masaüstü/mobil tarayıcı kontrolü Chromium çalıştırılamadığı için yapılamadı.
+
+## 27 Aralık · Boy grubu hızlı seçim
+- Balık girişinde boy grubu üç sütunlu ve her zaman açık; seçince katlanmaz. Kategori/tür özetleri, fiyat ve çoklu giriş korunur. DOM testinde 9 seçenek ve seçim sonrası açık kalması doğrulandı.
+- 108 otomatik test, TypeScript, lint ve test derlemesi başarılı; gerçek tarayıcı/telefon doğrulaması yapılamadı.

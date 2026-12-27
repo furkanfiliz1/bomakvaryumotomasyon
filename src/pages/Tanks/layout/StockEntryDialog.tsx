@@ -510,7 +510,6 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
                           <Choices
                             label="Boy grubu"
                             three
-                            compact
                             options={grades.map((g) => ({ id: g, name: g }))}
                             value={r.grade}
                             onChange={(id) => update(r.id, { grade: id, priceOverride: null })}
