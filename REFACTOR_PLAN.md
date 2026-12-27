@@ -326,3 +326,13 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Stok kartı ve stok listesinde Kopyala seçilen grubun tür, boy, sayım, adet, amaç, kaynak, maliyet ve fiyat bilgilerini yeni giriş formuna doldurur. Kaynak tank/bölme hedef seçiminde bulunmaz. Yeni hedef seçimi ve kaydetme zorunludur; kaynak miktarı, çift/yumurta/yavru geçmişi değişmez. Aynı hedefte aynı stok kimliği varsa normal giriş kurallarına göre birleşir. Kopya modunda sonraki tanka geçiş adet ve fiyatı korur; her kayıt yeni işlem kimliğiyle yazılır.
 - Canlı Firebase verisi değiştirilmedi; gerçek tarayıcı ve fiziksel cihaz kontrolü yapılamadı.
 - 109 otomatik test, TypeScript, lint ve test derlemesi başarılı.
+
+## 27 Aralık · Tek stokta boy değiştirme ve taşıma sırasında boylama
+- Yerleşim stok kartı ve stok listesinde Boy değiştir seçili sayılmış grubu aynı tank/bölmede yeni boy grubuna geçirir. Adet varsayılanı tüm grup; bir kısmı da seçilebilir. Taşı ekranında boy seçenekleri açık, mevcut boy varsayılan; farklı boy seçilirse tek transaction içinde taşıma ve boylama yapılır. Mevcut boyla aynı fiziksel bölmeye işlem engellenir.
+- Stok miktarı, maliyet, sayım kesinliği, kullanım amacı, koloni ve yavru kaynak/yaş bilgisi korunur; yeni boyda tanımlı satış fiyatı varsa uygulanır. Eski stok ID'si ve geçmiş hareketler korunur, uyumlu hedef grubu varsa bakiye birleşir. Sayılmamış grupta önce sayım gerekir. Toplu boylama değişmedi.
+- Servis testi kısmi boylama, hedefle birleşme, taşıyarak boylama, fiyat, maliyet, soy geçmişi ve tekrar işlem kontrollerini; DOM testi iki formdaki seçim ve gönderimi doğrular. Canlı Firebase verisi değiştirilmedi.
+
+## 27 Aralık · Üretim filtre çubuğu ve toplu silme kapsamı
+- Çift/yavru listesinde arama, durum, tank durumu ve temizleme masaüstünde tek satıra sığar. Mobilde arama/filtre/temizleme tek satır, açılan filtreler alt satırdadır; diğer ekranların filtreleri değişmedi.
+- Çift tablosunda arama/durum/tank filtresi değişince seçim sıfırlanır. Tümünü seç bütün filtrelenmiş sayfalardaki yalnız silinebilir kayıtları alır; atanmış ve yumurta geçmişiyle korunan kayıtlar atanmamış çiftlerin toplu silmesinden dışarıda kalır. DOM testinde 30 kayıt, filtre dışı kayıt ve silme engeli doğrulandı; canlı silme yapılmadı.
+- 112 otomatik test, TypeScript, lint ve test derlemesi başarılı. Chromium çalıştırıcısının ikili dosyası bulunamadığı için gerçek masaüstü/mobil tarayıcı doğrulaması yapılamadı.

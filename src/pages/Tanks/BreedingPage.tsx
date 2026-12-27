@@ -384,6 +384,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
         }
         filters={
           <FilterBar
+            singleRow
             query={query}
             setQuery={setQuery}
             active={Number(!!status) + Number(view === 'pairs' && !!tankFilter)}
@@ -392,45 +393,35 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
               setTankFilter('');
             }}
           >
-            <TextField
-              select
-              size="small"
-              label="Durum"
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              sx={{ minWidth: 170 }}
-            >
-              <MenuItem value="">Tümü</MenuItem>
+            <select aria-label="Durum" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">Tüm durumlar</option>
               {view === 'pairs'
                 ? [
-                    <MenuItem key="a" value="active">
+                    <option key="a" value="active">
                       Aktif
-                    </MenuItem>,
-                    <MenuItem key="p" value="inactive">
+                    </option>,
+                    <option key="p" value="inactive">
                       Pasif
-                    </MenuItem>,
+                    </option>,
                   ]
                 : Object.entries(stages).map(([key, label]) => (
-                    <MenuItem key={key} value={key}>
+                    <option key={key} value={key}>
                       {label}
-                    </MenuItem>
+                    </option>
                   ))}
-            </TextField>
+            </select>
             {view === 'pairs' && (
-              <TextField
-                select
-                size="small"
-                label="Tank durumu"
+              <select
+                aria-label="Tank durumu"
                 value={tankFilter}
                 onChange={(e) => setTankFilter(e.target.value as PairTankFilter)}
-                sx={{ minWidth: 200 }}
               >
-                <MenuItem value="">Tüm çiftler</MenuItem>
-                <MenuItem value="assigned">Tankı atanmış çiftler</MenuItem>
-                <MenuItem value="unassigned">
+                <option value="">Tüm tank durumları</option>
+                <option value="assigned">Tankı atanmış çiftler</option>
+                <option value="unassigned">
                   Tankı atanmamış çiftler ({data.pairs.filter((p) => matchesPairTank(p, 'unassigned')).length})
-                </MenuItem>
-              </TextField>
+                </option>
+              </select>
             )}
           </FilterBar>
         }
@@ -519,7 +510,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
         )}
         {view === 'pairs' ? (
           <RecordTable
-            key={'pairs-' + tankFilter}
+            key={JSON.stringify(['pairs', query, status, tankFilter])}
             rows={pairs}
             columns={[
               ['Çift', (p) => p.pairCode, (p) => p.pairCode],

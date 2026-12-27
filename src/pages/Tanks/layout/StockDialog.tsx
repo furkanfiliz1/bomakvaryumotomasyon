@@ -22,7 +22,7 @@ import type { Fish } from '../../../types/fish';
 import { StockEntryDialog } from './StockEntryDialog';
 
 export type FishTask = {
-  kind: 'add' | 'count' | 'split' | 'join' | 'move' | 'grade' | 'remove';
+  kind: 'add' | 'count' | 'split' | 'join' | 'move' | 'regrade' | 'grade' | 'remove';
   source?: TankStock;
   target: Tank;
   slot: string;
@@ -35,6 +35,7 @@ const titles = {
   split: 'Akvaryumu böl',
   join: 'Ayırıcıyı kaldır',
   move: 'Balık taşı',
+  regrade: 'Boy değiştir',
   grade: 'Toplu boylama',
 };
 export type StockDialogProps = {
@@ -70,11 +71,20 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
     ['Satış üstü', 'Satış', 'Satış altı', 'Piç'].map((grade) => ({ grade, key: '', qty: '', estimated: false })),
   );
   const [preview, setPreview] = useState({
-    qty: '',
+    qty: kind === 'move' || kind === 'regrade' ? String(source?.quantity || '') : '',
     loss: '0',
     precision: source?.estimated ? 'estimated' : 'exact',
   });
   const [key, setKey] = useState(target.id + '|' + slot);
+  const [newGrade, setNewGrade] = useState(source?.grade || '');
+  const singleGrade = kind === 'move' || kind === 'regrade';
+  const sameSection =
+    source?.tankId === destination(key).tankId &&
+    resolveSection(
+      tanks.find((t) => t.id === source?.tankId),
+      source?.sectionId,
+    )?.id === destination(key).sectionId;
+  const noChange = singleGrade && sameSection && newGrade === (source?.grade || '');
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const groups = (id: string) =>
@@ -146,10 +156,10 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
           source.estimatedPrice || 0,
           op,
         );
-      else if (kind === 'move' && source)
+      else if (singleGrade && source)
         await distribute(
           [source],
-          [{ ...dest, grade: source.grade || '', quantity: num('qty'), estimated: !!source.estimated }],
+          [{ ...dest, grade: newGrade, quantity: num('qty'), estimated: !!source.estimated }],
           0,
           op,
           true,
@@ -222,7 +232,7 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
           {titles[kind]} · {locationName(target, slot)}
         </DialogTitle>
         <DialogContent>
-          {['move', 'count'].includes(kind) &&
+          {['move', 'regrade', 'count'].includes(kind) &&
             (() => {
               const dest =
                 kind === 'count' && source
@@ -245,7 +255,7 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
               } else if (qty > 0 && source) {
                 const i = rows.findIndex((s) => s.id === source.id);
                 if (i >= 0) rows[i].quantity = Math.max(0, rows[i].quantity - qty);
-                rows.push({ ...source, tankId: dest.tankId, quantity: qty });
+                rows.push({ ...source, ...dest, grade: newGrade, quantity: qty });
               }
               return (
                 <TankRiskPanel
@@ -403,18 +413,41 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
                 </label>
               </>
             )}
-            {kind === 'move' && source && (
+            {singleGrade && source && (
               <>
                 <strong className="span">
                   {source.tankName} {source.sectionName} → {source.fishTypeName} · {stockLabel(source)} ·{' '}
                   {portion(source)}
                 </strong>
-                <label>
-                  Hedef tank ve bölüm
-                  <SearchSelect label="Hedef tank ve bölüm" options={options} value={key} onChange={setKey} required />
-                </label>
-                <label>
-                  Taşınacak adet
+                {kind === 'move' && (
+                  <label className="span">
+                    Hedef tank ve bölüm
+                    <SearchSelect
+                      label="Hedef tank ve bölüm"
+                      options={options}
+                      value={key}
+                      onChange={setKey}
+                      required
+                    />
+                  </label>
+                )}
+                <div className="span aq-choice-field" role="group" aria-label="Yeni boy grubu">
+                  <span className="aq-choice-label">Yeni boy grubu</span>
+                  <div className="aq-choice-grid three">
+                    {(!grades.includes(source.grade || '') ? [source.grade || '', ...grades] : grades).map((grade) => (
+                      <button
+                        type="button"
+                        key={grade}
+                        aria-pressed={grade === newGrade}
+                        onClick={() => setNewGrade(grade)}
+                      >
+                        {gradeLabel(grade) || 'Mevcut boy'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="span">
+                  {kind === 'regrade' ? 'Boyu değişecek adet' : 'Taşınacak adet'}
                   <input
                     type="number"
                     name="qty"
@@ -424,18 +457,22 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
                     defaultValue={source.quantity}
                   />
                 </label>
-                <div className="span">
-                  <b>Hedefteki balıklar</b>
-                  {!destinationRows.length
-                    ? ' · Boş'
-                    : destinationRows.map((s) => (
-                        <div key={s.id}>
-                          {s.fishTypeName} · {stockLabel(s)} · {portion(s)}
-                        </div>
-                      ))}
-                </div>
+                {kind === 'move' && (
+                  <div className="span">
+                    <b>Hedefteki balıklar</b>
+                    {!destinationRows.length
+                      ? ' · Boş'
+                      : destinationRows.map((s) => (
+                          <div key={s.id}>
+                            {s.fishTypeName} · {stockLabel(s)} · {portion(s)}
+                          </div>
+                        ))}
+                  </div>
+                )}
                 <small className="span">
-                  Hedefteki diğer gruplar korunur. Aynı tür ve uygun boy mevcutsa o gruba eklenir.
+                  {kind === 'regrade'
+                    ? 'Seçilen adet yeni boy grubuna geçer. Kalan balıklar aynı boyda kalır.'
+                    : 'Hedefteki diğer gruplar korunur. Uygun stok varsa o gruba eklenir.'}
                 </small>
               </>
             )}
@@ -549,7 +586,12 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
           <Button onClick={close} disabled={busy}>
             İptal
           </Button>
-          <Button color={kind === 'remove' ? 'error' : 'primary'} variant="contained" type="submit" disabled={busy}>
+          <Button
+            color={kind === 'remove' ? 'error' : 'primary'}
+            variant="contained"
+            type="submit"
+            disabled={busy || noChange}
+          >
             {busy
               ? 'Kaydediliyor…'
               : kind === 'join'

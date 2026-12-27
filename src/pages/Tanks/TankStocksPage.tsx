@@ -447,6 +447,23 @@ const TankStocksPage = () => {
                   Kopyala
                 </Button>
               )}
+              {!x.unknown && x.quantity > 0 && (
+                <>
+                  {(['regrade', 'move'] as const).map((kind) => (
+                    <Button
+                      key={kind}
+                      size="small"
+                      onClick={() => {
+                        const target = tanks.find((t) => t.id === x.tankId);
+                        const part = resolveSection(target, x.sectionId);
+                        if (target && part) setTask({ kind, target, source: x, slot: part.id, width: 1 });
+                      }}
+                    >
+                      {kind === 'regrade' ? 'Boy değiştir' : 'Taşı'}
+                    </Button>
+                  ))}
+                </>
+              )}
               <Button size="small" onClick={() => setPurposeStock(x)}>
                 Kullanım amacı
               </Button>

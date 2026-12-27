@@ -125,18 +125,20 @@ export function FilterBar({
   active = 0,
   clear,
   children,
+  singleRow = false,
 }: {
   query: string;
   setQuery: (value: string) => void;
   active?: number;
   clear?: () => void;
   children?: ReactNode;
+  singleRow?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { period, setPeriod } = usePeriod();
   const count = active + Number(Boolean(query)) + Number(Boolean(period));
   return (
-    <div className="bom-filters">
+    <div className={'bom-filters' + (singleRow ? ' bom-filters-single' : '')}>
       <input
         aria-label="Listede ara"
         placeholder="Listede ara"
