@@ -52,6 +52,7 @@ test('receivable and payment history collapse show only the linked sale, includi
           fishName: 'Beta',
           legacyStock: true,
           tankName: 'Beta tankı',
+          tankId: 'beta-old',
           quantity: 20,
           gift: 0,
           unitPrice: 30,
@@ -94,6 +95,8 @@ test('receivable and payment history collapse show only the linked sale, includi
       },
     }).outputText;
     const req = (name) => {
+      if (name.endsWith('/tankService')) return { tankService: { getAllTanks: async () => [{ id: 'beta-old', name: 'Beta tankı', archived: true, legacyRemoved: true }] } };
+      if (name.endsWith('/tankList')) return load('src/utils/tankList.ts');
       if (name.endsWith('/customerService')) return { customerService: { getAllCustomers: async () => [] } };
       if (name.endsWith('/collectionService'))
         return { collectionService: { getAllCollections: async () => payments } };
@@ -149,7 +152,8 @@ test('receivable and payment history collapse show only the linked sale, includi
     fireEvent.click(arrows[0]);
     const history = within(screen.getByLabelText('Satış kalemleri'));
     assert.ok(history.getByText('Beta'));
-    assert.ok(history.getByText('Beta tankı · Eski stok'));
+    assert.ok(history.getByText('Eski stok'));
+    assert.equal(history.queryByText(/Beta tankı/), null);
     assert.equal(history.queryByText('Silver'), null);
     fireEvent.click(arrows[1]);
     assert.ok(screen.getByText('Bağlı satış kaydı bulunamadı.'));
@@ -158,3 +162,4 @@ test('receivable and payment history collapse show only the linked sale, includi
     dom.window.close();
   }
 });
+
