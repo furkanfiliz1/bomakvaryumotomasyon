@@ -32,6 +32,7 @@ import { formatTurkishCurrency as currency } from '../../utils/currency';
 import { suggestedSalePrice, saleSuggestions } from '../../utils/saleSuggestions';
 import { stockLabel, gradeLabel } from '../../utils/partitions';
 import {
+  appendLegacyCartLine,
   buildCartSale,
   cartReserved,
   cartStockAvailable,
@@ -42,7 +43,7 @@ import {
   restoreCart,
 } from '../../utils/saleCart';
 import type { CartInputs, CartLine, SaleCartDraft } from '../../utils/saleCart';
-import type { TankStock } from '../../types/tank';
+import type { Tank, TankStock } from '../../types/tank';
 import type { Fish } from '../../types/fish';
 import type { Customer } from '../../types/customer';
 import { SaleLineTotal } from '../../pages/Sales/SaleLineTotal';
@@ -51,6 +52,7 @@ type CartContext = {
   openCart: () => void;
   openStock: (id: string) => void;
   openLegacyStock: (id: string) => void;
+  addLegacyStock: (stock: TankStock, tank: Tank, inputs: CartInputs) => void;
   reserved: (id: string) => number;
   revision: number;
   mode?: 'legacy' | 'current';
@@ -59,6 +61,9 @@ const Context = createContext<CartContext>({
   openCart: () => {},
   openStock: () => {},
   openLegacyStock: () => {},
+  addLegacyStock: () => {
+    throw Error('Satış sepeti kullanılamıyor. Sayfayı yenileyin.');
+  },
   reserved: () => 0,
   revision: 0,
 });
@@ -87,7 +92,7 @@ const definiteRejection = (e: unknown) => {
   );
 };
 
-function CartLineEditor({
+export function CartLineEditor({
   stock,
   line,
   available,
@@ -221,17 +226,20 @@ export function SaleCartProvider({
     [toast, setToast] = useState(''),
     [revision, setRevision] = useState(0);
   const [reload, setReload] = useState(0);
-  function persist(next: SaleCartDraft, requireStorage = false) {
-    try {
-      sessionStorage.setItem(storageKey, JSON.stringify(next));
-    } catch {
-      if (requireStorage)
-        throw Error('Sepet tarayıcıda saklanamadı. Tekrar kayıt riskini önlemek için satış tamamlanmadı.');
-      setToast('Sepet bu tarayıcı oturumunda saklanamadı; sayfayı yenilemeyin.');
-    }
-    current.current = next;
-    setDraft(next);
-  }
+  const persist = useCallback(
+    (next: SaleCartDraft, requireStorage = false) => {
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        if (requireStorage)
+          throw Error('Sepet tarayıcıda saklanamadı. Tekrar kayıt riskini önlemek için satış tamamlanmadı.');
+        setToast('Sepet bu tarayıcı oturumunda saklanamadı; sayfayı yenilemeyin.');
+      }
+      current.current = next;
+      setDraft(next);
+    },
+    [storageKey],
+  );
   useEffect(() => {
     if (!active || !enabled) return;
     setInventoryError('');
@@ -287,6 +295,19 @@ export function SaleCartProvider({
   );
   const openStock = useCallback((id: string) => openEntry(id), [openEntry]);
   const openLegacyStock = useCallback((id: string) => openEntry(id, true), [openEntry]);
+  const addLegacyStock = useCallback(
+    (source: TankStock, tank: Tank, inputs: CartInputs) => {
+      if (!enabled || saving.current || current.current.pending)
+        throw Error('Önce bekleyen satış işlemini tamamlayın.');
+      const next = appendLegacyCartLine(current.current, source, tank, inputs, newId());
+      const line = next.lines[next.lines.length - 1];
+      persist(next);
+      setActive(true);
+      setError('');
+      setToast(line.tankName + ' · ' + line.fishName + ' sepete eklendi');
+    },
+    [enabled, persist],
+  );
   function patch(update: Partial<SaleCartDraft>) {
     if (saving.current || current.current.pending) return;
     persist({ ...current.current, ...update });
@@ -387,11 +408,12 @@ export function SaleCartProvider({
       openCart,
       openStock,
       openLegacyStock,
+      addLegacyStock,
       reserved: (id: string) => cartReserved(draft.lines, id),
       revision,
       mode: draft.lines.length ? (legacyCart ? ('legacy' as const) : ('current' as const)) : undefined,
     }),
-    [openCart, openStock, openLegacyStock, draft.lines, revision, legacyCart],
+    [openCart, openStock, openLegacyStock, addLegacyStock, draft.lines, revision, legacyCart],
   );
   return (
     <Context.Provider value={context}>

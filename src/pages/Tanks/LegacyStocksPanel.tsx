@@ -18,7 +18,7 @@ import {
 } from '@mui/material';
 import { RecordTable } from '../../components/shared/RecordTable';
 import SearchSelect from '../../components/shared/SearchSelect';
-import { useSaleCart } from '../../components/sales/SaleCartProvider';
+import { CartLineEditor, useSaleCart } from '../../components/sales/SaleCartProvider';
 import { tankService } from '../../services/tankService';
 import { receiveMany, recount } from '../../services/stockMovementService';
 import { newId } from '../../services/layoutService';
@@ -44,6 +44,8 @@ export function LegacyStocksPanel({
   onBack: () => void;
 }) {
   const cart = useSaleCart();
+  const [saleId, setSaleId] = useState<string>();
+  const [saleError, setSaleError] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
   const [showClosed, setShowClosed] = useState(false);
@@ -83,6 +85,8 @@ export function LegacyStocksPanel({
   );
   const visibleIds = new Set(visible.map((t) => t.id));
   const rows = stocks.filter((s) => visibleIds.has(s.tankId) && (showEmpty || s.quantity > 0 || s.unknown));
+  const saleStock = stocks.find((s) => s.id === saleId);
+  const saleTank = eligible.find((t) => t.id === saleStock?.tankId);
   const selectedTarget = eligible.find((t) => t.id === target);
   const chosenFish = fishes.find((f) => f.id === fishId);
   const valid =
@@ -291,7 +295,14 @@ export function LegacyStocksPanel({
                 <Button
                   size="small"
                   variant="outlined"
-                  onClick={() => cart.openLegacyStock(s.id!)}
+                  onClick={() => {
+                    if (cart.mode === 'current') {
+                      cart.openCart();
+                      return;
+                    }
+                    setSaleError('');
+                    setSaleId(s.id);
+                  }}
                   disabled={!open || !s.id || s.unknown || s.quantity <= cart.reserved(s.id!)}
                 >
                   Sat
@@ -301,6 +312,37 @@ export function LegacyStocksPanel({
           }}
         />
       </Paper>
+      <Dialog className="bom-editor" open={!!saleId} onClose={() => setSaleId(undefined)} fullWidth maxWidth="xs">
+        <DialogTitle>Sepete balık ekle</DialogTitle>
+        {saleError && (
+          <Alert severity="error" sx={{ mx: 2 }}>
+            {saleError}
+          </Alert>
+        )}
+        {saleStock && saleTank ? (
+          <CartLineEditor
+            key={saleId}
+            stock={saleStock}
+            legacy
+            available={saleStock.quantity - cart.reserved(saleStock.id!)}
+            suggested={saleStock.estimatedPrice || 0}
+            close={() => setSaleId(undefined)}
+            onAdd={(inputs) => {
+              try {
+                cart.addLegacyStock(saleStock, saleTank, inputs);
+                setSaleId(undefined);
+              } catch (e) {
+                setSaleError(e instanceof Error ? e.message : 'Sepete eklenemedi.');
+              }
+            }}
+          />
+        ) : (
+          <DialogContent>
+            <Alert severity="warning">Stok artık satışa uygun değil. Listeyi yeniden kontrol edin.</Alert>
+            <Button onClick={() => setSaleId(undefined)}>Kapat</Button>
+          </DialogContent>
+        )}
+      </Dialog>
       <Dialog open={!!editing} onClose={() => !busy && setEditing(undefined)} fullWidth maxWidth="xs">
         <DialogTitle>Stok güncelle · {editing?.fishTypeName}</DialogTitle>
         <DialogContent>

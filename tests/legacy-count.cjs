@@ -96,3 +96,37 @@ test('only empty unplaced current tanks can be retired, preserving stock and tan
   const archived = (await svc.getAllTanks()).find((t) => t.id === 't');
   assert.equal(archived.archived, true);
 });
+test('direct unplaced tank deletion clears every test stock and retires the tank in one action', async () => {
+  const { state, load } = store();
+  state['aquariumLayouts/current'] = { inventoryId: 'new', plan: { tanks: [] } };
+  state['tanks/t'].inventoryId = 'new';
+  state['tankStocks/s'].inventoryId = 'new';
+  state['tankStocks/x'] = { tankId: 't', fishTypeId: 'f', quantity: 9, inventoryId: 'new', estimated: true };
+  const expected = ['s', 'x'].map((id) => ({ id, ...state['tankStocks/' + id] }));
+  const svc = load('src/services/tankService.ts').tankService;
+  await svc.removeUnplacedTank('t', expected, 'direct');
+  await svc.removeUnplacedTank('t', expected, 'direct');
+  assert.equal(state['tanks/t'].legacyRemoved, true);
+  assert.equal(state['tanks/t'].isActive, false);
+  assert.equal(state['tankStocks/s'].quantity, 0);
+  assert.equal(state['tankStocks/x'].quantity, 0);
+  assert.equal(state['tankStocks/s'].deathCount, undefined);
+  assert.equal(state['tankMovements/direct'].reason, 'unplaced-tank-removal');
+});
+test('direct deletion rejects a real plan tank, changed stock or active pair without changing stock', async () => {
+  const { state, load } = store();
+  state['aquariumLayouts/current'] = { inventoryId: 'new', plan: { tanks: [{ id: 't' }] } };
+  state['tanks/t'].inventoryId = 'new';
+  state['tankStocks/s'].inventoryId = 'new';
+  const expected = [{ id: 's', ...state['tankStocks/s'] }];
+  const svc = load('src/services/tankService.ts').tankService;
+  await assert.rejects(svc.removeUnplacedTank('t', expected, 'blocked'), /yerleşim dışındaki/);
+  state['aquariumLayouts/current'].plan.tanks = [];
+  state['tankStocks/s'].quantity = 41;
+  await assert.rejects(svc.removeUnplacedTank('t', expected, 'blocked'), /Stok değişti/);
+  state['tankStocks/s'].quantity = 40;
+  state['breedingPairs/p'].tankId = 't';
+  await assert.rejects(svc.removeUnplacedTank('t', expected, 'blocked'), /Aktif çift/);
+  assert.equal(state['tankStocks/s'].quantity, 40);
+  assert.equal(state['tanks/t'].legacyRemoved, undefined);
+});

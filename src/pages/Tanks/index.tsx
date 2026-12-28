@@ -33,7 +33,6 @@ import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { tankSchema, TankFormData } from './tanks.validation';
 import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
-import { removeStockQuantity } from '../../services/stockMovementService';
 import { newId } from '../../services/layoutService';
 import { useSaleCart } from '../../components/sales/SaleCartProvider';
 import { deleteRecords } from 'src/services/deleteService';
@@ -245,47 +244,44 @@ const TanksPage = () => {
   }
   const removable = filteredTanks.filter(canRemoveLegacyTank);
   const reviewStocks = allStocks.filter((s) => s.tankId === stockReview?.tankId && (s.quantity > 0 || s.unknown));
-  async function correctUnplaced(stock: TankStock) {
-    if (!stock.id || cart.reserved(stock.id) || loading) return;
+  const unplacedDeleteReason = (row: TankListRow) => {
+    if (row.scope !== 'unplaced') return 'Yerleşim dışı kayıt değil';
+    if (row.usage === 'Çift var' || row.usage === 'Yavru var' || row.usage === 'Konum belirsiz')
+      return 'Aktif üretim kaydı var';
+    if (allStocks.some((s) => s.tankId === row.tankId && s.id && cart.reserved(s.id) > 0)) return 'Sepette balık var';
+    return undefined;
+  };
+  async function deleteUnplaced(rows: TankListRow[]) {
+    if (loading || !rows.length || rows.some(unplacedDeleteReason)) return;
+    const codes = rows.map((row) => row.code).join(', ');
     if (
       !window.confirm(
-        stock.fishTypeName +
-          ' · ' +
-          portion(stock) +
-          ' adet yanlış/deneme kaydı olarak kaldırılsın mı? Satış veya ölüm kaydı oluşmaz.',
+        codes + ' tankları ve içlerindeki deneme stokları silinsin mi? Satış, ölüm ve geçmiş kayıtları değişmez.',
       )
     )
       return;
     setLoading(true);
-    try {
-      await removeStockQuantity(
-        stock,
-        stock.unknown ? 0 : stock.quantity,
-        newId(),
-        'Plan dışı deneme kaydı düzeltmesi',
-        true,
-      );
-      await loadTanks();
-    } catch (e) {
-      notice({ variant: 'error', title: 'Hata', message: (e as Error).message, buttonTitle: 'Tamam' });
-      setLoading(false);
+    const failures: string[] = [];
+    for (const row of rows) {
+      try {
+        await tankService.removeUnplacedTank(
+          row.tankId,
+          allStocks.filter((s) => s.tankId === row.tankId),
+          newId(),
+        );
+      } catch (e) {
+        failures.push(row.code + ': ' + (e as Error).message);
+      }
     }
-  }
-  async function retireUnplaced(row: TankListRow) {
-    if (
-      loading ||
-      row.usage !== 'Boş' ||
-      !window.confirm(row.code + ' plan dışı boş tankı listeden kaldırılsın mı? Geçmiş kayıtları korunur.')
-    )
-      return;
-    setLoading(true);
-    try {
-      await tankService.setLegacyTankRemoved(row.tankId, true, true);
-      await loadTanks();
-    } catch (e) {
-      notice({ variant: 'error', title: 'Hata', message: (e as Error).message, buttonTitle: 'Tamam' });
-      setLoading(false);
-    }
+    setStockReview(undefined);
+    await loadTanks();
+    if (failures.length)
+      notice({
+        variant: 'error',
+        title: 'Bazı tanklar silinemedi',
+        message: failures.join(' · '),
+        buttonTitle: 'Tamam',
+      });
   }
   const cleanupCount = tanks.filter((t) => t.scope !== 'current' && (!t.legacyRemoved || t.usage !== 'Boş')).length;
   const navigate = useNavigate();
@@ -509,10 +505,8 @@ const TanksPage = () => {
                   Stokları incele
                 </Button>
               )}
-              {x.scope === 'unplaced' && x.usage === 'Boş' && (
-                <Button size="small" color="warning" disabled={loading} onClick={() => void retireUnplaced(x)}>
-                  Listeden kaldır
-                </Button>
+              {x.scope === 'unplaced' && (
+                <RecordActions remove={() => void deleteUnplaced([x])} removeReason={unplacedDeleteReason(x)} />
               )}
               {canRemoveLegacyTank(x) && (
                 <Button size="small" color="warning" disabled={loading} onClick={() => void removeLegacy([x], true)}>
@@ -524,22 +518,28 @@ const TanksPage = () => {
                   Geri göster
                 </Button>
               )}
-              {!x.slot && !x.legacyRemoved && (
+              {x.scope !== 'unplaced' && !x.slot && !x.legacyRemoved && (
                 <RecordActions remove={() => bulkDelete.remove([x])} removeReason={deleteReason(x)} />
               )}
             </>
           )}
-          bulk={managed && scope === 'current' ? undefined : { ...bulkDelete, reason: deleteReason }}
+          bulk={
+            managed && scope === 'current'
+              ? undefined
+              : scope === 'unplaced'
+                ? { remove: (rows) => void deleteUnplaced(rows), busy: loading, reason: unplacedDeleteReason }
+                : { ...bulkDelete, reason: deleteReason }
+          }
         />
         <Dialog open={!!stockReview} onClose={() => !loading && setStockReview(undefined)} fullWidth maxWidth="sm">
           <DialogTitle>{stockReview?.code} · Yerleşimden kalan stoklar</DialogTitle>
           <DialogContent>
             <Stack spacing={1.5}>
               <Alert severity="warning">
-                Yalnız yanlış veya deneme olarak girilmiş kayıtları kaldır. Gerçek balık varsa stok yönetiminden doğru
-                tanka taşı.
+                Sil dediğinde bu tank ve tüm deneme stokları tek işlemde kaldırılır. Gerçek balık varsa önce doğru tanka
+                taşı.
               </Alert>
-              {!reviewStocks.length && <Typography>Stok kalmadı. Tankı listeden kaldırabilirsin.</Typography>}
+              {!reviewStocks.length && <Typography>Stok kalmadı.</Typography>}
               {reviewStocks.map((s) => (
                 <Box key={s.id} display="flex" justifyContent="space-between" alignItems="center" gap={1}>
                   <Box>
@@ -548,14 +548,6 @@ const TanksPage = () => {
                     </Typography>
                     <Typography variant="body2">{stockLabel(s)}</Typography>
                   </Box>
-                  <Button
-                    size="small"
-                    color="error"
-                    disabled={loading || !s.id || cart.reserved(s.id) > 0}
-                    onClick={() => void correctUnplaced(s)}
-                  >
-                    Yanlış kaydı kaldır
-                  </Button>
                 </Box>
               ))}
             </Stack>
@@ -563,6 +555,14 @@ const TanksPage = () => {
           <DialogActions>
             <Button disabled={loading} onClick={() => setStockReview(undefined)}>
               Kapat
+            </Button>
+            <Button
+              color="error"
+              variant="contained"
+              disabled={loading || !stockReview || !!unplacedDeleteReason(stockReview)}
+              onClick={() => stockReview && void deleteUnplaced([stockReview])}
+            >
+              Tankı sil
             </Button>
           </DialogActions>
         </Dialog>

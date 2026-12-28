@@ -92,3 +92,19 @@ test('cart aggregated reservations reject overselling, changed grades, costs, sc
   assert.throws(() => cart.buildCartSale({ ...draft, discount: '1500' }, stocks, tanks, customers), /İndirim/);
   assert.throws(() => cart.buildCartSale({ ...draft, customerId: 'invalid' }, stocks, tanks, customers), /Müşteri/);
 });
+
+test('direct old-stock form adds a sale line to empty or legacy cart without waiting for a second inventory view', () => {
+  const tank = { id: 'old', name: 'Yunus', archived: true, legacyOpen: true, isActive: false };
+  const stock = { id: 'old-stock', tankId: 'old', fishTypeId: 'f', fishTypeName: 'Yunus', quantity: 20, unitCost: 0 };
+  const inputs = { quantity: 10, gift: 2, unitPrice: 25 };
+  const draft = cart.appendLegacyCartLine(cart.emptyCart(), stock, tank, inputs, 'old-line');
+  assert.equal(draft.lines[0].legacyStock, true);
+  assert.equal(cart.cartReserved(draft.lines, stock.id), 12);
+  assert.throws(() => cart.appendLegacyCartLine(draft, stock, tank, inputs, 'more'), /aşıyor/);
+  assert.throws(() => cart.appendLegacyCartLine(fixture().draft, stock, tank, inputs, 'mixed'), /güncel stok/);
+  assert.throws(
+    () => cart.appendLegacyCartLine(cart.emptyCart(), stock, { ...tank, legacyOpen: false }, inputs, 'closed'),
+    /uygun değil/,
+  );
+  assert.equal(stock.quantity, 20);
+});

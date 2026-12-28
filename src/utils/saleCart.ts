@@ -123,6 +123,21 @@ export function lineProblem(line: CartLine, lines: CartLine[], stocks: TankStock
   if (cartReserved(lines, line.stockId) > stock.quantity) return 'Sepetteki toplam adet ve hediye mevcut stoku aşıyor.';
   return '';
 }
+export function appendLegacyCartLine(
+  draft: SaleCartDraft,
+  stock: TankStock,
+  tank: Tank,
+  inputs: CartInputs,
+  id: string,
+) {
+  if (draft.pending) throw Error('Önce bekleyen satış işlemini tamamlayın.');
+  if (draft.lines.some((line) => !line.legacyStock)) throw Error('Önce güncel stok sepetini tamamlayın veya boşaltın.');
+  const line = makeCartLine(stock, tank, inputs, id, true);
+  const lines = [...draft.lines, line];
+  const problem = lineProblem(line, lines, [stock], [tank]);
+  if (problem) throw Error(problem);
+  return { ...draft, lines };
+}
 export function cartTotals(lines: CartLine[], discount = 0) {
   const subtotal =
     Math.round(lines.reduce((sum, line) => sum + Math.round(line.quantity * line.unitPrice * 100) / 100, 0) * 100) /

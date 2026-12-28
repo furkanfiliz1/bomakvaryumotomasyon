@@ -234,6 +234,82 @@ export const tankService = {
       });
     });
   },
+  async removeUnplacedTank(id: string, expected: TankStock[], operationId: string) {
+    const names = ['tankStocks', 'breedingPairs', 'fryBatches'];
+    const refs = await Promise.all(
+      names.map((name) => getDocs(query(collection(db, name), where('tankId', '==', id)))),
+    );
+    await runTransaction(db, async (tx) => {
+      const history = doc(db, 'tankMovements', operationId);
+      if ((await tx.get(history)).exists()) return;
+      const tankRef = doc(db, 'tanks', id);
+      const tank = (await tx.get(tankRef)).data();
+      const live = (await tx.get(currentRef())).data();
+      if (
+        !live?.inventoryId ||
+        !Array.isArray(live.plan?.tanks) ||
+        !tank ||
+        tank.inventoryId !== live.inventoryId ||
+        tank.legacyRemoved ||
+        live.plan.tanks.some((p: { id: string }) => p.id === id)
+      )
+        throw Error('Sadece güncel yerleşim dışındaki tanklar silinebilir.');
+      const [stocks, pairs, batches] = await Promise.all(
+        refs.map((snap, i) =>
+          Promise.all(
+            snap.docs.map(async (row) => {
+              const ref = doc(db, names[i], row.id);
+              return { id: row.id, ref, data: (await tx.get(ref)).data() };
+            }),
+          ),
+        ),
+      );
+      if (pairs.some((r) => r.data?.isActive) || batches.some((r) => r.data && r.data.stage !== 'closed'))
+        throw Error('Aktif çift veya açık yavru partisi var.');
+      const positive = stocks.filter((r) => r.data && (Number(r.data.quantity || 0) !== 0 || r.data.unknown));
+      const byId = new Map(expected.filter((s) => s.quantity !== 0 || s.unknown).map((s) => [s.id, s]));
+      if (
+        positive.length !== byId.size ||
+        positive.some(({ id: stockId, data: s }) => {
+          const before = byId.get(stockId);
+          return (
+            !s ||
+            !before ||
+            s.tankId !== id ||
+            s.inventoryId !== live.inventoryId ||
+            Number(s.quantity || 0) !== before.quantity ||
+            !!s.unknown !== !!before.unknown ||
+            !!s.estimated !== !!before.estimated ||
+            (s.version || 0) !== (before.version || 0)
+          );
+        })
+      )
+        throw Error('Stok değişti. Listeyi yenileyip tekrar silin.');
+      const at = Timestamp.now();
+      for (const row of positive) {
+        tx.update(row.ref, {
+          quantity: 0,
+          unknown: false,
+          totalCost: 0,
+          version: (row.data?.version || 0) + 1,
+          lastUpdated: at,
+        });
+      }
+      tx.update(tankRef, { legacyRemoved: true, legacyClosed: true, isActive: false, updatedAt: at });
+      tx.set(history, {
+        type: 'correction',
+        reason: 'unplaced-tank-removal',
+        tankId: id,
+        at,
+        removedStocks: positive.map(({ id: stockId, data: s }) => ({
+          stockId,
+          quantity: Number(s?.quantity || 0),
+          unknown: !!s?.unknown,
+          estimated: !!s?.estimated,
+        })),
+      });
+    });
+  },
   async setLegacyTankClosed(id: string, closed: boolean, operationId: string) {
     return runTransaction(db, async (tx) => {
       const history = doc(db, 'tankMovements', operationId);
