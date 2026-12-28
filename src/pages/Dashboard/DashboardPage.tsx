@@ -81,7 +81,7 @@ const DashboardPage = () => {
   const purchases = allPurchases.filter((x) => inPeriod(x.date, period));
   const expenses = allExpenses.filter((x) => inPeriod(x.date, period));
   const collections = allCollections.filter((x) => inPeriod(x.date, period));
-  const tankStocks = allStocks.filter((x) => inPeriod(x.lastUpdated, period));
+  const tankStocks = allStocks;
   const exact = tankStocks.filter((x) => !x.estimated && !x.unknown);
   const estimates = tankStocks.filter((x) => x.estimated);
   const quantity = (list: TankStock[]) => list.reduce((n, x) => n + Number(x.quantity), 0).toLocaleString('tr-TR');
@@ -206,11 +206,11 @@ const DashboardPage = () => {
             Genel bakış
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            {inventory ? 'Son güncellemeye göre stok kayıtları' : 'Bom Akvaryum · İşletme özeti'}
+            {inventory ? 'Güncel envanter' : 'Bom Akvaryum · İşletme özeti'}
           </Typography>
         </div>
         <Box className="bom-actions">
-          <PeriodPicker label={inventory ? 'Son güncelleme' : 'Dönem'} />
+          {!inventory && <PeriodPicker label="Dönem" />}
           <Button variant="contained" onClick={(e) => setAnchor(e.currentTarget)}>
             + Hızlı işlem
           </Button>
@@ -560,5 +560,3 @@ const DashboardPage = () => {
 };
 
 export default DashboardPage;
-
-

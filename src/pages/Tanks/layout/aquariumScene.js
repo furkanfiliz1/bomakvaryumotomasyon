@@ -529,14 +529,17 @@ export function mountScene(canvas, props) {
             : t.code + (segments.length > 1 ? ' ' + String.fromCharCode(65 + partIndex) : '')) +
           (t.provisionalDimensions?.length ? ' *' : '');
         const states = indicators?.[t.id + '|' + part.id] || [];
-        if (states.some((state) => state.short === 'Yumurta')) {
+        const tiles = Math.min(7, states.find((state) => state.short === 'Yumurta')?.eggTileCount ?? 0);
+        for (let i = 0; i < tiles; i++) {
           const tile = new T.Mesh(unit, new T.MeshStandardMaterial({ color: 0xe1a676, roughness: 0.65 }));
           tile.matrixAutoUpdate = false;
           tile.matrix
             .copy(local)
-            .multiply(new T.Matrix4().makeTranslation(0, -t.h * 0.12, t.d * 0.17))
+            .multiply(new T.Matrix4().makeTranslation(width * ((i + 0.5) / tiles - 0.5), -t.h * 0.12, t.d * 0.17))
             .multiply(new T.Matrix4().makeRotationZ(0.38))
-            .scale(new T.Vector3(Math.min(width * 0.22, t.h * 0.24), Math.min(t.h * 0.76, width * 1.55), 1.3));
+            .scale(
+              new T.Vector3(Math.min((width * 0.52) / tiles, t.h * 0.24), Math.min(t.h * 0.76, width * 1.55), 1.3),
+            );
           school.add(tile);
         }
         for (const upper of [false, true]) {

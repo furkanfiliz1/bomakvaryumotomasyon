@@ -132,7 +132,18 @@ test('3D engine initializes, switches cameras, flies and walks, restores pose, a
   }
   try {
     assert.equal(view.mode, 'overview');
-    engine.refresh(live, [], {});
+    const tileCount = () => {
+      let count = 0;
+      rendered.scene.traverse((mesh) => {
+        if (mesh.material?.color?.getHex() === 0xe1a676) count++;
+      });
+      return count;
+    };
+    for (const count of [2, 1, 0]) {
+      engine.refresh(live, [], count ? { 't|main': [{ short: 'Yumurta', color: 'green', eggTileCount: count }] } : {});
+      tick(1);
+      assert.equal(tileCount(), count);
+    }
     engine.setFilter(['t|main'], true);
     engine.setSelected('t|main');
     assert.equal(engine.enterWalk(), true);

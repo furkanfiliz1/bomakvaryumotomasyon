@@ -9,6 +9,7 @@ export type TankIndicator = {
   short: string;
   color: 'blue' | 'green' | 'amber' | 'red';
   priority: number;
+  eggTileCount?: number;
 };
 export type TankIndicators = Record<string, TankIndicator[]>;
 export const indicatorColors = {
@@ -69,7 +70,16 @@ export function tankIndicators(
         .map((b) => daysSince(b.eggCollectedOn, today))
         .filter((d): d is number => d !== null && d >= 0);
       if (eggs.length)
-        add(eggDays.length ? 'Yumurta · ' + Math.max(...eggDays) + ' gün' : 'Yumurta', 'Yumurta', 'green', 70);
+        badges.push({
+          text:
+            (eggs.length > 1 ? eggs.length + ' fayans · ' : '') +
+            'Yumurta' +
+            (eggDays.length ? ' · ' + Math.max(...eggDays) + ' gün' : ''),
+          short: 'Yumurta',
+          color: 'green',
+          priority: 70,
+          eggTileCount: eggs.length,
+        });
       // Only known, single-age dates are represented as an exact age.
       const ages = [
         ...active

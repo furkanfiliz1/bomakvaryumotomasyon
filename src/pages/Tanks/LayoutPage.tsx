@@ -1739,7 +1739,8 @@ export default function LayoutPage() {
                               {!s.unknown && (
                                 <>
                                   <button onClick={() => fishTask('regrade', s)}>Boy değiştir</button>
-                                  <button onClick={() => setCarry(s)}>Taşı</button>
+                                  <button onClick={() => setCarry(s)}>Planda taşı</button>
+                                  <button onClick={() => fishTask('move', s)}>Hedef seç</button>
                                   <button
                                     disabled={!s.id || s.quantity <= cart.reserved(s.id)}
                                     onClick={() => cart.openStock(s.id!)}
@@ -1815,7 +1816,10 @@ export default function LayoutPage() {
                                   <strong>{b.fishTypeName}</strong>
                                   <div className="aq-stock-tags">
                                     <span>{b.stage === 'eggs' ? 'Yumurta' : 'Yavru'}</span>
-                                    <span>{b.pairCode}</span>
+                                    <span>
+                                      {b.sourceTankLabel || b.pairCode || 'Çiftsiz'} · {b.eggCollectedOn || 'Tarih yok'}{' '}
+                                      · {b.id.slice(-5)}
+                                    </span>
                                   </div>
                                 </div>
                                 <div className="aq-stock-quantity">
