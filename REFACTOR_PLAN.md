@@ -463,3 +463,5 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Faz 2: aylık maliyetlerin analizde otomatik görünümü ve üretim maliyetlerinin giderlerden türetilmesi ayrı iş olarak değerlendirilecek; bu tur yeni muhasebe kaydı, maliyet dağıtımı ya da geçmiş veri migrasyonu yok.
 - Canlı ana/yönetim sayfaları ve analiz sekmeleri salt okunur incelendi. Gerçek cihazda kayıt oluşturma/silme ve canlı deployment yapılmadı.
 
+
+- Çiftler için dar ekranda tek satır ve arama, yerleşimden yavru alma / taşıma / ilk kontrol, bekleyen yumurtada çapraz fayans ve başarısız partide güvenli kapanış.

@@ -1,3 +1,4 @@
+import { BreedingEditor, type Editor as ProductionEditor } from './BreedingPage';
 import { sceneTargets, type SceneTarget, type SceneFilter } from '../../utils/sceneTour';
 import type { CameraState } from './layout/Scene';
 import { groupedRackLabels } from '../../utils/tankGrouping';
@@ -107,7 +108,10 @@ export default function LayoutPage() {
   const key = 'bom-layout-draft-' + encodeURIComponent(author);
   const navigate = useNavigate(),
     location = useLocation();
-  const initial = useRef({ tank: location.state?.tank as string | undefined, slot: location.state?.slot as string | undefined });
+  const initial = useRef({
+    tank: location.state?.tank as string | undefined,
+    slot: location.state?.slot as string | undefined,
+  });
   const viewportMemory = useRef(new Map<string, CanvasViewport>());
   const sceneMemory = useRef(new Map<string, CameraState>());
   const [sceneExpanded, setSceneExpanded] = useState(false);
@@ -140,6 +144,7 @@ export default function LayoutPage() {
   }>();
   const [importIssue, setImportIssue] = useState<{ name: string; message: string }>();
   const [purposeStock, setPurposeStock] = useState<TankStock>();
+  const [production, setProduction] = useState<ProductionEditor>();
   const [trialPair, setTrialPair] = useState<BreedingPair>();
   const [pairRemoval, setPairRemoval] = useState<BreedingPair>();
   const [pairRemovalBusy, setPairRemovalBusy] = useState(false);
@@ -1300,7 +1305,7 @@ export default function LayoutPage() {
                     pick(id, false, slot);
                     setRightOpen(true);
                   }}
-                  pause={editing || busy || !!trialPair || !!pairRemoval || namingOpen || notesOpen}
+                  pause={editing || busy || !!production || !!trialPair || !!pairRemoval || namingOpen || notesOpen}
                   navigationMemory={sceneMemory.current}
                   navigationScope={current?.inventoryId || 'draft'}
                   expanded={sceneExpanded}
@@ -1770,6 +1775,13 @@ export default function LayoutPage() {
                                 </div>
                               </div>
                               <div className="aq-tools">
+                                <button
+                                  className="aq-primary"
+                                  disabled={!inventoryReady || !batchesReady || !pairsReady || !fish.length}
+                                  onClick={() => setProduction({ mode: 'spawn', id: breedingService.newId(), pair: p })}
+                                >
+                                  Yavru al
+                                </button>
                                 {(!p.trialStartedOn || isTrial(p)) && (
                                   <button onClick={() => setTrialPair(p)}>
                                     {isTrial(p) ? 'Üretime al' : 'Deneme başlat'}
@@ -1817,7 +1829,31 @@ export default function LayoutPage() {
                                   <small>{b.stage === 'eggs' ? 'yumurta' : 'adet'}</small>
                                 </div>
                               </div>
-                              <button onClick={() => navigate('/fry-batches')}>Yavruları aç</button>
+                              <div className="aq-tools">
+                                {!b.firstCheck &&
+                                  !b.parentBatchId &&
+                                  !b.sourceBatchIds?.length &&
+                                  !b.productionReleased &&
+                                  !b.growoutCheckpoint && (
+                                    <button
+                                      className="aq-primary"
+                                      onClick={() =>
+                                        setProduction({ mode: 'check', id: breedingService.newId(), batch: b })
+                                      }
+                                    >
+                                      Çıktı / çıkmadı
+                                    </button>
+                                  )}
+                                <button
+                                  disabled={!inventoryReady || !pairsReady}
+                                  onClick={() =>
+                                    setProduction({ mode: 'transfer', id: breedingService.newId(), batch: b })
+                                  }
+                                >
+                                  Yavru taşı
+                                </button>
+                                <button onClick={() => navigate('/fry-batches')}>Yavruları aç</button>
+                              </div>
                             </div>
                           ))}
                       </>
@@ -1927,6 +1963,29 @@ export default function LayoutPage() {
         />
       )}
 
+      {production && (
+        <BreedingEditor
+          key={production.id}
+          editor={production}
+          data={{
+            pairs,
+            batches,
+            events: [],
+            tanks: data.tanks,
+            availableTanks: active.filter(
+              (t) =>
+                !data.published ||
+                (t.inventoryId === data.published.inventoryId && data.published.plan.tanks.some((x) => x.id === t.id)),
+            ),
+            openBatches: batches,
+            fishes: fish,
+            stocks: data.stocks,
+            taskStates: [],
+          }}
+          close={() => setProduction(undefined)}
+          done={() => setProduction(undefined)}
+        />
+      )}
       {trialPair && (
         <PairTrialDialog
           pair={trialPair}
@@ -2164,4 +2223,3 @@ export default function LayoutPage() {
     </div>
   );
 }
-

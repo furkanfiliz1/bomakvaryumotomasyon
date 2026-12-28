@@ -54,7 +54,17 @@ export function tankIndicators(
         );
       }
       const active = batches.filter((b) => matches(b) && b.stage !== 'closed');
-      const eggs = active.filter((b) => b.stage === 'eggs');
+      const eggs = active.filter(
+        (b) =>
+          !b.freeSwimmingOn &&
+          !b.firstCheck &&
+          (b.stage === 'eggs' ||
+            (b.trackingVersion === 1 &&
+              !b.parentBatchId &&
+              !b.sourceBatchIds?.length &&
+              !b.productionReleased &&
+              !b.growoutCheckpoint)),
+      );
       const eggDays = eggs
         .map((b) => daysSince(b.eggCollectedOn, today))
         .filter((d): d is number => d !== null && d >= 0);

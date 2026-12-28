@@ -703,6 +703,33 @@ export default function PlanCanvas({
                           />
                         </clipPath>
                         <g clipPath={'url(#' + clipId + ')'} data-swim-area={seg.id} pointerEvents="none">
+                          {states.some((state) => state.short === 'Yumurta') && (
+                            <g
+                              pointerEvents="none"
+                              transform={`translate(${start + w * 0.48} ${t.h * 0.49}) rotate(23)`}
+                            >
+                              <title>Yumurta · sonuç bekliyor</title>
+                              <rect
+                                x={-w * 0.085}
+                                y={-t.h * 0.29}
+                                width={w * 0.17}
+                                height={t.h * 0.58}
+                                fill="#e2b288"
+                                stroke="#805437"
+                                strokeWidth={0.45}
+                                rx={0.5}
+                              />
+                              {[0, 1, 2, 3, 4].map((i) => (
+                                <circle
+                                  key={i}
+                                  cx={0}
+                                  cy={(i - 2) * t.h * 0.067}
+                                  r={Math.min(w * 0.036, t.h * 0.025)}
+                                  fill="#fff4d5"
+                                />
+                              ))}
+                            </g>
+                          )}
                           {groups.slice(0, 5).flatMap((stock, gi) => {
                             const sample = displayFishCount(
                               stock,

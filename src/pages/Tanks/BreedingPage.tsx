@@ -1,3 +1,4 @@
+import { useMediaQuery } from '@mui/material';
 import { UnassignedFryDialog } from './UnassignedFryDialog';
 import { PairTrialDialog } from './PairTrialDialog';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
@@ -93,7 +94,7 @@ const actions: Record<BatchAction, string> = {
   correctGrowout: 'Büyütmeye çıkış sayımını düzelt',
 };
 type Mode = 'pair' | 'spawn' | 'endPair' | 'replaceMale' | 'replaceFemale' | BatchAction;
-type Editor = { mode: Mode; pair?: BreedingPair; batch?: FryBatch; id: string };
+export type Editor = { mode: Mode; pair?: BreedingPair; batch?: FryBatch; id: string };
 type Data = {
   pairs: BreedingPair[];
   batches: FryBatch[];
@@ -133,6 +134,9 @@ function age(day: string | null | undefined) {
   return n == null ? '—' : n + ' gün';
 }
 export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' }) {
+  const narrow = useMediaQuery('(max-width: 760px)');
+  const [fullPairs, setFullPairs] = useState(false);
+  const compact = view === 'pairs' && narrow && !fullPairs;
   const [data, setData] = useState<Data>(empty);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -448,63 +452,88 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
           )
         }
         filters={
-          <FilterBar
-            singleRow
-            query={query}
-            setQuery={setQuery}
-            active={Number(!!status) + Number((view === 'pairs' || legacyOnly) && !!tankFilter)}
-            clear={() => {
-              setStatus('');
-              setTankFilter('');
-            }}
-          >
-            <select
-              aria-label="Durum"
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value);
-                if (view === 'fry') setTankFilter('');
+          compact ? (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <TextField
+                fullWidth
+                size="small"
+                type="search"
+                label="Tank veya tür ara"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <Button onClick={() => setFullPairs(true)}>Detaylı</Button>
+            </Box>
+          ) : (
+            <FilterBar
+              singleRow
+              query={query}
+              setQuery={setQuery}
+              active={Number(!!status) + Number((view === 'pairs' || legacyOnly) && !!tankFilter)}
+              clear={() => {
+                setStatus('');
+                setTankFilter('');
               }}
             >
-              <option value="">Tüm durumlar</option>
-              {view === 'pairs'
-                ? [
-                    <option key="a" value="active">
-                      Aktif
-                    </option>,
-                    <option key="p" value="inactive">
-                      Pasif
-                    </option>,
-                  ]
-                : [
-                    ...Object.entries(stages).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    )),
-                    ...(legacyEvents
-                      ? [
-                          <option key="legacy" value="legacy">
-                            Eski yavrulama kayıtları ({legacyEvents})
-                          </option>,
-                        ]
-                      : []),
-                  ]}
-            </select>
-            {(view === 'pairs' || legacyOnly) && (
+              {view === 'pairs' && narrow && (
+                <Button
+                  onClick={() => {
+                    setStatus('');
+                    setTankFilter('');
+                    setFullPairs(false);
+                  }}
+                >
+                  Tek satır
+                </Button>
+              )}
               <select
-                aria-label="Tank durumu"
-                value={tankFilter}
-                onChange={(e) => setTankFilter(e.target.value as PairTankFilter)}
+                aria-label="Durum"
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  if (view === 'fry') setTankFilter('');
+                }}
               >
-                <option value="">Tüm tank durumları</option>
-                <option value="assigned">Tankı atanmış çiftler</option>
-                <option value="unassigned">
-                  Tankı atanmamış çiftler ({data.pairs.filter((p) => matchesPairTank(p, 'unassigned')).length})
-                </option>
+                <option value="">Tüm durumlar</option>
+                {view === 'pairs'
+                  ? [
+                      <option key="a" value="active">
+                        Aktif
+                      </option>,
+                      <option key="p" value="inactive">
+                        Pasif
+                      </option>,
+                    ]
+                  : [
+                      ...Object.entries(stages).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      )),
+                      ...(legacyEvents
+                        ? [
+                            <option key="legacy" value="legacy">
+                              Eski yavrulama kayıtları ({legacyEvents})
+                            </option>,
+                          ]
+                        : []),
+                    ]}
               </select>
-            )}
-          </FilterBar>
+              {(view === 'pairs' || legacyOnly) && (
+                <select
+                  aria-label="Tank durumu"
+                  value={tankFilter}
+                  onChange={(e) => setTankFilter(e.target.value as PairTankFilter)}
+                >
+                  <option value="">Tüm tank durumları</option>
+                  <option value="assigned">Tankı atanmış çiftler</option>
+                  <option value="unassigned">
+                    Tankı atanmamış çiftler ({data.pairs.filter((p) => matchesPairTank(p, 'unassigned')).length})
+                  </option>
+                </select>
+              )}
+            </FilterBar>
+          )
         }
         summary={
           <Summary
@@ -606,7 +635,41 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
             )}
           </Alert>
         )}
-        {view === 'pairs' ? (
+        {compact ? (
+          <Box>
+            {pairs.map((p) => (
+              <Box
+                key={p.id}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  borderBottom: '1px solid',
+                  borderColor: 'divider',
+                  gap: 1,
+                  minHeight: 48,
+                }}
+              >
+                <Button
+                  sx={{ minWidth: 0, flex: 1, justifyContent: 'flex-start', gap: 1 }}
+                  onClick={() => open('pair', p)}
+                >
+                  <b>{pairTankName(p)}</b>
+                  <Box
+                    component="span"
+                    sx={{ color: 'text.secondary', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                  >
+                    {p.isActive ? '' : 'Pasif · '}
+                    {p.maleFishName === p.femaleFishName ? p.maleFishName : p.maleFishName + ' / ' + p.femaleFishName}
+                  </Box>
+                </Button>
+                <Button disabled={!p.isActive} onClick={() => open('spawn', p)}>
+                  + Yavru al
+                </Button>
+              </Box>
+            ))}
+            {!loading && !pairs.length && 'Eşleşen çift yok.'}
+          </Box>
+        ) : view === 'pairs' ? (
           <RecordTable
             key={JSON.stringify(['pairs', query, status, tankFilter])}
             rows={pairs}
@@ -935,7 +998,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   );
 }
 
-function BreedingEditor({
+export function BreedingEditor({
   editor,
   data,
   close,
@@ -987,9 +1050,9 @@ function BreedingEditor({
     ),
     outcome: select(
       [
-        { id: 'swimming', name: 'Serbest yüzüş gözlendi' },
+        { id: 'swimming', name: 'Çıktı · serbest yüzüş' },
         { id: 'pending', name: 'Henüz belli değil / tekrar kontrol' },
-        { id: 'failed', name: 'Çıkış başarısız' },
+        { id: 'failed', name: 'Çıkmadı · partiyi kapat' },
       ],
       'Kontrol sonucu',
       mode === 'check',
@@ -1157,6 +1220,12 @@ function BreedingEditor({
     setSaving(true);
     setError('');
     try {
+      if (
+        mode === 'check' &&
+        v.outcome === 'failed' &&
+        !window.confirm('Bu parti çıkmadı olarak kapatılsın mı? Aynı tanktaki diğer kayıtlar korunur.')
+      )
+        return;
       if (mode === 'pair') {
         await breedingService.savePair(
           pair?.id || editor.id,
@@ -1209,7 +1278,7 @@ function BreedingEditor({
           date: ['swim', 'check', 'count'].includes(mode) ? v.date || calendarDay(new Date()) : calendarDay(new Date()),
           note: v.notes,
           ...(mode === 'check' ? { outcome: v.outcome as FryCheck['outcome'] } : {}),
-          ...(v.quantity != null ? { quantity: v.quantity } : {}),
+          ...(v.quantity != null && (mode !== 'check' || v.outcome === 'swimming') ? { quantity: v.quantity } : {}),
           countKind: v.countKind as CountKind,
           ...destination(String(v.tankId || '')),
           ...(mode === 'stock' ? { grade: String(v.grade || ''), ...(v.price != null ? { price: v.price } : {}) } : {}),
@@ -1358,8 +1427,7 @@ function BreedingEditor({
         )}
         {mode === 'check' && (
           <Alert severity="info" sx={{ mb: 2 }}>
-            Yumurta alımından 4–7 gün sonra kontrol et. Henüz belli değil sonucu başarısız sayılmaz. Adet yalnız serbest
-            yüzüş gözlendiğinde isteğe bağlı girilir.
+            Çıktıysa adet girebilirsin. Çıkmadı seçimi yalnız bu partiyi kapatır. Emin değilsen tekrar kontrolü seç.
           </Alert>
         )}
         {mode === 'growout' && (
