@@ -17,6 +17,7 @@ export default function SearchSelect({
   disabled,
   required,
   name,
+  compact = false,
 }: {
   options: SearchOption[];
   value: string;
@@ -25,12 +26,13 @@ export default function SearchSelect({
   disabled?: boolean;
   required?: boolean;
   name?: string;
+  compact?: boolean;
 }) {
   const id = useId();
   return (
-    <div className="bom-search-select">
+    <div className={'bom-search-select' + (compact ? ' bom-search-compact' : '')}>
       {name && <input type="hidden" name={name} value={value} />}
-      <label htmlFor={id} className="bom-search-label">
+      <label htmlFor={id} className={compact ? 'bom-visually-hidden' : 'bom-search-label'}>
         {label}
         {required ? ' *' : ''}
       </label>
@@ -49,11 +51,24 @@ export default function SearchSelect({
         openText="Seçenekleri aç"
         clearText="Temizle"
         closeText="Kapat"
-        renderInput={(params) => <TextField {...params} required={required && !value} placeholder="Ara ve seç…" />}
+        renderInput={(params) => (
+          <TextField {...params} required={required && !value} placeholder={compact ? label : 'Ara ve seç…'} />
+        )}
         sx={{
           background: 'white',
+          ...(compact
+            ? {
+                '& .MuiOutlinedInput-root': {
+                  minHeight: 40,
+                  height: 40,
+                  borderRadius: '9px',
+                  py: 0,
+                  '& fieldset': { borderColor: '#d4e1e9' },
+                },
+              }
+            : {}),
           '& input.MuiAutocomplete-input': {
-            fontSize: 16,
+            fontSize: compact ? { xs: 16, sm: 13 } : 16,
             minWidth: '40px !important',
             border: '0 !important',
             boxShadow: 'none !important',

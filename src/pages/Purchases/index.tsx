@@ -1,3 +1,4 @@
+import { FormFilterSelect } from 'src/components/shared/FormFilterSelect';
 import { useRef } from 'react';
 import { newId } from '../../services/layoutService';
 import { locations, destination, locationName } from '../../utils/partitions';
@@ -562,7 +563,8 @@ const PurchasesPage = () => {
               )
             : ''),
         fishName: fishes.find((f) => f.id === item.fishTypeId)?.name || '',
-        categoryName: categories.find((c) => c.id === fishes.find((f) => f.id === item.fishTypeId)?.categoryId)?.name || '',
+        categoryName:
+          categories.find((c) => c.id === fishes.find((f) => f.id === item.fishTypeId)?.categoryId)?.name || '',
       }));
 
       const purchaseData: Omit<Purchase, 'id' | 'createdAt'> = {
@@ -678,15 +680,18 @@ const PurchasesPage = () => {
       setLoading(true);
       const supplier = suppliers.find((s) => s.id === selectedPurchase.supplierId);
 
-      await purchasePaymentService.addPayment({
-        purchaseId: selectedPurchase.id || '',
-        supplierId: selectedPurchase.supplierId,
-        supplierName: supplier?.name || 'Bilinmeyen Tedarikçi',
-        purchaseTotal: selectedPurchase.totalCostWithShipping,
-        paidAmount: paymentAmount,
-        date: new Date(),
-        notes: paymentNotes,
-      }, paymentOperation.current);
+      await purchasePaymentService.addPayment(
+        {
+          purchaseId: selectedPurchase.id || '',
+          supplierId: selectedPurchase.supplierId,
+          supplierName: supplier?.name || 'Bilinmeyen Tedarikçi',
+          purchaseTotal: selectedPurchase.totalCostWithShipping,
+          paidAmount: paymentAmount,
+          date: new Date(),
+          notes: paymentNotes,
+        },
+        paymentOperation.current,
+      );
 
       notice({
         variant: 'success',
@@ -864,31 +869,31 @@ const PurchasesPage = () => {
           </Button>
         }
         filters={
-          <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
-            <select aria-label="Tedarikçi" {...filterForm.register('supplierId')}>
-              <option value="">Tedarikçi</option>
-              {supplierOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Kategori" {...filterForm.register('categoryId')}>
-              <option value="">Kategori</option>
-              {categoryOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Balık türü" {...filterForm.register('fishTypeId')}>
-              <option value="">Balık türü</option>
-              {fishOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+          <FilterBar
+            advanced
+            query={query}
+            setQuery={setQuery}
+            active={activeFilterCount}
+            clear={() => filterForm.reset()}
+          >
+            <FormFilterSelect
+              control={filterForm.control}
+              name="supplierId"
+              label="Tedarikçi"
+              options={supplierOptions.map((o) => ({ id: String(o.value ?? ''), name: o.label }))}
+            />
+            <FormFilterSelect
+              control={filterForm.control}
+              name="categoryId"
+              label="Kategori"
+              options={categoryOptions.map((o) => ({ id: String(o.value ?? ''), name: o.label }))}
+            />
+            <FormFilterSelect
+              control={filterForm.control}
+              name="fishTypeId"
+              label="Balık türü"
+              options={fishOptions.map((o) => ({ id: String(o.value ?? ''), name: o.label }))}
+            />
             <input
               aria-label="Başlangıç tarihi"
               title="Başlangıç tarihi"
@@ -947,7 +952,11 @@ const PurchasesPage = () => {
               ],
             ]}
             actions={(x) => (
-              <RecordActions edit={() => editPurchase(x)} remove={() => bulkDelete.remove([x])} reason={lockReason(x)} />
+              <RecordActions
+                edit={() => editPurchase(x)}
+                remove={() => bulkDelete.remove([x])}
+                reason={lockReason(x)}
+              />
             )}
             bulk={{ ...bulkDelete, reason: lockReason }}
             detail={(x) => (

@@ -1,3 +1,4 @@
+import { FormFilterSelect } from 'src/components/shared/FormFilterSelect';
 import { purchaseService } from '../../services/purchaseService';
 import { Purchase } from '../../types/purchase';
 import { formatTurkishCurrency as currency } from '../../utils/currency';
@@ -242,18 +243,18 @@ const SuppliersPage = () => {
         }
         filters={
           <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
-            <select aria-label="Tedarikçi adı" {...filterForm.register('name')}>
-              <option value="">Tedarikçi adı</option>
-              {suppliers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
-            <select aria-label="Balık türü" {...filterForm.register('fishId')}>
-              <option value="">Balık türü</option>
-              {fishOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+            <FormFilterSelect
+              control={filterForm.control}
+              name="name"
+              label="Tedarikçi adı"
+              options={suppliers.map((x) => ({ id: x.id || '', name: x.name }))}
+            />
+            <FormFilterSelect
+              control={filterForm.control}
+              name="fishId"
+              label="Balık türü"
+              options={fishOptions.map((o) => ({ id: String(o.value ?? ''), name: o.label }))}
+            />
           </FilterBar>
         }
         total={unavailable ? 'Alış bilgileri alınamadı' : undefined}
@@ -268,13 +269,6 @@ const SuppliersPage = () => {
             'Türe göre tedarikçi sayısı',
             rows.flatMap((x) => x.fishIds || []),
             (id) => fishes.find((f) => f.id === id)?.name,
-          ),
-          group(
-            'Tedarikçi başına tür sayısı',
-            rows,
-            (x) => x.name,
-            (x) => x.fishIds?.length || 0,
-            false,
           ),
         ]}
       >

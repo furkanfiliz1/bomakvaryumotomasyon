@@ -1,8 +1,11 @@
-import { Fragment, ReactNode, useState } from 'react';
+import { Fragment, ReactNode, useState, useId } from 'react';
 import {
   Button,
   Checkbox,
   IconButton,
+  Menu,
+  MenuItem,
+  Tooltip,
   Table,
   TableBody,
   TableCell,
@@ -15,6 +18,7 @@ import {
 import Edit from '@mui/icons-material/EditOutlined';
 import Delete from '@mui/icons-material/DeleteOutline';
 import ExpandMore from '@mui/icons-material/ExpandMore';
+import MoreHoriz from '@mui/icons-material/MoreHoriz';
 
 export function RecordActions({
   edit,
@@ -44,6 +48,52 @@ export function RecordActions({
     </span>
   );
 }
+
+export type RowAction = {
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+};
+
+export function RowActionMenu({ items }: { items: RowAction[] }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const id = useId();
+  if (!items.length) return null;
+  return (
+    <>
+      <Tooltip title="Diğer işlemler">
+        <IconButton
+          size="small"
+          aria-label="Diğer işlemler"
+          aria-haspopup="menu"
+          aria-controls={anchor ? id : undefined}
+          aria-expanded={!!anchor}
+          onClick={(e) => setAnchor(e.currentTarget)}
+        >
+          <MoreHoriz />
+        </IconButton>
+      </Tooltip>
+      <Menu id={id} anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+        {items.map((item) => (
+          <MenuItem
+            key={item.label}
+            disabled={item.disabled}
+            sx={{ color: item.danger ? 'error.main' : undefined }}
+            onClick={() => {
+              setAnchor(null);
+              item.onClick();
+            }}
+          >
+            {item.label}
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
+  );
+}
+
+const compactValue = /^(?:[≈~]?\s*[-+]?\d[\d.,]*\s*(?:₺|%|adet)?|₺\s*[-+]?\d[\d.,]*|\d{1,2}[./]\d{1,2}[./]\d{4})$/;
 
 type Column<T> = [label: string, cell: (row: T) => ReactNode, sortValue?: (row: T) => string | number | undefined];
 
@@ -124,8 +174,8 @@ export function RecordTable<T extends { id?: string }>({
         </select>
       )}
       {value && <ButtonDirection desc={sort.desc} toggle={() => changeSort(sort.index)} />}
-      {bulk && !!rows.length && (
-        <div className="bom-bulk">
+      {bulk && !!selectable.length && (
+        <div className={'bom-bulk' + (selected.length ? '' : ' bom-bulk-idle')}>
           <label className="bom-bulk-all">{selectAll}Tümünü seç</label>
           <span>{selected.length.toLocaleString('tr-TR')} seçili</span>
           <Button
@@ -198,11 +248,20 @@ export function RecordTable<T extends { id?: string }>({
                         />
                       </TableCell>
                     )}
-                    {columns.map(([label, cell]) => (
-                      <TableCell key={label} data-label={label}>
-                        <div>{cell(row) ?? '—'}</div>
-                      </TableCell>
-                    ))}
+                    {columns.map(([label, cell]) => {
+                      const content = cell(row) ?? '—';
+                      const nowrap =
+                        typeof content === 'number' ||
+                        (typeof content === 'string' && compactValue.test(content)) ||
+                        /^(Tarih|Kayıt tarihi|Adet|Miktar|Toplam|Toplam tutar|Tutar|Kalan|Ödenen|Alacak|Tahsil edilen|Satış toplamı|Birim fiyat|Birim alış|Toplam alış|Zarar)$/.test(
+                          label,
+                        );
+                      return (
+                        <TableCell key={label} data-label={label}>
+                          <div className={nowrap ? 'bom-nowrap' : undefined}>{content}</div>
+                        </TableCell>
+                      );
+                    })}
                     {tools && (
                       <TableCell align="right" data-label="İşlemler" className="bom-tools-cell">
                         <div className="bom-tools">
@@ -241,6 +300,11 @@ export function RecordTable<T extends { id?: string }>({
           rowsPerPage={size}
           page={current}
           rowsPerPageOptions={[10, 25, 50, 100]}
+          labelRowsPerPage="Sayfa başına:"
+          labelDisplayedRows={({ from, to, count }) => `${from}–${to} / ${count}`}
+          getItemAriaLabel={(type) =>
+            ({ first: 'İlk sayfa', last: 'Son sayfa', next: 'Sonraki sayfa', previous: 'Önceki sayfa' })[type]
+          }
           onPageChange={(_, p) => setPage(p)}
           onRowsPerPageChange={(e) => {
             setSize(Number(e.target.value));

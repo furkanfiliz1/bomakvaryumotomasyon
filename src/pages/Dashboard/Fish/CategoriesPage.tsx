@@ -3,7 +3,7 @@ import { Fish } from '../../../types/fish';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
 import { displayDate, calendarDay } from 'src/utils/reportPeriod';
 import { Workspace, FilterBar, matchesSearch, usePeriod, group } from 'src/components/Workspace';
-import { inPeriod, calendarMonth } from 'src/utils/reportPeriod';
+import { inPeriod } from 'src/utils/reportPeriod';
 import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, useTheme } from '@mui/material';
 import { useState, useEffect } from 'react';
 import { Form, useNotice } from '@components';
@@ -226,7 +226,6 @@ const CategoriesPage = () => {
             (x) => x.count || 0,
             false,
           ),
-          group('Kayıt yılı', visibleCategories, (x) => calendarMonth(x.createdAt).slice(0, 4)),
         ]}
       >
         <RecordTable

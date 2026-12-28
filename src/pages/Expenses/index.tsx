@@ -1,3 +1,4 @@
+import { FormFilterSelect } from 'src/components/shared/FormFilterSelect';
 import { useExpenseCategories } from '../../hooks/useExpenseCategories';
 import { categoryKey, categoryLabel as labelCategory, categoryFilters } from '../../utils/expenseCategories';
 import { oneByOne, useBulkDelete } from '../../hooks/useDelete';
@@ -387,39 +388,37 @@ const ExpensesPage = () => {
           </Button>
         }
         filters={
-          <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
-            <select aria-label="Müşteri" {...filterForm.register('relatedPartyId')}>
-              <option value="">Tüm müşteriler</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Kategori" {...filterForm.register('category')}>
-              <option value="">Kategori</option>
-              {filterOptions.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Ödeme tipi" {...filterForm.register('paymentType')}>
-              <option value="">Ödeme tipi</option>
-              {paymentTypeOptions.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Kullanıcı" {...filterForm.register('userId')}>
-              <option value="">Kullanıcı</option>
-              {users.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.username}
-                </option>
-              ))}
-            </select>
+          <FilterBar
+            advanced
+            query={query}
+            setQuery={setQuery}
+            active={activeFilterCount}
+            clear={() => filterForm.reset()}
+          >
+            <FormFilterSelect
+              control={filterForm.control}
+              name="relatedPartyId"
+              label="Müşteri"
+              options={customers.map((c) => ({ id: c.id || '', name: c.name }))}
+            />
+            <FormFilterSelect
+              control={filterForm.control}
+              name="category"
+              label="Kategori"
+              options={filterOptions.map((o) => ({ id: o.id, name: o.name }))}
+            />
+            <FormFilterSelect
+              control={filterForm.control}
+              name="paymentType"
+              label="Ödeme tipi"
+              options={paymentTypeOptions.map((o) => ({ id: o.id, name: o.name }))}
+            />
+            <FormFilterSelect
+              control={filterForm.control}
+              name="userId"
+              label="Kullanıcı"
+              options={users.map((o) => ({ id: o.id || '', name: o.username }))}
+            />
             <input
               aria-label="Başlangıç tarihi"
               title="Başlangıç tarihi"
@@ -441,9 +440,7 @@ const ExpensesPage = () => {
             ['Kullanıcı', (x) => x.userName, (x) => x.userName],
             ['Tutar', (x) => <b>{currency(x.amount)}</b>, (x) => x.amount],
           ]}
-          actions={(x) => (
-            <RecordActions edit={() => handleEditExpense(x)} remove={() => bulkDelete.remove([x])} />
-          )}
+          actions={(x) => <RecordActions edit={() => handleEditExpense(x)} remove={() => bulkDelete.remove([x])} />}
           bulk={bulkDelete}
         />
         <Dialog

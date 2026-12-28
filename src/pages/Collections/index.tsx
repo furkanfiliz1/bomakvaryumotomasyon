@@ -1,3 +1,4 @@
+import SearchSelect from 'src/components/shared/SearchSelect';
 import { CollectionSaleDetail } from './CollectionSaleDetail';
 import { tankService } from '../../services/tankService';
 import type { Tank } from '../../types/tank';
@@ -268,16 +269,15 @@ const CollectionsPage = () => {
               setFilterEndDate('');
             }}
           >
-            <select aria-label="Müşteri" value={filterCustomerId} onChange={(e) => setFilterCustomerId(e.target.value)}>
-              <option value="">Tüm müşteriler</option>
-              {[...customerOptions]
+            <SearchSelect
+              compact
+              label="Müşteri"
+              value={filterCustomerId}
+              onChange={setFilterCustomerId}
+              options={[...customerOptions]
                 .sort((a, b) => a[1].localeCompare(b[1], 'tr'))
-                .map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-            </select>
+                .map(([id, name]) => ({ id, name }))}
+            />
             <input
               type="date"
               aria-label="Başlangıç tarihi"
@@ -394,4 +394,3 @@ const CollectionsPage = () => {
 };
 
 export default CollectionsPage;
-

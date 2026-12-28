@@ -102,6 +102,7 @@ test('receivable and payment history collapse show only the linked sale, includi
         return { collectionService: { getAllCollections: async () => payments } };
       if (name.endsWith('/salesService')) return { salesService: { getAllSales: async () => sales } };
       if (name.endsWith('/CollectionSaleDetail')) return component('src/pages/Collections/CollectionSaleDetail.tsx');
+      if (name.endsWith('/SearchSelect')) return component('src/components/shared/SearchSelect.tsx');
       if (name.endsWith('/RecordTable')) return component('src/components/shared/RecordTable.tsx');
       if (name.endsWith('/reportPeriod')) return load('src/utils/reportPeriod.ts');
       if (name.endsWith('/currency') || name === '@utils') return { formatTurkishCurrency };
@@ -162,4 +163,5 @@ test('receivable and payment history collapse show only the linked sale, includi
     dom.window.close();
   }
 });
+
 

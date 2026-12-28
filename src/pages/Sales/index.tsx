@@ -1,3 +1,4 @@
+import { FormFilterSelect } from 'src/components/shared/FormFilterSelect';
 import { useSaleCart } from '../../components/sales/SaleCartProvider';
 import { SaleLineTotal } from './SaleLineTotal';
 import SearchSelect from '../../components/shared/SearchSelect';
@@ -604,31 +605,31 @@ const SalesPage = () => {
           </Button>
         }
         filters={
-          <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
-            <select aria-label="Müşteri" {...filterForm.register('customerId')}>
-              <option value="">Müşteri</option>
-              {customerOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Kategori" {...filterForm.register('categoryId')}>
-              <option value="">Kategori</option>
-              {categoryOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Balık türü" {...filterForm.register('fishId')}>
-              <option value="">Balık türü</option>
-              {fishOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+          <FilterBar
+            advanced
+            query={query}
+            setQuery={setQuery}
+            active={activeFilterCount}
+            clear={() => filterForm.reset()}
+          >
+            <FormFilterSelect
+              control={filterForm.control}
+              name="customerId"
+              label="Müşteri"
+              options={customerOptions.map((o) => ({ id: String(o.value ?? ''), name: o.label }))}
+            />
+            <FormFilterSelect
+              control={filterForm.control}
+              name="categoryId"
+              label="Kategori"
+              options={categoryOptions.map((o) => ({ id: String(o.value ?? ''), name: o.label }))}
+            />
+            <FormFilterSelect
+              control={filterForm.control}
+              name="fishId"
+              label="Balık türü"
+              options={fishOptions.map((o) => ({ id: String(o.value ?? ''), name: o.label }))}
+            />
             <input
               aria-label="Başlangıç tarihi"
               title="Başlangıç tarihi"
@@ -976,9 +977,7 @@ const SalesPage = () => {
                                 <Typography variant="caption" color="text.secondary">
                                   Tank
                                 </Typography>
-                                <Typography variant="body2">
-                                  {saleTankDisplay(item, tanks) || '—'}
-                                </Typography>
+                                <Typography variant="body2">{saleTankDisplay(item, tanks) || '—'}</Typography>
                               </Box>
                             )}
                             <Box>
@@ -1092,4 +1091,3 @@ const SalesPage = () => {
 };
 
 export default SalesPage;
-

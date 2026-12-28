@@ -1,3 +1,4 @@
+import { FormFilterSelect } from 'src/components/shared/FormFilterSelect';
 import { salesService } from '../../services/salesService';
 import { collectionService } from '../../services/collectionService';
 import { calculateCustomerCollections } from '../Dashboard/dashboard-analytics.utils';
@@ -229,22 +230,29 @@ const CustomersPage = () => {
         }
         filters={
           <FilterBar query={query} setQuery={setQuery} active={activeFilterCount} clear={() => filterForm.reset()}>
-            <select aria-label="Müşteri adı" {...filterForm.register('name')}>
-              <option value="">Müşteri adı</option>
-              {customers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
-            <select aria-label="Müşteri tipi" {...filterForm.register('type')}>
-              <option value="">Müşteri tipi</option>
-              {[...new Set(customers.map((x) => x.type))].map((t) => (
-                <option key={t} value={t}>
-                  {getCustomerTypeLabel(t)}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Şehir" {...filterForm.register('city')}>
-              <option value="">Tüm şehirler</option>
-              {[...new Set(customers.map(c=>c.city).filter(Boolean))].sort().map(city=><option key={city} value={city}>{city}</option>)}
-            </select>
+            <FormFilterSelect
+              control={filterForm.control}
+              name="name"
+              label="Müşteri adı"
+              options={customers.map((x) => ({ id: x.id || '', name: x.name }))}
+            />
+            <FormFilterSelect
+              control={filterForm.control}
+              name="type"
+              label="Müşteri tipi"
+              options={[...new Set(customers.map((x) => x.type))].map((t) => ({
+                id: t,
+                name: getCustomerTypeLabel(t),
+              }))}
+            />
+            <FormFilterSelect
+              control={filterForm.control}
+              name="city"
+              label="Şehir"
+              options={[...new Set(customers.map((c) => c.city || '').filter(Boolean))]
+                .sort()
+                .map((city) => ({ id: city, name: city }))}
+            />
           </FilterBar>
         }
         total={unavailable ? 'Satış ve alacak bilgileri alınamadı' : undefined}

@@ -454,3 +454,12 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 ## 28 Aralık · Oda bazlı fiziksel kapasite
 - Tank listesinde varsayılan fiziksel akvaryum görünümü ve ayrı bölüm görünümü. Çoklu bölüm etiketleri fiziksel ID altında birleşir; bölüm işlemleri ve numaraları korunur. Oda/kat/set görünümü, kullanım filtresi ve fiziksel tankın bölümlerini açma.
 - Oda bazlı analizde tamamen boş, kısmen dolu, tam dolu, pasif, belirsiz ve eksik fiziksel tanklar ayrılır. Boş bölüm fiziksel boş tank değildir. Oda başına boş tank/bölüm sayısına tıklayarak ilgili liste açılır. Eksik/konumu belirsiz kayıt boş sayılmaz.
+
+
+## 28 Aralık · Web son sadeleştirme
+- Güncel stok ve tank listeleri artık finansın dönem seçiminden bağımsızdır. Stok filtreleri kat/oda, gerçek tank/bölüm, tür, kategori, boy, sayım, kullanım amacı, kaynak ve stok durumu ayrımını destekler. Sayım gerekliliği mevcut dashboard koşulunu kullanır.
+- Satış, alış, gider, müşteri, tedarikçi ve tahsilat filtreleri ortak aranabilir seçim bileşenine geçer; RHF filtre durumu ve temizleme davranışı korunur. Geniş filtre grupları açılır/kapanır. Sık işlemler görünür, ikincil stok/çift işlemleri üç nokta menüsündedir. Tablo parasal değerleri, tarihleri ve adetleri bölmez; boş toplu işlem satırı ve 0 eski stok sayacı gizlenir.
+- Analizlerde verisi olmayan kartlar, 0 değerli satırlar, tank başına net/tahmini sıralamalar, kategori kayıt yılı ve tedarikçi başına tür sayısı kaldırılır. Tür/boy, kullanım amacı ve oda kapasitesi bilgileri korunur. Alış maliyetinin gerçek üretim maliyeti olmadığı etiketlerle netleştirilir.
+- Faz 2: aylık maliyetlerin analizde otomatik görünümü ve üretim maliyetlerinin giderlerden türetilmesi ayrı iş olarak değerlendirilecek; bu tur yeni muhasebe kaydı, maliyet dağıtımı ya da geçmiş veri migrasyonu yok.
+- Canlı ana/yönetim sayfaları ve analiz sekmeleri salt okunur incelendi. Gerçek cihazda kayıt oluşturma/silme ve canlı deployment yapılmadı.
+

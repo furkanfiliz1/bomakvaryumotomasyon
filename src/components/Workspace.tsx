@@ -192,10 +192,11 @@ function StockSpeciesRow({ name, detail, children }: { name: string; detail: Sto
 }
 
 function BreakdownRows({ data, currency, stockDetails, limit }: Omit<Series, 'title'> & { limit?: number }) {
-  const max = Math.max(...data.map((x) => Math.abs(x[1])), 1);
+  const nonzero = data.filter(([, value]) => value !== 0);
+  const max = Math.max(...nonzero.map((x) => Math.abs(x[1])), 1);
   return (
     <>
-      {data.slice(0, limit).map(([name, value]) => {
+      {nonzero.slice(0, limit).map(([name, value]) => {
         const stock = stockDetails?.get(name);
         const bar = (
           <LinearProgress
@@ -252,11 +253,17 @@ function BreakdownTotal({ series }: { series: Series }) {
 export function Breakdown({ series }: { series: Series[] }) {
   const [selected, setSelected] = useState('');
   const [open, setOpen] = useState(false);
-  const detail = series.find((x) => x.title === selected);
+  const meaningful = series.filter((item) => item.data.some(([, value]) => value !== 0));
+  const detail = meaningful.find((x) => x.title === selected);
   return (
     <>
       <div className="bom-charts">
-        {series.map((item) => (
+        {!meaningful.length && (
+          <Typography color="text.secondary" sx={{ p: 2 }}>
+            Bu seçimde analiz edilecek veri yok.
+          </Typography>
+        )}
+        {meaningful.map((item) => (
           <Paper key={item.title} sx={{ p: 2.5, minWidth: 0 }}>
             <Box display="flex" alignItems="flex-start" justifyContent="space-between" flexWrap="wrap" gap={1} mb={2}>
               <Typography variant="h6" sx={{ flex: '1 1 160px', minWidth: 0 }}>
@@ -264,14 +271,13 @@ export function Breakdown({ series }: { series: Series[] }) {
               </Typography>
               <BreakdownTotal series={item} />
             </Box>
-            {!item.data.length && <Typography color="text.secondary">Bu seçimde kayıt yok.</Typography>}
             <BreakdownRows
               data={item.data}
               currency={item.currency}
               stockDetails={item.stockDetails}
               limit={PREVIEW_COUNT}
             />
-            {item.data.length > PREVIEW_COUNT && (
+            {item.data.filter(([, value]) => value !== 0).length > PREVIEW_COUNT && (
               <Button
                 aria-label={`${item.title}: daha fazla`}
                 onClick={() => {
@@ -279,7 +285,7 @@ export function Breakdown({ series }: { series: Series[] }) {
                   setOpen(true);
                 }}
               >
-                Daha fazla ({item.data.length - PREVIEW_COUNT})
+                Daha fazla ({item.data.filter(([, value]) => value !== 0).length - PREVIEW_COUNT})
               </Button>
             )}
           </Paper>
@@ -336,6 +342,7 @@ export function FilterBar({
   children,
   singleRow = false,
   showPeriod = true,
+  advanced = false,
 }: {
   query: string;
   setQuery: (value: string) => void;
@@ -344,12 +351,15 @@ export function FilterBar({
   children?: ReactNode;
   singleRow?: boolean;
   showPeriod?: boolean;
+  advanced?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { period, setPeriod } = usePeriod();
   const count = active + Number(Boolean(query)) + Number(showPeriod && Boolean(period));
   return (
-    <div className={'bom-filters' + (singleRow ? ' bom-filters-single' : '')}>
+    <div
+      className={'bom-filters' + (singleRow ? ' bom-filters-single' : '') + (advanced ? ' bom-filters-advanced' : '')}
+    >
       <input
         aria-label="Listede ara"
         placeholder="Listede ara"

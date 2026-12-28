@@ -39,7 +39,7 @@ import yup from '@validation';
 import * as fields from 'src/components/common/Form/schemas/_common';
 import { SchemaInputType } from 'src/components/common/Form/enums';
 import { FilterBar, Summary, Workspace, group, matchesSearch, usePeriod } from 'src/components/Workspace';
-import { RecordActions, RecordTable } from 'src/components/shared/RecordTable';
+import { RecordActions, RecordTable, RowActionMenu } from 'src/components/shared/RecordTable';
 import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
 import { deleteRecords } from 'src/services/deleteService';
 import { breedingService, BatchAction, MovementInput } from 'src/services/breedingService';
@@ -178,7 +178,17 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
       const { tanks, stocks, published } = inventory;
       const planned = published ? new Set(published.plan.tanks.map((t) => t.id)) : undefined;
       const availableTanks = tanks.filter((t) => t.isActive && (!planned || planned.has(t.id!)));
-      setData({ pairs, batches: batchPage.rows, events, tanks, availableTanks, openBatches, fishes, stocks, taskStates });
+      setData({
+        pairs,
+        batches: batchPage.rows,
+        events,
+        tanks,
+        availableTanks,
+        openBatches,
+        fishes,
+        stocks,
+        taskStates,
+      });
       setError('');
     } catch (e) {
       if (request === generation.current) setError(e instanceof Error ? e.message : 'Üretim kayıtları yüklenemedi.');
@@ -234,10 +244,15 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
     setEditor(null);
   }, [view, navState?.pairCode]);
   const tankName = (id?: string | null, slot?: string) =>
-    id ? locationName(data.tanks.find((t) => t.id === id), slot) : 'Atanmadı';
+    id
+      ? locationName(
+          data.tanks.find((t) => t.id === id),
+          slot,
+        )
+      : 'Atanmadı';
   const pairTankName = (p: BreedingPair) => tankName(p.tankId, p.sectionId);
-  const sourceName = (b: FryBatch) => b.sourceTankLabel ||
-    (b.sourceBatchIds?.length ? 'Karışık / bilinmiyor' : 'Bilinmiyor');
+  const sourceName = (b: FryBatch) =>
+    b.sourceTankLabel || (b.sourceBatchIds?.length ? 'Karışık / bilinmiyor' : 'Bilinmiyor');
   const routeName = (b: FryBatch) => sourceName(b) + ' → ' + tankName(b.tankId, b.sectionId);
   const taskLocation = (t: ProductionTask) => {
     const b = data.batches.find((b) => b.id === t.batchId);
@@ -260,13 +275,26 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
         (!status || (p.isActive ? 'active' : 'inactive') === status) &&
         matchesPairTank(p, tankFilter),
     )
-    .sort((a, b) => Number(!a.tankId) - Number(!b.tankId) || pairTankName(a).localeCompare(pairTankName(b), 'tr', { numeric: true }) || a.pairCode.localeCompare(b.pairCode, 'tr', { numeric: true }));
+    .sort(
+      (a, b) =>
+        Number(!a.tankId) - Number(!b.tankId) ||
+        pairTankName(a).localeCompare(pairTankName(b), 'tr', { numeric: true }) ||
+        a.pairCode.localeCompare(b.pairCode, 'tr', { numeric: true }),
+    );
   const batches = data.batches
     .filter(
       (b) =>
         b.schemaVersion === 1 &&
         inPeriod(b.eggCollectedOn || b.intakeOn, period) &&
-        matchesSearch(query, b.pairCode, b.fishTypeName, b.id, sourceName(b), tankName(b.tankId, b.sectionId), routeName(b)) &&
+        matchesSearch(
+          query,
+          b.pairCode,
+          b.fishTypeName,
+          b.id,
+          sourceName(b),
+          tankName(b.tankId, b.sectionId),
+          routeName(b),
+        ) &&
         (!status || b.stage === status),
     )
     .sort((a, b) => (b.eggCollectedOn || b.intakeOn || '').localeCompare(a.eggCollectedOn || a.intakeOn || ''));
@@ -454,9 +482,13 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                         {label}
                       </option>
                     )),
-                    <option key="legacy" value="legacy">
-                      Eski yavrulama kayıtları ({legacyEvents})
-                    </option>,
+                    ...(legacyEvents
+                      ? [
+                          <option key="legacy" value="legacy">
+                            Eski yavrulama kayıtları ({legacyEvents})
+                          </option>,
+                        ]
+                      : []),
                   ]}
             </select>
             {(view === 'pairs' || legacyOnly) && (
@@ -518,21 +550,21 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                 group(
                   'Serbest yüzüş gözlenen yumurtalar',
                   pairs.filter((p) => !isTrial(p)),
-                  (p) => p.pairCode,
+                  (p) => pairTankName(p) + ' · ' + p.pairCode,
                   (p) => pairPerformance(p.id, data.batches, period, p).swimming,
                   false,
                 ),
                 group(
                   'Büyütmeye çıkan · net',
                   pairs.filter((p) => !isTrial(p)),
-                  (p) => p.pairCode,
+                  (p) => pairTankName(p) + ' · ' + p.pairCode,
                   (p) => pairPerformance(p.id, data.batches, period, p).exact,
                   false,
                 ),
                 group(
                   'Büyütmeye çıkan · tahmini',
                   pairs.filter((p) => !isTrial(p)),
-                  (p) => p.pairCode,
+                  (p) => pairTankName(p) + ' · ' + p.pairCode,
                   (p) => pairPerformance(p.id, data.batches, period, p).estimated,
                   false,
                 ),
@@ -615,9 +647,9 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                   <Add />
                 </IconButton>
                 {p.isActive && (!p.trialStartedOn || isTrial(p)) && (
-                  <Button size="small" onClick={() => setTrialPair(p)}>
-                    {isTrial(p) ? 'Üretime al' : 'Deneme başlat'}
-                  </Button>
+                  <RowActionMenu
+                    items={[{ label: isTrial(p) ? 'Üretime al' : 'Deneme başlat', onClick: () => setTrialPair(p) }]}
+                  />
                 )}
                 <RecordActions
                   edit={() => open('pair', p)}
@@ -629,7 +661,10 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
             bulk={{ ...pairDelete, reason: pairReason }}
             detail={(p) => (
               <>
-                <p>Çift kodu: {p.pairCode}{p.notes ? ' · ' + p.notes : ''}</p>
+                <p>
+                  Çift kodu: {p.pairCode}
+                  {p.notes ? ' · ' + p.notes : ''}
+                </p>
                 {p.trialStartedOn && (
                   <p>
                     Deneme: {displayDate(p.trialStartedOn)}
@@ -787,7 +822,10 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
             bulk={{ ...batchDelete, reason: batchReason }}
             detail={(b) => (
               <>
-                <p>Çift kodu: {b.pairCode}{b.notes ? ' · ' + b.notes : ''}</p>
+                <p>
+                  Çift kodu: {b.pairCode}
+                  {b.notes ? ' · ' + b.notes : ''}
+                </p>
                 {effectiveFirstCheck(b) && (
                   <p>
                     {b.parentBatchId ? 'Kaynak partinin ilk kontrolü' : 'İlk kontrol'} ·{' '}
@@ -1208,7 +1246,12 @@ function BreedingEditor({
               ? 'Çifti düzenle'
               : 'Yeni çift'
             : mode === 'spawn'
-              ? (pair!.tankId ? locationName(data.tanks.find((t) => t.id === pair!.tankId), pair!.sectionId) : 'Tanka atanmamış çift') + ' · Yumurta aldım'
+              ? (pair!.tankId
+                  ? locationName(
+                      data.tanks.find((t) => t.id === pair!.tankId),
+                      pair!.sectionId,
+                    )
+                  : 'Tanka atanmamış çift') + ' · Yumurta aldım'
               : 'Yavru partisi işlemi'}
       </DialogTitle>
       <DialogContent>
@@ -1220,7 +1263,14 @@ function BreedingEditor({
         {batch && (
           <>
             <p>
-              {batch.sourceTankLabel || 'Kaynak bilinmiyor'} → {batch.tankId ? locationName(data.tanks.find((t) => t.id === batch.tankId), batch.sectionId) : 'Atanmadı'} · {batch.fishTypeName} · {batchCount(batch)}
+              {batch.sourceTankLabel || 'Kaynak bilinmiyor'} →{' '}
+              {batch.tankId
+                ? locationName(
+                    data.tanks.find((t) => t.id === batch.tankId),
+                    batch.sectionId,
+                  )
+                : 'Atanmadı'}{' '}
+              · {batch.fishTypeName} · {batchCount(batch)}
             </p>
             {mode === 'count' && !batch.freeSwimmingOn && (
               <small>Serbest yüzüş tarihi bilinmiyorsa boş kalabilir; sayımı kaydedebilirsin.</small>
@@ -1441,7 +1491,12 @@ function BatchHistory({ batch, tanks }: { batch: FryBatch; tanks: Tank[] }) {
             {m.previousCheckpoint &&
               m.correctedCheckpoint &&
               ` · önce ${batchCount(m.previousCheckpoint)} → sonra ${batchCount(m.correctedCheckpoint)}`}
-            {m.tankId && ' · ' + locationName(tanks.find((t) => t.id === m.tankId), m.sectionId)}
+            {m.tankId &&
+              ' · ' +
+                locationName(
+                  tanks.find((t) => t.id === m.tankId),
+                  m.sectionId,
+                )}
             {m.timingWarning && ' · Tarih sırası kontrol edilmeli'}
             {m.note && ' · ' + m.note}
           </p>
@@ -1449,4 +1504,3 @@ function BatchHistory({ batch, tanks }: { batch: FryBatch; tanks: Tank[] }) {
     </>
   );
 }
-

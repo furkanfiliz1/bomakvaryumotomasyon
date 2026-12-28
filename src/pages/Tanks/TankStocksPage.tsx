@@ -16,6 +16,8 @@ import { recount } from '../../services/stockMovementService';
 import { watchInventory } from '../../services/tankService';
 import {
   locations,
+  partitions,
+  locationName,
   destination,
   stockLabel,
   portion,
@@ -24,10 +26,11 @@ import {
   gradeLabel,
 } from '../../utils/partitions';
 import { formatTurkishCurrency as currency } from 'src/utils/currency';
-import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
+import { RecordTable, RecordActions, RowActionMenu, RowAction } from 'src/components/shared/RecordTable';
 import { displayDate } from 'src/utils/reportPeriod';
-import { Workspace, FilterBar, matchesSearch, usePeriod, group, Summary } from 'src/components/Workspace';
-import { inPeriod } from 'src/utils/reportPeriod';
+import { Workspace, FilterBar, matchesSearch, group, Summary } from 'src/components/Workspace';
+import { countAlerts } from '../../utils/dashboardAlerts';
+import { pendingLegacyTanks, stockListState } from '../../utils/stockListPresentation';
 import { useQuickEntry } from '../../hooks/useQuickEntry';
 import { useState, useEffect } from 'react';
 import {
@@ -46,6 +49,7 @@ import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import { fishService } from '../../services/fishService';
 import { Tank, TankStock } from '../../types/tank';
+import type { Published } from '../../types/layout';
 import { Fish } from '../../types/fish';
 import { useNotice } from '@components';
 import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
@@ -58,6 +62,7 @@ const TankStocksPage = () => {
   const navigate = useNavigate();
   const openedAlert = useRef('');
   const [inventoryReady, setInventoryReady] = useState(false);
+  const [published, setPublished] = useState<Published>();
 
   const [tanks, setTanks] = useState<Tank[]>([]);
   const [archiveTanks, setArchiveTanks] = useState<Tank[]>([]);
@@ -80,7 +85,8 @@ const TankStocksPage = () => {
   useEffect(
     () =>
       watchInventory(
-        ({ tanks, stocks, archivedStocks }) => {
+        ({ tanks, stocks, archivedStocks, published }) => {
+          setPublished(published);
           setArchiveTanks(tanks.filter((t) => t.archived));
           setArchiveStocks(archivedStocks || []);
           setTanks(tanks.filter((t) => t.isActive));
@@ -247,20 +253,55 @@ const TankStocksPage = () => {
   };
 
   const [query, setQuery] = useState('');
-  const { period } = usePeriod();
   const [fish, setFish] = useState('');
   const [size, setSize] = useState('');
   const [precision, setPrecision] = useState('');
   const [category, setCategory] = useState('');
+  const [purposeFilter, setPurposeFilter] = useState('');
+  const [originFilter, setOriginFilter] = useState('');
+  const [stockState, setStockState] = useState('');
+  const [roomFilter, setRoomFilter] = useState('');
   const sizeText = stockLabel;
+  const sourceKind = (x: TankStock) => (x.origin === 'purchase' || x.unitCost ? 'purchase' : 'own');
+  const needsCount = new Set(countAlerts(tankStocks).rows);
+  const [filterTank, filterSection] = selectedTankId.split('|');
+  const tankOptions = tanks
+    .flatMap((t) => {
+      if (!t.id) return [];
+      const parts = partitions(t);
+      const names = parts.map((p) => locationName(t, p.id));
+      return [
+        { id: t.id, name: parts.length > 1 ? names[0] + '–' + names[names.length - 1] + ' (tüm bölümler)' : names[0] },
+        ...(parts.length > 1 ? parts.map((p, i) => ({ id: t.id + '|' + p.id, name: names[i] })) : []),
+      ];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
+  const rackRooms = new Map(published?.plan.racks.map((r) => [r.id, r.roomId]));
+  const tankRooms = new Map(published?.plan.tanks.map((t) => [t.id, rackRooms.get(t.rackId)]));
+  const roomOptions = (published?.plan.rooms || []).map((r) => ({
+    id: r.id,
+    name: [published?.plan.floors?.find((f) => f.id === r.floorId)?.name, r.name].filter(Boolean).join(' / '),
+  }));
+  const pendingLegacyCount = pendingLegacyTanks(archiveTanks, archiveStocks).length;
   const filteredStocks = tankStocks.filter(
     (x) =>
-      inPeriod(x.lastUpdated, period) &&
-      (!selectedTankId || x.tankId === selectedTankId) &&
+      (!roomFilter || tankRooms.get(x.tankId) === roomFilter) &&
+      (!filterTank || x.tankId === filterTank) &&
+      (!filterSection ||
+        resolveSection(
+          tanks.find((t) => t.id === x.tankId),
+          x.sectionId,
+        )?.id === filterSection) &&
+      (!purposeFilter || stockPurpose(x) === purposeFilter) &&
+      (!originFilter || sourceKind(x) === originFilter) &&
+      (!stockState || stockListState(x) === stockState) &&
       (!fish || x.fishTypeId === fish) &&
       (!category || x.categoryName === category) &&
       (!size || (size.startsWith('grade:') ? x.grade === size.slice(6) : !x.grade && (x.size || 'medium') === size)) &&
-      (!precision || (x.unknown ? 'unknown' : x.estimated ? 'estimated' : 'exact') === precision) &&
+      (!precision ||
+        (precision === 'needs-count'
+          ? needsCount.has(x)
+          : (x.unknown ? 'unknown' : x.estimated ? 'estimated' : 'exact') === precision)) &&
       matchesSearch(
         query,
         x.tankName,
@@ -297,43 +338,33 @@ const TankStocksPage = () => {
     );
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
-      <Box display="flex" justifyContent="flex-end" mb={1}>
-        <Button variant="outlined" onClick={() => setLegacyView(true)}>
-          Eski stoklar ve tanklar (
-          {
-            archiveTanks.filter(
-              (t) => !t.legacyClosed || archiveStocks.some((s) => s.tankId === t.id && (s.quantity !== 0 || s.unknown)),
-            ).length
-          }
-          )
-        </Button>
-      </Box>
+      {pendingLegacyCount > 0 && (
+        <Box display="flex" justifyContent="flex-end" mb={1}>
+          <Button variant="outlined" onClick={() => setLegacyView(true)}>
+            Eski stoklar ve tanklar ({pendingLegacyCount})
+          </Button>
+        </Box>
+      )}
       <Workspace
         title="Stok yönetimi"
-        label="Son güncelleme"
+        label="Güncel envanter"
+        showPeriod={false}
         count={filteredStocks.length}
         loading={loading}
         series={[
           stockSpeciesSeries('Türlere göre net adet', exact),
           stockSpeciesSeries('Türlere göre tahmini adet', estimates),
           group(
-            'Tanklara göre net adet',
+            'Kullanım amacı · net adet',
             exact,
-            (x) => x.tankName,
+            (x) => purposeLabels[stockPurpose(x)],
             (x) => x.quantity,
             false,
           ),
           group(
-            'Tanklara göre tahmini adet',
+            'Kullanım amacı · tahmini adet',
             estimates,
-            (x) => x.tankName,
-            (x) => x.quantity,
-            false,
-          ),
-          group(
-            'Boy ve sayım türü',
-            filteredStocks,
-            (x) => sizeText(x) + (x.estimated ? ' · Tahmini' : ' · Net'),
+            (x) => purposeLabels[stockPurpose(x)],
             (x) => x.quantity,
             false,
           ),
@@ -350,65 +381,128 @@ const TankStocksPage = () => {
             items={[
               ['Net adet', quantity(exact)],
               ['Tahmini adet', '≈ ' + quantity(estimates)],
-              ['Net stok değeri', currency(exact.reduce((n, x) => n + x.quantity * (x.unitCost || 0), 0))],
+              ['Net alış maliyeti', currency(exact.reduce((n, x) => n + x.quantity * (x.unitCost || 0), 0))],
+              ['Sayım gereken grup', filteredStocks.filter((x) => needsCount.has(x)).length],
               ['Balık ölümü', filteredStocks.reduce((n, x) => n + (x.deathCount || 0), 0)],
-              ['Ölüm zararı', currency(filteredStocks.reduce((n, x) => n + (x.totalDeathLoss || 0), 0))],
+              ['Kayıp alış maliyeti', currency(filteredStocks.reduce((n, x) => n + (x.totalDeathLoss || 0), 0))],
             ]}
           />
         }
         filters={
           <FilterBar
+            advanced
+            showPeriod={false}
             query={query}
             setQuery={setQuery}
-            active={[selectedTankId, fish, category, size, precision].filter(Boolean).length}
+            active={
+              [
+                selectedTankId,
+                fish,
+                category,
+                size,
+                precision,
+                purposeFilter,
+                originFilter,
+                stockState,
+                roomFilter,
+              ].filter(Boolean).length
+            }
             clear={() => {
               setSelectedTankId('');
               setFish('');
               setCategory('');
               setSize('');
               setPrecision('');
+              setPurposeFilter('');
+              setOriginFilter('');
+              setStockState('');
+              setRoomFilter('');
             }}
           >
+            {roomOptions.length > 0 && (
+              <SearchSelect
+                compact
+                label="Kat / oda"
+                options={roomOptions}
+                value={roomFilter}
+                onChange={setRoomFilter}
+              />
+            )}
             <SearchSelect
-              label="Tank ara"
-              options={tanks.map((t) => ({
-                id: t.id!,
-                name: t.code + ' · ' + t.name,
-              }))}
+              compact
+              label="Tank / bölüm"
+              options={tankOptions}
               value={selectedTankId}
               onChange={setSelectedTankId}
             />
-            <select aria-label="Kategori" value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">Kategori</option>
-              {[...new Set(tankStocks.map((x) => x.categoryName).filter(Boolean))].map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-            <select aria-label="Balık türü" value={fish} onChange={(e) => setFish(e.target.value)}>
-              <option value="">Balık türü</option>
-              {fishes.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Boy" value={size} onChange={(e) => setSize(e.target.value)}>
-              <option value="">Boy grubu</option>
-              {grades.map((g) => (
-                <option key={g} value={'grade:' + g}>
-                  {gradeLabel(g)}
-                </option>
-              ))}
-              <option value="small">Küçük (eski)</option>
-              <option value="medium">Orta (eski)</option>
-              <option value="large">Büyük (eski)</option>
-            </select>
-            <select aria-label="Sayım" value={precision} onChange={(e) => setPrecision(e.target.value)}>
-              <option value="">Sayım</option>
-              <option value="exact">Net</option>
-              <option value="estimated">Tahmini</option>
-              <option value="unknown">Sayılmadı</option>
-            </select>
+            <SearchSelect
+              compact
+              label="Kategori"
+              value={category}
+              onChange={setCategory}
+              options={[...new Set(tankStocks.map((x) => x.categoryName || '').filter(Boolean))].map((name) => ({
+                id: name,
+                name,
+              }))}
+            />
+            <SearchSelect
+              compact
+              label="Balık türü"
+              value={fish}
+              onChange={setFish}
+              options={fishes.filter((f) => f.id).map((f) => ({ id: f.id!, name: f.name }))}
+            />
+            <SearchSelect
+              compact
+              label="Boy grubu"
+              value={size}
+              onChange={setSize}
+              options={[
+                ...grades.map((g) => ({ id: 'grade:' + g, name: gradeLabel(g) })),
+                { id: 'small', name: 'Küçük (eski)' },
+                { id: 'medium', name: 'Orta (eski)' },
+                { id: 'large', name: 'Büyük (eski)' },
+              ]}
+            />
+            <SearchSelect
+              compact
+              label="Sayım"
+              value={precision}
+              onChange={setPrecision}
+              options={[
+                { id: 'exact', name: 'Net' },
+                { id: 'estimated', name: 'Tahmini' },
+                { id: 'unknown', name: 'Sayılmadı' },
+                { id: 'needs-count', name: 'Sayım gerekli' },
+              ]}
+            />
+            <SearchSelect
+              compact
+              label="Kullanım amacı"
+              value={purposeFilter}
+              onChange={setPurposeFilter}
+              options={Object.entries(purposeLabels).map(([id, name]) => ({ id, name }))}
+            />
+            <SearchSelect
+              compact
+              label="Kaynak"
+              value={originFilter}
+              onChange={setOriginFilter}
+              options={[
+                { id: 'own', name: 'Üretim' },
+                { id: 'purchase', name: 'Alış' },
+              ]}
+            />
+            <SearchSelect
+              compact
+              label="Stok durumu"
+              value={stockState}
+              onChange={setStockState}
+              options={[
+                { id: 'present', name: 'Mevcut / sayılmamış' },
+                { id: 'zero', name: 'Sıfır adet' },
+              ]}
+            />
           </FilterBar>
         }
         action={
@@ -425,9 +519,7 @@ const TankStocksPage = () => {
               (x) => (
                 <>
                   {x.tankName}
-                  <small>
-                    {tanks.find((t) => t.id === x.tankId)?.code} · {displayDate(x.lastUpdated)}
-                  </small>
+                  <small className="bom-nowrap">{displayDate(x.lastUpdated)}</small>
                 </>
               ),
               (x) => x.tankName,
@@ -447,107 +539,72 @@ const TankStocksPage = () => {
             [
               'Adet',
               (x) => (
-                <b>
+                <b className="bom-nowrap">
                   {portion(x)}
-                  <small>{x.unknown ? 'Sayılmadı' : x.estimated ? 'Tahmini' : 'Net'}</small>
+                  {!x.unknown && <small>{x.estimated ? 'Tahmini' : 'Net'}</small>}
                 </b>
               ),
               (x) => x.quantity,
             ],
-            ['Birim maliyet', (x) => (x.unitCost === 0 ? 'Kendi üretim' : currency(x.unitCost)), (x) => x.unitCost],
-            ['Toplam maliyet', (x) => currency(x.totalCost || x.quantity * (x.unitCost || 0)), (x) => x.totalCost],
+            ['Birim alış', (x) => (x.unitCost === 0 ? 'Kendi üretim' : currency(x.unitCost)), (x) => x.unitCost],
+            ['Toplam alış', (x) => currency(x.totalCost || x.quantity * (x.unitCost || 0)), (x) => x.totalCost],
             ['Kullanım amacı', (x) => purposeLabels[stockPurpose(x)]],
             [
-              'Tahmini fiyat',
+              'Satış fiyatı (tahmini)',
               (x) => (includedInSaleValue(x) ? currency(x.estimatedPrice) : 'Hesap dışı'),
               (x) => (includedInSaleValue(x) ? x.estimatedPrice : 0),
             ],
             ['Ölüm', (x) => x.deathCount || 0, (x) => x.deathCount],
-            ['Zarar', (x) => currency(x.totalDeathLoss), (x) => x.totalDeathLoss],
+            ['Kayıp maliyeti', (x) => currency(x.totalDeathLoss), (x) => x.totalDeathLoss],
           ]}
-          actions={(x) => (
-            <>
-              <RecordActions
-                edit={() => handleOpenEditDialog(x)}
-                remove={x.quantity > 0 || x.unknown ? undefined : () => bulkDelete.remove([x])}
-                removeReason={x.quantity > 0 || x.unknown ? undefined : deleteReason(x)}
-              />
-              {(x.quantity > 0 || x.unknown) && (
-                <Button
-                  size="small"
-                  color="error"
-                  onClick={() => {
-                    const target = tanks.find((t) => t.id === x.tankId);
-                    const part = resolveSection(target, x.sectionId);
-                    if (target && part)
-                      setTask({
-                        kind: 'remove',
-                        target,
-                        source: x,
-                        slot: part.id,
-                        width: 1,
-                      });
-                  }}
-                >
-                  Stoku kaldır
-                </Button>
-              )}
-              {(x.quantity > 0 || x.unknown) && (
-                <Button
-                  size="small"
-                  onClick={() => {
-                    const target = tanks.find((t) => t.id === x.tankId);
-                    const part = resolveSection(target, x.sectionId);
-                    if (target && part)
-                      setTask({
-                        kind: 'add',
-                        target,
-                        source: x,
-                        slot: part.id,
-                        width: 1,
-                      });
-                  }}
-                >
-                  Kopyala
-                </Button>
-              )}
-              {!x.unknown && x.quantity > 0 && (
-                <>
+          actions={(x) => {
+            const target = tanks.find((t) => t.id === x.tankId);
+            const part = resolveSection(target, x.sectionId);
+            const present = x.quantity > 0 || x.unknown;
+            const canSell = !x.unknown && x.quantity > 0;
+            const openTask = (kind: 'remove' | 'add' | 'regrade' | 'move') => {
+              if (target && part) setTask({ kind, target, source: x, slot: part.id, width: 1 });
+            };
+            const items: RowAction[] = [
+              ...(present ? [{ label: 'Kopyala', onClick: () => openTask('add'), disabled: !target || !part }] : []),
+              ...(canSell
+                ? [
+                    { label: 'Boy değiştir', onClick: () => openTask('regrade'), disabled: !target || !part },
+                    { label: 'Taşı', onClick: () => openTask('move'), disabled: !target || !part },
+                  ]
+                : []),
+              { label: 'Kullanım amacı', onClick: () => setPurposeStock(x) },
+              ...(present
+                ? [
+                    {
+                      label: 'Stoku kaldır',
+                      onClick: () => openTask('remove'),
+                      danger: true,
+                      disabled: !target || !part,
+                    },
+                  ]
+                : []),
+            ];
+            return (
+              <>
+                <RecordActions
+                  edit={() => handleOpenEditDialog(x)}
+                  remove={present ? undefined : () => bulkDelete.remove([x])}
+                  removeReason={present ? undefined : deleteReason(x)}
+                />
+                {canSell && (
                   <Button
                     size="small"
                     disabled={!x.id || x.quantity <= cart.reserved(x.id)}
                     onClick={() => cart.openStock(x.id!)}
                   >
-                    Sat
-                    {cart.reserved(x.id || '') > 0 ? ' · Sepette ' + cart.reserved(x.id || '') : ''}
+                    Sat{cart.reserved(x.id || '') > 0 ? ' · Sepette ' + cart.reserved(x.id || '') : ''}
                   </Button>
-                  {(['regrade', 'move'] as const).map((kind) => (
-                    <Button
-                      key={kind}
-                      size="small"
-                      onClick={() => {
-                        const target = tanks.find((t) => t.id === x.tankId);
-                        const part = resolveSection(target, x.sectionId);
-                        if (target && part)
-                          setTask({
-                            kind,
-                            target,
-                            source: x,
-                            slot: part.id,
-                            width: 1,
-                          });
-                      }}
-                    >
-                      {kind === 'regrade' ? 'Boy değiştir' : 'Taşı'}
-                    </Button>
-                  ))}
-                </>
-              )}
-              <Button size="small" onClick={() => setPurposeStock(x)}>
-                Kullanım amacı
-              </Button>
-            </>
-          )}
+                )}
+                <RowActionMenu items={items} />
+              </>
+            );
+          }}
           bulk={{ ...bulkDelete, reason: deleteReason }}
         />
         {purposeStock && (
