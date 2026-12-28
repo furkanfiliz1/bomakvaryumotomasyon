@@ -2,20 +2,19 @@ import { useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import SearchSelect from '../../components/shared/SearchSelect';
 import { breedingService } from '../../services/breedingService';
-import { destination, locations } from '../../utils/partitions';
+import { destination } from '../../utils/partitions';
 import type { Fish } from '../../types/fish';
-import type { Tank } from '../../types/tank';
 import type { CountKind } from '../../types/breeding';
 
 type Row = { id: string; fishTypeId: string; countKind: CountKind; quantity: string };
 const fresh = (): Row => ({ id: breedingService.newId(), fishTypeId: '', countKind: 'unknown', quantity: '' });
 export function UnassignedFryDialog({
-  tanks,
+  tankOptions,
   fishes,
   close,
   done,
 }: {
-  tanks: Tank[];
+  tankOptions: { id: string; name: string }[];
   fishes: Fish[];
   close: () => void;
   done: () => void;
@@ -95,7 +94,7 @@ export function UnassignedFryDialog({
             </Box>
             <SearchSelect
               label="Tank / kuluçka alanı (isteğe bağlı)"
-              options={locations(tanks)}
+              options={tankOptions}
               value={target}
               onChange={setTarget}
             />
@@ -181,3 +180,4 @@ export function UnassignedFryDialog({
     </Dialog>
   );
 }
+

@@ -402,3 +402,44 @@ test('out-of-order count is recorded without inventing a swimming date', async (
   assert.equal(state['fryBatches/b'].freeSwimmingOn, null);
   assert.equal(state['fryMovements/old-count'].timingWarning, true);
 });
+
+
+test('seven independent egg records can share one destination and keep original parent tank after changes', async () => {
+  const { service, state, input, move } = harness();
+  state['breedingPairs/p'].tankId = 't';
+  state['breedingPairs/p'].sectionId = 'main';
+  state['tanks/t'].name = 'D2';
+  state['tanks/u'].name = 'YT18';
+  for (let i = 0; i < 7; i++) {
+    await service.startBatch('egg-' + i, { ...input, tankId: 'u', countKind: 'unknown', quantity: null });
+    assert.equal(state['fryBatches/egg-' + i].sourceTankLabel, 'D2');
+    assert.equal(state['fryBatches/egg-' + i].tankId, 'u');
+    assert.equal(state['fryBatches/egg-' + i].eggQuantity, null);
+  }
+  state['breedingPairs/p'].tankId = 'u';
+  state['tanks/t'].name = 'D99';
+  await move('egg-0', 'move-0', 'transfer', { tankId: 't' });
+  assert.equal(state['fryBatches/egg-0'].sourceTankLabel, 'D2');
+  assert.equal(state['spawnEvents/egg-0'].sourceTankId, 't');
+  assert.equal(state['fryMovements/move-0'].sectionId, 'main');
+});
+test('fry tank preferences and empty destinations are prioritized without excluding occupied tanks', async () => {
+  const { load } = isolatedStore();
+  const { fryTankOptions, isFryTank } = load('src/utils/partitions.ts');
+  const tanks = [
+    { id: 'adult', name: 'D2', isActive: true },
+    { id: 'yt', name: 'YT18', isActive: true },
+    { id: 'large', name: 'FF20', isActive: true, fryTankPreferences: { main: true } },
+    { id: 'free', name: 'FF21', isActive: true },
+  ];
+  const batches = Array.from({ length: 7 }, () => ({ tankId: 'large', stage: 'eggs' }));
+  const options = fryTankOptions(tanks, [], [{ tankId: 'adult', isActive: true }], batches);
+  assert.deepEqual(Array.from(options, (o) => o.id), ['yt|main','free|main','large|main','adult|main']);
+  assert.match(options[2].name, /7 parti/);
+  assert.equal(isFryTank({ ...tanks[1], fryTankPreferences: { main: false } }), false);
+  const { service, state, tanks: tankService } = harness();
+  await tankService.setFryTankPreference('t', 'main', true);
+  assert.equal(state['tanks/t'].fryTankPreferences.main, true);
+  assert.equal(state['breedingPairs/p'].pairCode, '18');
+  assert.ok(service);
+});

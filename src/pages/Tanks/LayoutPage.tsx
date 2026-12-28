@@ -107,7 +107,7 @@ export default function LayoutPage() {
   const key = 'bom-layout-draft-' + encodeURIComponent(author);
   const navigate = useNavigate(),
     location = useLocation();
-  const initial = useRef(location.state?.tank as string | undefined);
+  const initial = useRef({ tank: location.state?.tank as string | undefined, slot: location.state?.slot as string | undefined });
   const viewportMemory = useRef(new Map<string, CanvasViewport>());
   const sceneMemory = useRef(new Map<string, CameraState>());
   const [sceneExpanded, setSceneExpanded] = useState(false);
@@ -278,7 +278,11 @@ export default function LayoutPage() {
         setVersion(draft?.version || 0);
         setDirty(!samePlan(model, publishedPlan.current));
         setSaved(!!usable && usable === draft);
-        setSel(focus(model, initial.current));
+        const requested = initial.current;
+        if (requested.tank && !model.tanks.some((t) => t.id === requested.tank)) {
+          setError('Bu akvaryum açık planda bulunamadı. Güncel yerleşimi kontrol edin.');
+        }
+        setSel(focus(model, requested.tank, undefined, requested.slot));
         setReady(true);
       })
       .catch(report);
@@ -2160,3 +2164,4 @@ export default function LayoutPage() {
     </div>
   );
 }
+

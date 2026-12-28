@@ -1,7 +1,7 @@
 import { db } from '../config/firebase';
 import { collection, doc, getDocs, onSnapshot, runTransaction, Timestamp, DocumentData } from 'firebase/firestore';
 import type { Tank, TankFormData, TankStock } from '../types/tank';
-import { currentRef, newId } from './layoutService';
+import { activeTank, currentRef, newId } from './layoutService';
 import { sectionName, resolveSection } from '../utils/partitions';
 import type { Published } from '../types/layout';
 
@@ -122,6 +122,31 @@ export function watchInventory(ready: (value: InventoryView) => void, failed: (e
   return () => stop.forEach((f) => f());
 }
 export const tankService = {
+  async setFryTankPreference(id: string, slot: string, enabled: boolean) {
+    await runTransaction(db, async (tx) => {
+      const tank = await activeTank(tx, id, slot);
+      const part = resolveSection(tank, slot)!;
+      tx.update(doc(db, 'tanks', id), {
+        fryTankPreferences: { ...tank.fryTankPreferences, [part.id]: enabled },
+        updatedAt: Timestamp.now(),
+      });
+    });
+  },
+  async getInventoryView(): Promise<InventoryView> {
+    const [settings, list, rows, fishes, categories] = await Promise.all(
+      ['aquariumLayouts', 'tanks', 'tankStocks', 'fishes', 'fishCategories'].map((name) =>
+        getDocs(collection(db, name)),
+      ),
+    );
+    const published = settings.docs.find((d) => d.id === 'current')?.data() as Published | undefined;
+    const tanks = tanksFrom(list.docs, published?.inventoryId);
+    return {
+      published,
+      tanks,
+      stocks: stocksFrom(rows.docs, tanks.map((t) => ({ ...t, isActive: !t.archived })), fishes.docs, categories.docs),
+      archivedStocks: stocksFrom(rows.docs, tanks, fishes.docs, categories.docs, true),
+    };
+  },
   async getAllTanks() {
     const [list, settings] = await Promise.all([
       getDocs(collection(db, 'tanks')),
@@ -208,3 +233,4 @@ export const tankService = {
     });
   },
 };
+

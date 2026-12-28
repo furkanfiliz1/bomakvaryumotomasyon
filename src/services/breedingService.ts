@@ -1,9 +1,9 @@
 import { batchLineage, mergeFryLineage } from '../utils/fryLineage';
 import { grades, stockKey, intakeKey } from '../utils/partitions';
-import type { TankStock } from '../types/tank';
+import type { Tank, TankStock } from '../types/tank';
 import { includedInSaleValue } from '../utils/stockPurpose';
 import { activeTank } from './layoutService';
-import { resolveSection } from '../utils/partitions';
+import { locationName, resolveSection } from '../utils/partitions';
 import {
   collection,
   doc,
@@ -384,7 +384,15 @@ export const breedingService = {
       if (event.exists()) throw new Error('Bu kayıt kimliği zaten kullanılıyor.');
       if (!pair.exists() || !pair.data().isActive) throw new Error('Aktif bir çift seçin.');
       if (!fish.exists()) throw new Error('Yavrunun türünü seçin.');
+      const sourceTankId = pair.data().tankId || null;
+      const sourceSectionId = pair.data().sectionId || 'main';
+      const sourceTank = sourceTankId ? (await tx.get(ref('tanks', sourceTankId))).data() as Tank | undefined : undefined;
+      const source = {
+        sourceTankId, sourceSectionId,
+        sourceTankLabel: sourceTank && resolveSection(sourceTank, sourceSectionId) ? locationName(sourceTank, sourceSectionId) : null,
+      };
       const data: Omit<FryBatch, 'id'> = {
+        ...source,
         schemaVersion: 1,
         trackingVersion: 1,
         pairId: input.pairId,
@@ -409,6 +417,7 @@ export const breedingService = {
         updatedAt: Timestamp.now(),
       };
       tx.set(ref('spawnEvents', id), {
+        ...source,
         schemaVersion: 1,
         pairId: input.pairId,
         eggCollectedOn: input.eggCollectedOn,
@@ -669,6 +678,9 @@ export const breedingService = {
           productionReleased: true,
           pairId: target.pairId === batch.pairId ? target.pairId : null,
           pairCode: target.pairId === batch.pairId ? target.pairCode : 'Karışık',
+          ...(target.sourceTankId && target.sourceTankId === batch.sourceTankId &&
+            target.sourceSectionId === batch.sourceSectionId && target.sourceTankLabel === batch.sourceTankLabel
+            ? {} : { sourceTankId: null, sourceTankLabel: null }),
           eggCollectedOn: [target.eggCollectedOn, batch.eggCollectedOn].sort()[0],
           freeSwimmingOn: swimDates[0] || null,
           eggCollectedThrough: [
@@ -792,7 +804,7 @@ export const breedingService = {
         ...(correcting ? { previousCheckpoint, correctedCheckpoint } : {}),
         ...(n !== undefined ? { quantity: n } : {}),
         ...(input.countKind ? { countKind: input.countKind } : {}),
-        ...(input.tankId ? { tankId: input.tankId } : {}),
+        ...(input.tankId ? { tankId: input.tankId, sectionId: input.sectionId || 'main' } : {}),
         ...(destinationStockId && input.type === 'stock' ? { stockId: destinationStockId } : {}),
         ...(input.targetBatchId ? { targetBatchId: input.targetBatchId } : {}),
         ...(input.type === 'split' ? { childBatchId: operationId } : {}),
@@ -805,3 +817,4 @@ export const breedingService = {
     });
   },
 };
+

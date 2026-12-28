@@ -427,3 +427,14 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Sayım, eksik düzenli gider, boylama, yavru, deneme ve çift inceleme uyarıları aynı yatay şeritte tıklanabilir küçük sayaçlardır. Sıfır sayaç ve boş şerit gizlenir; dar ekranda satır yatay kaydırılır. Bağlantı hataları gizlenmez. Gider kutusu mevcut modalı, sayım/boylama satırı güncel stok kimliği üzerinden mevcut işlem modalını açar; otomatik stok değişimi yoktur. Üretim işi detayları kendi iş takibi ekranına gider.
 - Aylık yumurta ve gelecek ay tahmini sadece Üretim sekmesindedir; uzun açıklamalar bilgi ikonlarına taşınır. Üretim tahmini kuralları, sayım ve gider işlemlerinin mevcut transaction'ları korunur.
 - Yerel 8 odaklı test (4 yeni) başarılı; tam TypeScript, lint ve derleme GitHub Actions tarafından yapılacak. Gerçek fiziksel cihaz ve canlı veriyle işlem yapılmadı. Kullanıcı develop-v2 push onayı verdi.
+
+
+## 28 Aralık · Tank listesi ile gerçek yerleşimin eşleştirilmesi
+- Tanklar varsayılan görünümü yayımlanmış yerleşim ve güncel bölüm numaralarından hesaplanır: fiziksel E kodları ayrı tank sayılmaz, D/FF/FY/YT görünen etiketleri kullanılır. Yerleşim dışında kalan güncel kayıtlar ve eski envanter ayrı filtrelenir; plan dışı tankta Planda aç düğmesi yoktur. Fiziksel kimlik ve bölüm kimliği bağlantıda korunur, kayıtlar değiştirilmez.
+- Kullanım analizi yalnız seçili kapsamı ve gerçek bölümleri sayar; stok (bilinmeyen adet dahil), aktif çift ve açık yavru partisi boş kabul edilmez. Bölmesi belirsiz geçmiş bağlantılar kontrol gerekli sayılır. Silme koruması mevcut eski stok, kapanmış çift/yavru ve hareket referanslarına genişletilir. Hiçbir otomatik silme veya migrasyon yok.
+- Yerel bağımsız tank listesi testleri başarılı; tam regresyon, TypeScript, lint ve test derlemesi GitHub Actions üzerinden doğrulanacaktır. Gerçek canlı kayıtlar okunmadı/değiştirilmedi; kullanıcı develop-v2 gönderimini onayladı.
+
+## 28 Aralık · Tank odaklı üretim ve yavru hedefleri
+- Damızlık listesi ve günlük işlerde güncel tank etiketi öne çıkar, çift kodu detayda ve mevcut aramada korunur. Yeni yumurta kaydında kaynak tank/bölme kimliği ve kayıt anındaki etiketi ayrı saklanır; parti hareketleri hedefi değiştirir ancak kaynağı değiştirmez. Eski kayıtta doğrulanmış kaynak yoksa bilinmiyor gösterilir; çiftin bugünkü konumundan eski kaynak uydurulmaz.
+- Tanklar ekranında bölüm bazında yavru tankı işareti açılır/kapatılır; YT etiketi başlangıçta önerilen yavru tankı sayılır. Boş ve yavru tankları yeni yumurta/parti hedeflerinde önceliklidir. Aynı tankta farklı çiftlerden bağımsız birden fazla parti serbesttir; işaretleme stokları, tank türünü veya mevcut partileri değiştirmez. Hedef listesi gerçek yayımlanmış planla sınırlı, tüm güncel açık partiler üzerinden doluluk hesaplanır.
+- Canlı veri değişikliği yapılmadı. Tam CI ve gerçek cihaz kontrolü ayrıdır. Kullanıcı develop-v2 push onayı verdi.

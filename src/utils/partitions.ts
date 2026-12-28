@@ -53,6 +53,38 @@ export function locations(tanks: Tank[]) {
       })),
     );
 }
+
+export function isFryTank(t: Tank, slot = 'main') {
+  const part = resolveSection(t, slot);
+  const id = part?.id || slot;
+  return t.fryTankPreferences?.[id] ?? /^YT\d/i.test(locationName(t, id));
+}
+
+/** All destinations remain selectable, even if several egg batches already share a tank. */
+export function fryTankOptions(
+  tanks: Tank[],
+  stocks: TankStock[],
+  pairs: import('../types/breeding').BreedingPair[],
+  batches: import('../types/breeding').FryBatch[],
+) {
+  return tanks.filter((t) => t.isActive && t.id).flatMap((t) => partitions(t).map((p) => {
+    const contains = (r: { tankId?: string | null; sectionId?: string }) =>
+      r.tankId === t.id && (!resolveSection(t, r.sectionId) || p.slots.includes(r.sectionId || 'main'));
+    const fry = batches.filter((b) => b.stage !== 'closed' && contains(b)).length;
+    const occupied = stocks.some((s) => contains(s) && (s.quantity > 0 || s.unknown)) ||
+      pairs.some((pair) => pair.isActive && contains(pair));
+    const preferred = isFryTank(t, p.id);
+    const free = !occupied && !fry;
+    const name = locationName(t, p.id);
+    const priority = preferred && free ? 0 : free ? 1 : preferred && !occupied ? 2 : !occupied && fry ? 3 : preferred ? 4 : 5;
+    return { id: t.id + '|' + p.id, name: name + ' · ' + [
+      preferred ? 'Yavru tankı' : '', free ? 'Boş' : '',
+      fry ? fry + ' parti' : '', occupied ? 'Stok/çift var' : '',
+    ].filter(Boolean).join(' · '), priority };
+  })).sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name, 'tr', { numeric: true }))
+    .map(({ id, name }) => ({ id, name }));
+}
+
 export function destination(key: string): Destination {
   const [tankId, sectionId = 'main'] = key.split('|');
   return { tankId, sectionId };
@@ -195,3 +227,4 @@ export async function intakeKey(
   }
   throw Error('Stok sayımları için mutabakat gerekiyor.');
 }
+

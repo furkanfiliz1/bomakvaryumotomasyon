@@ -9,6 +9,7 @@ export interface Tank {
   inventoryId?: string;
   partitions?: Partition[];
   partitionVersion?: number;
+  fryTankPreferences?: Record<string, boolean>;
   archived?: boolean;
   legacyOpen?: boolean; // derived: old manually created tank, eligible for explicit reconciliation
   legacyClosed?: boolean;
@@ -59,3 +60,4 @@ export interface TankStockFormData {
   fishTypeId: string;
   quantity: number;
 }
+

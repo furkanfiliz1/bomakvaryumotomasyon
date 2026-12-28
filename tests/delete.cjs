@@ -104,3 +104,21 @@ test('bulk legacy cleanup removes only standalone history, preserves stock, new 
   assert.equal(state['tankStocks/s'].quantity, 40);
   assert.equal(state['breedingPairs/p'].lastEggCollectedOn, '2026-06-01');
 });
+
+
+test('tank with inactive production, zero stock or prior movement is preserved during cleanup', async () => {
+  const { state, deleteRecords } = harness({
+    'tanks/zero': {},
+    'tanks/past-pair': {},
+    'tanks/past-fry': {},
+    'tanks/moved': {},
+    'tankStocks/zero': { tankId: 'zero', quantity: 0 },
+    'breedingPairs/past': { tankId: 'past-pair', isActive: false },
+    'fryBatches/past': { tankId: 'past-fry', stage: 'closed' },
+    'tankMovements/m': { outputs: [{ tankId: 'moved' }] },
+  });
+  const ids = ['zero', 'past-pair', 'past-fry', 'moved'];
+  const result = await deleteRecords('tank', ids);
+  assert.deepEqual([...result.keys()], ids);
+  assert.ok(ids.every(id => state['tanks/' + id]));
+});

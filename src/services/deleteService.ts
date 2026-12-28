@@ -30,14 +30,21 @@ export async function deleteBlocks(kind: DeleteKind): Promise<Map<string, string
     if (typeof id === 'string' && id && !blocks.has(id)) blocks.set(id, reason);
   };
   if (kind === 'tank') {
-    const [layouts, stocks, pairs, batches, sales, purchases] = await Promise.all(
-      ['aquariumLayouts', 'tankStocks', 'breedingPairs', 'fryBatches', 'sales', 'purchases'].map(read),
+    const [layouts, stocks, pairs, batches, sales, purchases, movements, fryMovements] = await Promise.all(
+      ['aquariumLayouts', 'tankStocks', 'breedingPairs', 'fryBatches', 'sales', 'purchases', 'tankMovements', 'fryMovements'].map(read),
     );
     for (const t of layouts.find((l) => l.id === 'current')?.plan?.tanks || []) block(t.id, 'Yerleşim planında');
-    for (const s of stocks) if (hasFish(s)) block(s.tankId, 'İçinde balık var');
-    for (const p of pairs) if (p.isActive) block(p.tankId, 'Aktif çift var');
-    for (const b of batches) if (b.stage !== 'closed') block(b.tankId, 'Açık yavru partisi var');
+    for (const s of stocks) block(s.tankId, hasFish(s) ? 'İçinde balık var' : 'Stok geçmişi var');
+    for (const p of pairs) block(p.tankId, p.isActive ? 'Aktif çift var' : 'Çift geçmişi var');
+    for (const b of batches) {
+      block(b.tankId, b.stage !== 'closed' ? 'Açık yavru partisi var' : 'Yavru geçmişi var');
+      block(b.sourceTankId, 'Yavru kaynak tankı');
+    }
     for (const i of itemsOf([...sales, ...purchases])) block(i.tankId, 'Satış/alışta geçiyor');
+    for (const m of [...movements, ...fryMovements]) {
+      block(m.tankId, 'Hareket geçmişi var');
+      for (const output of Array.isArray(m.outputs) ? m.outputs : []) block(output?.tankId, 'Hareket geçmişi var');
+    }
   } else if (kind === 'stock') {
     const [stocks, sales, purchases] = await Promise.all(['tankStocks', 'sales', 'purchases'].map(read));
     for (const s of stocks) {
@@ -198,3 +205,4 @@ export async function deleteRecords(kind: DeleteKind, ids: string[]) {
   }
   return failed;
 }
+

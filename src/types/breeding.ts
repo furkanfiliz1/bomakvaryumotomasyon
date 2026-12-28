@@ -56,6 +56,9 @@ export interface FryBatch {
   schemaVersion: 1;
   pairId: string | null;
   sourcePairId?: string;
+  sourceTankId?: string | null;
+  sourceSectionId?: string;
+  sourceTankLabel?: string | null;
   intakeOn?: string;
   intakeKind?: 'incubation' | 'existing';
   sourceEggCollectedOn?: string;
@@ -95,6 +98,9 @@ export interface SpawnEvent {
   pairId?: string;
   eggCollectedOn?: string;
   fryBatchId?: string;
+  sourceTankId?: string | null;
+  sourceSectionId?: string;
+  sourceTankLabel?: string | null;
   createdAt?: Timestamp;
   date?: string | Timestamp;
   quantity?: number;
@@ -124,3 +130,4 @@ export interface ProductionTaskState {
   note: string;
   updatedAt?: Timestamp;
 }
+

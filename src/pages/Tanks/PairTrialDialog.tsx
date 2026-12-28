@@ -5,7 +5,7 @@ import { breedingService } from '../../services/breedingService';
 import { calendarDay } from '../../utils/reportPeriod';
 import { isTrial, trialStatus } from '../../utils/breeding';
 
-export function PairTrialDialog({ pair, close, done }: { pair: BreedingPair; close: () => void; done: () => void }) {
+export function PairTrialDialog({ pair, tankLabel, close, done }: { pair: BreedingPair; tankLabel?: string; close: () => void; done: () => void }) {
   const [date, setDate] = useState(calendarDay(new Date()));
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -14,7 +14,7 @@ export function PairTrialDialog({ pair, close, done }: { pair: BreedingPair; clo
   return (
     <Dialog open fullWidth maxWidth="xs" onClose={busy ? undefined : close}>
       <DialogTitle>
-        {pair.pairCode} · {confirming ? 'Üretime al' : 'Deneme başlat'}
+        {tankLabel || pair.pairCode} · {confirming ? 'Üretime al' : 'Deneme başlat'}
       </DialogTitle>
       <DialogContent sx={{ display: 'grid', gap: 2, pt: '10px !important' }}>
         {confirming ? (
@@ -66,3 +66,4 @@ export function PairTrialDialog({ pair, close, done }: { pair: BreedingPair; clo
     </Dialog>
   );
 }
+
