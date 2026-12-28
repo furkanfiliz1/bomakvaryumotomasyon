@@ -30,7 +30,7 @@ export function tankListRows(
     const planned = !!published && !!placement && tank.inventoryId === published.inventoryId && !tank.archived;
     const scope = tank.archived ? 'archive' : published && !planned ? 'unplaced' : 'current';
     const roomName = placement && rooms.get(racks.get(placement.rackId)?.roomId || '')?.name;
-    function usage(slots?: string[]): TankListRow['usage'] {
+    const usage = (slots?: string[]): TankListRow['usage'] => {
       const matches = (r: { tankId?: string | null; sectionId?: string }) =>
         r.tankId === tankId && (!slots || slots.includes(r.sectionId || 'main'));
       if (stocks.some((s) => matches(s) && (s.quantity > 0 || s.unknown))) return 'Stoklu';
@@ -48,7 +48,7 @@ export function tankListRows(
         ) return 'Konum belirsiz';
       }
       return 'Boş';
-    }
+    };
     if (planned) {
       const parts: Partition[] = tank.partitions?.length ? tank.partitions : [{ id: 'main', slots: ['main'], share: 10000 }];
       parts.forEach((part, index) => {
