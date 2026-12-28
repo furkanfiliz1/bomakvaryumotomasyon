@@ -421,3 +421,9 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Tahmin geçmiş tank hareketlerinden aynı türün gerçek yukarı boy geçişlerini, tek bilinen serbest yüzüş tarihi ve bağımsız kaynak parti ile öğrenir. En az üç başka parti gereklidir. Aynı parti bölünürse tekrarlı örnek olmaz. Yaşı bilinmeyen, karma yaşlı ya da satın alınan grup modelin dışında kalır. Güncel satış boyuna hazır adetler gelecek ay tahmininden ayrı, net/tahmini ayrı; tahmini değer yalnız katalogdaki Satış boyu fiyatından hesaplanır. Bu gelir tahmini değil, potansiyel stok değeridir. Boylama önerisi stok değiştirmez.
 - İzole büyüme çekirdeği 4 test başarılı. Yerel tam checkout/bağımlılık ve gerçek cihaz bulunmadığı için tam TypeScript, lint, build ve regresyon doğrulaması GitHub Actions sonucuna bağlı. Önceki kayıp yerel paketin birebir geri getirildiği iddia edilmez. Kullanıcı develop-v2 gönderimini onayladı; canlı veriye yazma yok.
 
+
+
+## 28 Aralık · Kompakt dashboard uyarı şeridi
+- Sayım, eksik düzenli gider, boylama, yavru, deneme ve çift inceleme uyarıları aynı yatay şeritte tıklanabilir küçük sayaçlardır. Sıfır sayaç ve boş şerit gizlenir; dar ekranda satır yatay kaydırılır. Bağlantı hataları gizlenmez. Gider kutusu mevcut modalı, sayım/boylama satırı güncel stok kimliği üzerinden mevcut işlem modalını açar; otomatik stok değişimi yoktur. Üretim işi detayları kendi iş takibi ekranına gider.
+- Aylık yumurta ve gelecek ay tahmini sadece Üretim sekmesindedir; uzun açıklamalar bilgi ikonlarına taşınır. Üretim tahmini kuralları, sayım ve gider işlemlerinin mevcut transaction'ları korunur.
+- Yerel 8 odaklı test (4 yeni) başarılı; tam TypeScript, lint ve derleme GitHub Actions tarafından yapılacak. Gerçek fiziksel cihaz ve canlı veriyle işlem yapılmadı. Kullanıcı develop-v2 push onayı verdi.

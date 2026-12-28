@@ -1,5 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Alert, Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Alert, Box, Button, Paper, Stack, Typography, Tooltip } from '@mui/material';
+import CalculateOutlined from '@mui/icons-material/CalculateOutlined';
+import StraightenOutlined from '@mui/icons-material/StraightenOutlined';
+import ErrorOutline from '@mui/icons-material/ErrorOutline';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
+import { TaskChip } from './TaskChip';
+import { countAlerts } from '../../../utils/dashboardAlerts';
 import { useNavigate } from 'react-router-dom';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
@@ -25,11 +31,13 @@ export function ProductionInsights({
   fishes,
   inventoryReady,
   detailed,
+  children,
 }: {
   stocks: TankStock[];
   fishes: Fish[];
   inventoryReady: boolean;
   detailed: boolean;
+  children?: ReactNode;
 }) {
   const navigate = useNavigate();
   const [movements, setMovements] = useState<GrowthMovement[] | null>(null);
@@ -38,7 +46,6 @@ export function ProductionInsights({
   const [batchError, setBatchError] = useState(false);
   const [today, setToday] = useState(() => calendarDay(new Date()));
   useEffect(() => {
-    if (!detailed) return;
     const stopMovements = onSnapshot(
       query(collection(db, 'tankMovements'), where('type', 'in', ['grade', 'transfer'])),
       (snap) => {
@@ -52,19 +59,18 @@ export function ProductionInsights({
       },
       () => setMovementError(true),
     );
-    const stopBatches = breedingService.watchTrackedBatches(
+    const timer = window.setInterval(() => setToday(calendarDay(new Date())), 60000);
+    return () => { stopMovements(); window.clearInterval(timer); };
+  }, []);
+  useEffect(() => {
+    if (!detailed) return;
+    return breedingService.watchTrackedBatches(
       (rows) => { setBatches(rows); setBatchError(false); },
       () => setBatchError(true),
     );
-    const timer = window.setInterval(() => setToday(calendarDay(new Date())), 60000);
-    return () => { stopMovements(); stopBatches(); window.clearInterval(timer); };
   }, [detailed]);
 
-  const counting = stocks.filter((s) =>
-    s.purpose !== 'breeding' && (s.grade === 'Satış' || s.grade === 'Satış altı') &&
-    (s.unknown || (s.estimated && s.quantity > 0)),
-  );
-  const locations = new Set(counting.map((s) => s.tankId + '|' + (s.sectionId || 'main')));
+  const { rows: counting, locations } = countAlerts(stocks);
   const month = today.slice(0, 7);
   const eggs = [...new Map((batches || []).filter((b) =>
     !!b.spawnEventId && !b.parentBatchId && !b.sourceBatchIds?.length &&
@@ -88,38 +94,69 @@ export function ProductionInsights({
   }, 0);
   const unpriced = predicted.filter(({ stock }) => !(Number(prices.get(stock.fishTypeId)) > 0)).length;
 
+  function openStock(id: string | undefined, kind: 'count' | 'regrade', close: () => void) {
+    if (!id) return;
+    close();
+    navigate('/tank-stocks', { state: { stockAlert: { id, kind } } });
+  }
   return (
-    <Stack spacing={2} mb={2}>
-      {inventoryReady && counting.length > 0 && (
-        <Alert severity="warning" action={<Button onClick={() => navigate('/tank-stocks')}>Stoklar</Button>}>
-          <strong>{locations.size} akvaryumda sayım gerekli</strong> · {counting.length} satış / satış altı grubu.
-          <Box component="details" mt={1}>
-            <summary>Sayılacak gruplar</summary>
-            {counting.map((s) => (
-              <Typography key={s.id} variant="body2">
-                {tankLabel(s)} · {s.fishTypeName} · {gradeLabel(s.grade)} · {s.unknown ? 'Sayılmadı' : '≈ ' + number(s.quantity)}
-              </Typography>
+    <>
+      <Box
+        aria-label="Bekleyen işler"
+        sx={{
+          display: 'flex', alignItems: 'center', gap: 1, px: 1, py: 0.5, mb: 2,
+          border: '1px solid', borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper',
+          overflowX: 'auto', '&:empty': { display: 'none' },
+        }}
+      >
+        {inventoryReady && (
+          <TaskChip label="Sayım" icon={<CalculateOutlined />} count={locations} title={locations + ' akvaryum · ' + counting.length + ' grup'}>
+            {(close) => counting.map((s) => (
+              <Box key={s.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, borderBottom: '1px solid', borderColor: 'divider' }}>
+                <Box flex={1}>
+                  <Typography variant="body2" fontWeight={600}>{tankLabel(s)} · {s.fishTypeName}</Typography>
+                  <Typography variant="caption" color="text.secondary">{gradeLabel(s.grade)} · {s.unknown ? 'Sayılmadı' : '≈ ' + number(s.quantity)}</Typography>
+                </Box>
+                <Button size="small" disabled={!s.id} onClick={() => openStock(s.id, 'count', close)}>Say</Button>
+              </Box>
             ))}
-          </Box>
-        </Alert>
-      )}
+          </TaskChip>
+        )}
+        {movementError ? (
+          <TaskChip label="Boylama bağlantısı" icon={<ErrorOutline />} urgent>
+            {() => <Typography variant="body2">Boylama geçmişi okunamadı.</Typography>}
+          </TaskChip>
+        ) : !!forecast?.grading.length && (
+          <TaskChip label="Boylama" icon={<StraightenOutlined />} count={forecast.grading.length} urgent={forecast.grading.some((r) => r.overdue)}>
+            {(close) => forecast.grading.map((r) => (
+              <Box key={r.stock.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, borderBottom: '1px solid', borderColor: 'divider' }}>
+                <Box flex={1}>
+                  <Typography variant="body2" fontWeight={600}>{tankLabel(r.stock)} · {r.stock.fishTypeName}</Typography>
+                  <Typography variant="caption" color="text.secondary">{gradeLabel(r.stock.grade)} → {gradeLabel(r.target)} · {displayDate(r.day)}</Typography>
+                </Box>
+                <Button size="small" disabled={!r.stock.id || r.stock.unknown} onClick={() => openStock(r.stock.id, 'regrade', close)}>Boyla</Button>
+              </Box>
+            ))}
+          </TaskChip>
+        )}
+        {children}
+      </Box>
       {detailed && (
-        <>
+        <Stack spacing={2} mb={2}>
           <Paper variant="outlined" sx={{ p: 2 }}>
-            <Typography variant="subtitle1" fontWeight={700}>Bu ay yumurta ve üretim kayıtları · {month}</Typography>
+            <Typography variant="subtitle1" fontWeight={700}>Bu ay yumurta · {month} <Tooltip title="Doğrulanmış üretim kayıtları; eski belirsiz kayıtlar ve bölünen yavrular yeniden sayılmaz."><InfoOutlined fontSize="inherit" /></Tooltip></Typography>
             {batchError ? <Alert severity="warning">Yumurta kayıtları okunamadı.</Alert> : batches === null ?
               <Typography variant="body2">Üretim verisi yükleniyor…</Typography> :
               <Typography variant="body2">
                 {eggs.length} yumurtlama kaydı · {number(eggTotal('exact'))} net yumurta · ≈ {number(eggTotal('estimated'))} tahmini · {eggUnknown} adedi bilinmeyen kayıt
               </Typography>}
-            <Typography variant="caption" color="text.secondary">Doğrulanmış yeni üretim kayıtları; eski belirsiz kayıtlar ve bölünen yavrular yeniden sayılmaz.</Typography>
           </Paper>
           <Paper variant="outlined" sx={{ p: 2 }}>
-            <Typography variant="subtitle1" fontWeight={700}>Gelecek ay satış boyuna ulaşması beklenen stok</Typography>
+            <Typography variant="subtitle1" fontWeight={700}>Gelecek ay satış boyu tahmini <Tooltip title="En az üç bağımsız geçmiş parti gerekir. Güncel stok, dönem filtresinden bağımsızdır. Potansiyel değer satış boyu fiyatıdır, gerçekleşmiş gelir değildir."><InfoOutlined fontSize="inherit" /></Tooltip></Typography>
             {movementError ? <Alert severity="warning">Boylama geçmişi okunamadı.</Alert> : !forecast ?
               <Typography variant="body2">Stok ve boylama geçmişi yükleniyor…</Typography> : (
                 <Stack spacing={1} mt={1}>
-                  <Typography variant="body2">{displayDate(forecast.monthStart)} – {displayDate(forecast.monthEnd)} · Güncel stok, dönem filtresinden bağımsız.</Typography>
+                  <Typography variant="body2">{displayDate(forecast.monthStart)} – {displayDate(forecast.monthEnd)}</Typography>
                   <Typography fontWeight={700}>Şu anda hazır: {count(forecast.ready)}</Typography>
                   {forecast.nextMonth.length ? (
                     <>
@@ -132,37 +169,16 @@ export function ProductionInsights({
                         </Box>
                       ))}
                     </>
-                  ) : <Typography variant="body2">Gelecek ay için güvenilir tahmin bulunmuyor. Veri birikiyor veya stok başka bir döneme düşüyor.</Typography>}
+                  ) : <Typography variant="body2">Güvenilir tahmin henüz yok.</Typography>}
                   <Typography variant="caption" color="text.secondary">
-                    {forecast.uncertain} grup için yaş / geçmiş / sayım yetersiz. {forecast.overdue} grup satış boyu kontrolü bekliyor.
-                    En az üç bağımsız geçmiş parti gerekir; fiyat satış boyu tarifesidir, gerçekleşmiş gelir değildir.
+                    {forecast.uncertain > 0 ? forecast.uncertain + ' grup için veri yetersiz. ' : ''}
+                    {forecast.overdue > 0 ? forecast.overdue + ' grup satış boyu kontrolü bekliyor.' : ''}
                   </Typography>
                 </Stack>
               )}
           </Paper>
-          <Paper variant="outlined" sx={{ p: 2 }}>
-            <Typography variant="subtitle1" fontWeight={700}>Boylama kontrolü</Typography>
-            {movementError ? <Typography variant="body2">Geçmiş okunamadı.</Typography> : !forecast ?
-              <Typography variant="body2">Veri yükleniyor…</Typography> : (
-                <Stack spacing={1} mt={1}>
-                  {!forecast.grading.length && <Typography variant="body2">Yakın kontrol önerisi yok; yeterli veri bekleniyor olabilir.</Typography>}
-                  {forecast.grading.map((r) => (
-                    <Box key={r.stock.id} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-                      <Box sx={{ flex: 1, minWidth: 180 }}>
-                        <Typography fontWeight={600}>{tankLabel(r.stock)} · {r.stock.fishTypeName}</Typography>
-                        <Typography variant="body2">{gradeLabel(r.stock.grade)} → {gradeLabel(r.target)} · {displayDate(r.day)} · {r.samples} geçmiş parti</Typography>
-                        <Typography variant="caption" color="text.secondary">Gözlem aralığı: {displayDate(r.low)} – {displayDate(r.high)}</Typography>
-                      </Box>
-                      <Chip size="small" color={r.overdue ? 'warning' : 'default'} label={r.overdue ? 'Gecikmiş kontrol' : 'Kontrol et'} />
-                    </Box>
-                  ))}
-                  <Button onClick={() => navigate('/tanks')} sx={{ alignSelf: 'flex-start' }}>Akvaryumlara git</Button>
-                  <Typography variant="caption" color="text.secondary">Öneri niteliğindedir; stok boyu kendiliğinden değişmez.</Typography>
-                </Stack>
-              )}
-          </Paper>
-        </>
+        </Stack>
       )}
-    </Stack>
+    </>
   );
 }

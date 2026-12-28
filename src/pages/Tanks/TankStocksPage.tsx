@@ -9,7 +9,8 @@ import type { FryBatch, BreedingPair } from '../../types/breeding';
 import { StockPurposeDialog } from './layout/StockPurposeDialog';
 import { includedInSaleValue, purposeLabels, stockPurpose } from '../../utils/stockPurpose';
 import { stockSpeciesSeries } from '../../utils/stockAnalysis';
-import { useRef } from 'react';
+import { useRef, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { newId } from '../../services/layoutService';
 import { recount } from '../../services/stockMovementService';
 import { watchInventory } from '../../services/tankService';
@@ -53,6 +54,10 @@ import { deleteRecords } from 'src/services/deleteService';
 const TankStocksPage = () => {
   const cart = useSaleCart();
   const notice = useNotice();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const openedAlert = useRef('');
+  const [inventoryReady, setInventoryReady] = useState(false);
 
   const [tanks, setTanks] = useState<Tank[]>([]);
   const [archiveTanks, setArchiveTanks] = useState<Tank[]>([]);
@@ -80,6 +85,7 @@ const TankStocksPage = () => {
           setArchiveStocks(archivedStocks || []);
           setTanks(tanks.filter((t) => t.isActive));
           setTankStocks(stocks);
+          setInventoryReady(true);
         },
         (e) => console.warn(e.message),
       ),
@@ -140,7 +146,7 @@ const TankStocksPage = () => {
       <MenuItem value="estimate">Tahmini · henüz sayılmadı</MenuItem>
     </TextField>
   );
-  const handleOpenEditDialog = (stock: TankStock) => {
+  const handleOpenEditDialog = useCallback((stock: TankStock) => {
     setEstimated(!!stock.estimated);
     op.current = newId();
     setEditingStock({
@@ -159,7 +165,23 @@ const TankStocksPage = () => {
       size: stock.size || 'medium',
     });
     setOpenDialog(true);
-  };
+  }, []);
+
+  useEffect(() => {
+    const request = location.state?.stockAlert;
+    if (!inventoryReady || !request || openedAlert.current === location.key) return;
+    openedAlert.current = location.key;
+    const source = tankStocks.find((s) => s.id === request.id);
+    const target = tanks.find((t) => t.id === source?.tankId);
+    const part = resolveSection(target, source?.sectionId);
+    if (source && target && part && (source.unknown || source.quantity > 0)) {
+      if (request.kind === 'count') handleOpenEditDialog(source);
+      else if (request.kind === 'regrade' && !source.unknown) {
+        setTask({ kind: 'regrade', target, source, slot: part.id, width: 1 });
+      }
+    }
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [inventoryReady, tankStocks, tanks, location, navigate, handleOpenEditDialog]);
 
   const handleCloseDialog = () => {
     setOpenDialog(false);
@@ -684,3 +706,4 @@ const TankStocksPage = () => {
 };
 
 export default TankStocksPage;
+

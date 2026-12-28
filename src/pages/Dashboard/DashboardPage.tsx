@@ -251,20 +251,13 @@ const DashboardPage = () => {
             <Tab value="stock" label="Stok" />
             <Tab value="production" label="Üretim" />
           </Tabs>
-          <ProductionTasks />
           <ProductionInsights
             stocks={allStocks}
             fishes={fishes}
             inventoryReady={inventoryReady && !inventoryError}
-            detailed={section === 'overview' || section === 'production'}
-          />
-          {inventoryError && (
-            <Alert severity="warning">Canlı stok bağlantısı kurulamadı. Stok verilerini kontrol edin.</Alert>
-          )}
-          {expenseState === 'error' ? (
-            <Alert severity="warning">Giderler okunamadı. Gider toplamları ve kâr eksik olabilir.</Alert>
-          ) : (
-            !inventory && (
+            detailed={section === 'production'}
+          >
+            {expenseState === 'ready' && (
               <MonthlyExpenses
                 entries={allExpenses}
                 saved={() =>
@@ -274,7 +267,14 @@ const DashboardPage = () => {
                     .catch(() => setExpenseState('error'))
                 }
               />
-            )
+            )}
+            <ProductionTasks />
+          </ProductionInsights>
+          {inventoryError && (
+            <Alert severity="warning">Canlı stok bağlantısı kurulamadı. Stok verilerini kontrol edin.</Alert>
+          )}
+          {expenseState === 'error' && (
+            <Alert severity="warning">Giderler okunamadı. Gider toplamları ve kâr eksik olabilir.</Alert>
           )}
           {!inventory && !hasActivity && (
             <Alert severity="info" sx={{ mb: 2 }}>
@@ -560,4 +560,5 @@ const DashboardPage = () => {
 };
 
 export default DashboardPage;
+
 

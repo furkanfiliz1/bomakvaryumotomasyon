@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
-  Box,
   Button,
   Dialog,
   DialogActions,
@@ -13,13 +12,13 @@ import {
   Snackbar,
   Stack,
   TextField,
-  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import NotificationsNone from '@mui/icons-material/NotificationsNone';
+import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
+import { TaskChip } from './TaskChip';
 import { useForm } from 'react-hook-form';
 import { useAppSelector } from '@hooks';
-import { monthlyExpenses, outstanding, MonthlyExpense } from '../../../utils/monthlyExpenses';
+import { outstanding, MonthlyExpense } from '../../../utils/monthlyExpenses';
 import { calendarDay, calendarMonth } from '../../../utils/reportPeriod';
 import { formatTurkishCurrency } from '../../../utils/currency';
 import { expenseService } from '../../../services/expenseService';
@@ -127,49 +126,35 @@ export function MonthlyExpenses({ entries, saved }: Props) {
   }
   return (
     <>
-      <Box
-        component="section"
-        aria-label="Aylık giderler"
-        sx={{
-          p: 2,
-          mb: 2,
-          border: '1px solid',
-          borderRadius: 3,
-          borderColor: missing.length ? '#f3d9ab' : '#cce6f1',
-          bgcolor: missing.length ? '#fffbf4' : '#f3fbff',
-        }}
+      <TaskChip
+        icon={<ReceiptLongOutlined />}
+        label={catalog.error ? 'Gider bağlantısı' : 'Eksik gider'}
+        count={catalog.error ? undefined : missing.length}
+        urgent={!!catalog.error}
+        title={title + ' · Düzenli giderler'}
       >
-        <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
-          <NotificationsNone sx={{ color: missing.length ? '#ac5c00' : '#127f9a' }} />
-          <Typography fontWeight={700} variant="body2">
-            {title} · Düzenli giderler
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {missing.length
-              ? missing.length + ' gider henüz girilmedi'
-              : monthlyExpenses.length + ' gider de kaydedildi'}
-          </Typography>
-        </Stack>
-        {catalog.error && <Alert severity="error">Gider kategorileri okunamadı.</Alert>}
-        {!!missing.length && (
-          <Stack direction="row" gap={1} mt={1.3} flexWrap="wrap">
-            {missing.map((x) => (
-              <Button
-                key={x.id}
-                disabled={catalog.loading || !!catalog.error}
-                onClick={() => open(x)}
-                variant={x.id === 'kira' ? 'contained' : 'outlined'}
-                size="small"
-                startIcon={<AddIcon />}
-              >
-                {x.name}
-                {!catalog.loading && !findCategory(x) ? ' · Kategori ekle' : ''}
-                {'amount' in x ? ' · ' + formatTurkishCurrency(x.amount) : ''}
-              </Button>
-            ))}
-          </Stack>
+        {(close) => (
+          <>
+            {catalog.error && <Alert severity="error">Gider kategorileri okunamadı.</Alert>}
+            <Stack direction="row" gap={1} flexWrap="wrap">
+              {missing.map((x) => (
+                <Button
+                  key={x.id}
+                  disabled={catalog.loading || !!catalog.error}
+                  onClick={() => { close(); open(x); }}
+                  variant={x.id === 'kira' ? 'contained' : 'outlined'}
+                  size="small"
+                  startIcon={<AddIcon />}
+                >
+                  {x.name}
+                  {!catalog.loading && !findCategory(x) ? ' · Kategori ekle' : ''}
+                  {'amount' in x ? ' · ' + formatTurkishCurrency(x.amount) : ''}
+                </Button>
+              ))}
+            </Stack>
+          </>
         )}
-      </Box>
+      </TaskChip>
       <Dialog
         open={!!item}
         maxWidth="xs"
@@ -256,3 +241,4 @@ export function MonthlyExpenses({ entries, saved }: Props) {
     </>
   );
 }
+
