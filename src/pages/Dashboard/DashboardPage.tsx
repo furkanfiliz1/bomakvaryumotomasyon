@@ -45,6 +45,7 @@ import {
 } from './dashboard-analytics.utils';
 
 // Components
+import { ProductionInsights } from './components/ProductionInsights';
 import { ProductionTasks } from './components/ProductionTasks';
 import { MonthlyExpenses } from './components/MonthlyExpenses';
 import { StatCard } from './components/StatCard';
@@ -134,12 +135,15 @@ const DashboardPage = () => {
     [],
   );
   const [inventoryError, setInventoryError] = useState(false);
+  const [inventoryReady, setInventoryReady] = useState(false);
   useEffect(
     () =>
       watchInventory(
         ({ tanks, stocks }) => {
           setTanks(tanks.filter((t) => !t.archived));
           setTankStocks(stocks);
+          setInventoryReady(true);
+          setInventoryError(false);
         },
         () => setInventoryError(true),
       ),
@@ -248,6 +252,12 @@ const DashboardPage = () => {
             <Tab value="production" label="Üretim" />
           </Tabs>
           <ProductionTasks />
+          <ProductionInsights
+            stocks={allStocks}
+            fishes={fishes}
+            inventoryReady={inventoryReady && !inventoryError}
+            detailed={section === 'overview' || section === 'production'}
+          />
           {inventoryError && (
             <Alert severity="warning">Canlı stok bağlantısı kurulamadı. Stok verilerini kontrol edin.</Alert>
           )}
@@ -451,24 +461,6 @@ const DashboardPage = () => {
           )}
           {section === 'production' && (
             <>
-              <Breakdown
-                series={[
-                  group(
-                    'Tanklara göre net adet',
-                    exact,
-                    (x) => x.tankName,
-                    (x) => x.quantity,
-                    false,
-                  ),
-                  group(
-                    'Tanklara göre tahmini adet',
-                    estimates,
-                    (x) => x.tankName,
-                    (x) => x.quantity,
-                    false,
-                  ),
-                ]}
-              />
               <Button onClick={() => navigate('/breeding-pairs')}>Damızlık çiftler →</Button>
               <Button onClick={() => navigate('/fry-batches')}>Yavru takibi →</Button>
               <Button onClick={() => navigate('/tank-stocks')}>Stok yönetimine git →</Button>
@@ -489,20 +481,6 @@ const DashboardPage = () => {
                     'Tahmini stok · türler',
                     estimates,
                     (x) => x.fishTypeName,
-                    (x) => x.quantity,
-                    false,
-                  ),
-                  group(
-                    'Tanklara göre net stok',
-                    exact,
-                    (x) => x.tankName,
-                    (x) => x.quantity,
-                    false,
-                  ),
-                  group(
-                    'Tanklara göre tahmini stok',
-                    estimates,
-                    (x) => x.tankName,
                     (x) => x.quantity,
                     false,
                   ),
@@ -582,3 +560,4 @@ const DashboardPage = () => {
 };
 
 export default DashboardPage;
+
