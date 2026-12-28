@@ -178,11 +178,46 @@ export default function PlanCanvas({
     const p = new DOMPoint(x, y).matrixTransform(svg.current!.getScreenCTM()!.inverse());
     return { x: p.x, z: p.y };
   };
-  function zoom(f: number, at = { x: box.x + box.w / 2, z: box.z + box.d / 2 }) {
+  const lastZoomPoint = useRef<Point>();
+  function zoom(f: number, at = lastZoomPoint.current || { x: box.x + box.w / 2, z: box.z + box.d / 2 }) {
     if (box.w * f < 30 || box.w * f > 80000) return;
     setCamera({ x: at.x + (box.x - at.x) * f, z: at.z + (box.z - at.z) * f, w: box.w * f, d: box.d * f });
   }
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ box: Box; center: Point; distance: number; inverse: DOMMatrix }>();
+
+  function touchPair() {
+    const [a, b] = touches.current.values();
+    return (
+      a &&
+      b && {
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      }
+    );
+  }
   function down(e: PointerEvent<SVGSVGElement>) {
+    if (e.pointerType === 'touch') {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const pair = touchPair();
+      if (pair) {
+        svg.current!.setPointerCapture(e.pointerId);
+        if (!pinch.current) {
+          pinch.current = {
+            box,
+            center: position(pair.x, pair.y),
+            distance: pair.distance,
+            inverse: svg.current!.getScreenCTM()!.inverse(),
+          };
+          gesture.current = undefined;
+          latest.current = undefined;
+          last.current = { id: '', time: 0 };
+          setPreview(undefined);
+        }
+        return;
+      }
+    }
     if (e.button > 1) return;
     const node = (e.target as Element).closest<SVGElement>('[data-object],[data-corner],[data-turn],[data-add-shelf]');
     if (node?.dataset.addShelf !== undefined && !readOnly) {
@@ -217,6 +252,22 @@ export default function PlanCanvas({
     svg.current!.focus({ preventScroll: true });
   }
   function move(e: PointerEvent<SVGSVGElement>) {
+    if (touches.current.has(e.pointerId)) {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const start = pinch.current;
+      const pair = touchPair();
+      if (start && pair) {
+        const factor = Math.max(30 / start.box.w, Math.min(80000 / start.box.w, start.distance / pair.distance));
+        const now = new DOMPoint(pair.x, pair.y).matrixTransform(start.inverse);
+        setCamera({
+          x: start.center.x + (start.box.x - now.x) * factor,
+          z: start.center.z + (start.box.z - now.y) * factor,
+          w: start.box.w * factor,
+          d: start.box.d * factor,
+        });
+        return;
+      }
+    }
     const g = gesture.current;
     if (!g) return;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(g.inverse),
@@ -247,6 +298,10 @@ export default function PlanCanvas({
     setPreview(next);
   }
   function up(e: PointerEvent<SVGSVGElement>) {
+    if (touches.current.delete(e.pointerId) && pinch.current) {
+      if (!touches.current.size) pinch.current = undefined;
+      return;
+    }
     const g = gesture.current;
     gesture.current = undefined;
     setPreview(undefined);
@@ -262,6 +317,7 @@ export default function PlanCanvas({
       return;
     }
     if (g.id) {
+      lastZoomPoint.current = g.at;
       const now = performance.now(),
         key = g.id + '|' + (g.slot || ''),
         enter = last.current.id === key && now - last.current.time < 420;
@@ -965,7 +1021,14 @@ export default function PlanCanvas({
         <button onClick={() => zoom(0.8)} aria-label="Yakınlaştır">
           +
         </button>
-        <button onClick={() => setCamera(undefined)}>Ortala</button>
+        <button
+          onClick={() => {
+            lastZoomPoint.current = undefined;
+            setCamera(undefined);
+          }}
+        >
+          Ortala
+        </button>
         <button aria-pressed={pan} onClick={() => setPan(!pan)}>
           Kaydır
         </button>

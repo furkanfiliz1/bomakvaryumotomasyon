@@ -1080,9 +1080,14 @@ export function BreedingEditor({
       }),
     tankId: select(
       ['spawn', 'transfer', 'split', 'growout'].includes(mode)
-        ? fryTankOptions(data.availableTanks, data.stocks, data.pairs, data.openBatches)
+        ? [
+            ...(mode === 'spawn' && pair?.tankId
+              ? [{ id: 'source-aquarium', name: 'Akvaryuma yumurtladı · kendi tankında' }]
+              : []),
+            ...fryTankOptions(data.availableTanks, data.stocks, data.pairs, data.openBatches),
+          ]
         : locations(data.availableTanks),
-      mode === 'spawn' ? 'Yumurtanın konduğu tank' : 'Tank',
+      mode === 'spawn' ? 'Yumurta yeri / hedef tank' : 'Tank',
       pairFields || ['spawn', 'transfer', 'split', 'growout', 'stock'].includes(mode),
     ),
     quantity: fields.number
@@ -1269,7 +1274,11 @@ export function BreedingEditor({
           eggCollectedOn: v.date,
           countKind: v.countKind as CountKind,
           quantity: v.quantity ?? null,
-          ...(v.tankId ? destination(String(v.tankId)) : { tankId: null }),
+          ...(v.tankId === 'source-aquarium'
+            ? { tankId: null, eggSite: 'aquarium' as const }
+            : v.tankId
+              ? destination(String(v.tankId))
+              : { tankId: null }),
           notes: v.notes,
         });
       } else {
@@ -1439,8 +1448,8 @@ export function BreedingEditor({
         )}
         {mode === 'spawn' && (
           <Alert severity="info" sx={{ mb: 2 }}>
-            Bu tarih yumurta alma günüdür. Adet ve tankı daha sonra girebilirsin. Melez çiftlerde yavru türünü kontrol
-            et.
+            Yumurtalar çiftin akvaryumunda kalacaksa Akvaryuma yumurtladı seçeneğini seç. Melez çiftlerde yavru türünü
+            kontrol et.
           </Alert>
         )}
         {mode === 'merge' && (

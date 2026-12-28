@@ -29,6 +29,7 @@ test('fish mode allows tank selection and double click while dragging only pans 
     constructor(type, init) {
       super(type, init);
       this.pointerId = init.pointerId || 1;
+      this.pointerType = init.pointerType || 'mouse';
     }
   };
   const React = require('react');
@@ -147,6 +148,25 @@ test('fish mode allows tank selection and double click while dragging only pans 
     assert.equal(writes, 0);
     assert.equal(container.querySelector('[data-add-shelf]'), null);
     assert.equal(plan.tanks[0].x, 0);
+    const surface = getByRole('application', { name: 'Yerleşim çizimi' });
+    const box = () => surface.getAttribute('viewBox').split(' ').map(Number);
+    fireEvent.click(getByRole('button', { name: 'Yakınlaştır' }));
+    const afterPlus = box();
+    const touch = (pointerId, clientX, clientY) => ({ pointerId, clientX, clientY, pointerType: 'touch', button: 0 });
+    fireEvent.pointerDown(surface, touch(1, 20, 40));
+    fireEvent.pointerMove(surface, touch(1, 70, 70));
+    fireEvent.pointerUp(surface, touch(1, 70, 70));
+    assert.notEqual(box()[0], afterPlus[0]);
+    const beforePinch = box();
+    fireEvent.pointerDown(surface, touch(1, 20, 40));
+    fireEvent.pointerDown(surface, touch(2, 80, 40));
+    fireEvent.pointerMove(surface, touch(2, 120, 40));
+    assert.ok(box()[2] < beforePinch[2]);
+    fireEvent.pointerUp(surface, touch(2, 120, 40));
+    fireEvent.pointerUp(surface, touch(1, 20, 40));
+    assert.equal(selected.length, 2);
+    assert.equal(writes, 0);
+
     const swimmers = container.querySelectorAll('.aq-front-fish');
     assert.equal(swimmers.length, 2);
     assert.ok(parseFloat(swimmers[0].style.animationDuration) >= 20);

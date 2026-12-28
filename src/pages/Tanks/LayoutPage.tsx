@@ -1815,7 +1815,13 @@ export default function LayoutPage() {
                                 <div>
                                   <strong>{b.fishTypeName}</strong>
                                   <div className="aq-stock-tags">
-                                    <span>{b.stage === 'eggs' ? 'Yumurta' : 'Yavru'}</span>
+                                    <span>
+                                      {b.stage === 'eggs'
+                                        ? b.eggSite === 'aquarium'
+                                          ? 'Akvaryumda yumurta'
+                                          : 'Fayansta yumurta'
+                                        : 'Yavru'}
+                                    </span>
                                     <span>
                                       {b.sourceTankLabel || b.pairCode || 'Çiftsiz'} · {b.eggCollectedOn || 'Tarih yok'}{' '}
                                       · {b.id.slice(-5)}

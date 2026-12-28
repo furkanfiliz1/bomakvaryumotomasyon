@@ -69,16 +69,19 @@ export function tankIndicators(
       const eggDays = eggs
         .map((b) => daysSince(b.eggCollectedOn, today))
         .filter((d): d is number => d !== null && d >= 0);
-      if (eggs.length)
+      const tileCount = eggs.filter((b) => b.eggSite !== 'aquarium').length;
+      const aquariumCount = eggs.length - tileCount;
+      if (aquariumCount > 0) add('Akvaryumda yumurta · ' + aquariumCount + ' parti', 'Tankta yumurta', 'green', 70);
+      if (tileCount > 0)
         badges.push({
           text:
-            (eggs.length > 1 ? eggs.length + ' fayans · ' : '') +
+            (tileCount > 1 ? tileCount + ' fayans · ' : '') +
             'Yumurta' +
             (eggDays.length ? ' · ' + Math.max(...eggDays) + ' gün' : ''),
           short: 'Yumurta',
           color: 'green',
           priority: 70,
-          eggTileCount: eggs.length,
+          eggTileCount: tileCount,
         });
       // Only known, single-age dates are represented as an exact age.
       const ages = [
