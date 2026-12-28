@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
-import { Workspace, FilterBar, group } from 'src/components/Workspace';
+import { Workspace, FilterBar } from 'src/components/Workspace';
 import { useState, useEffect, useMemo } from 'react';
 import {
   Box,
@@ -13,6 +13,8 @@ import {
   Alert,
   Stack,
   Typography,
+  Paper,
+  LinearProgress,
 } from '@mui/material';
 import BlockIcon from '@mui/icons-material/Block';
 import { tankService } from '../../services/tankService';
@@ -24,6 +26,10 @@ import {
   rowsForTankScope,
   matchesTankSearch,
   tankListSummary,
+  roomTankAnalysis,
+  physicalTankRows,
+  physicalOccupancy,
+  sectionOccupancy,
   canRemoveLegacyTank,
   type TankListRow,
   type TankListScope,
@@ -64,15 +70,34 @@ const TanksPage = () => {
 
   // Filtered tanks
   const [query, setQuery] = useState('');
+  const [view, setView] = useState<'physical' | 'sections'>('physical');
+  const [roomFilter, setRoomFilter] = useState('');
+  const [usageFilter, setUsageFilter] = useState('');
+  const [physicalFilter, setPhysicalFilter] = useState('');
+  const [rooms, setRooms] = useState<ReturnType<typeof roomTankAnalysis>>([]);
+  const physicalView = scope === 'current' && view === 'physical';
+  const physicalRows = useMemo(() => physicalTankRows(tanks), [tanks]);
+  const duplicateCodes = useMemo(() => {
+    const counts = new Map<string, number>();
+    rowsForTankScope(tanks, 'current').forEach((row) => counts.set(row.code, (counts.get(row.code) || 0) + 1));
+    return [...counts].filter(([, count]) => count > 1).map(([code]) => code);
+  }, [tanks]);
   const [showRemoved, setShowRemoved] = useState(false);
-  const scopedRows = useMemo(() => rowsForTankScope(tanks, scope, showRemoved), [tanks, scope, showRemoved]);
+  const scopedRows = useMemo(
+    () => (physicalView ? physicalRows : rowsForTankScope(tanks, scope, showRemoved)),
+    [physicalView, physicalRows, tanks, scope, showRemoved],
+  );
   const [status, setStatus] = useState('');
   const [fryOnly, setFryOnly] = useState(false);
   const filteredTanks = scopedRows.filter(
     (x) =>
       (!filterCode || x.id === filterCode) &&
+      (!roomFilter || (x.roomId || 'unknown') === roomFilter) &&
+      (!physicalFilter || x.tankId === physicalFilter) &&
+      (!usageFilter ||
+        (physicalView ? physicalOccupancy(x.physicalSections || [x]) : sectionOccupancy(x)) === usageFilter) &&
       matchesTankSearch(x, query) &&
-      (!fryOnly || isFryTank(x, x.slot)) &&
+      (!fryOnly || (x.physicalSections || [x]).some((part) => isFryTank(part, part.slot))) &&
       (!status || (x.isActive ? 'active' : 'inactive') === status),
   );
   const changeScope = (next: TankListScope) => {
@@ -82,8 +107,49 @@ const TanksPage = () => {
     setStatus('');
     setFryOnly(false);
     setShowRemoved(false);
+    setRoomFilter('');
+    setUsageFilter('');
+    setPhysicalFilter('');
   };
-  const usage = (x: TankListRow) => x.usage;
+  const switchView = (next: 'physical' | 'sections') => {
+    setView(next);
+    setFilterCode('');
+    setUsageFilter('');
+    setPhysicalFilter('');
+  };
+  const occupancyLabels = {
+    empty: 'Tamamen boş',
+    partial: 'Kısmen dolu',
+    full: 'Tam dolu',
+    uncertain: 'Kontrol gerekli',
+    inactive: 'Pasif',
+  };
+  const usage = (x: TankListRow) =>
+    physicalView ? occupancyLabels[physicalOccupancy(x.physicalSections || [x])] : x.usage;
+  const sum = (
+    key:
+      | 'physical'
+      | 'empty'
+      | 'partial'
+      | 'full'
+      | 'inactive'
+      | 'uncertain'
+      | 'missing'
+      | 'sections'
+      | 'emptySections'
+      | 'occupiedSections'
+      | 'uncertainSections'
+      | 'inactiveSections'
+      | 'split',
+  ) => rooms.reduce((n, room) => n + room[key], 0);
+  const showAvailable = (roomId: string, mode: 'physical' | 'sections', state: string, showList: () => void) => {
+    setCleanup(false);
+    changeScope('current');
+    switchView(mode);
+    setRoomFilter(roomId);
+    setUsageFilter(state);
+    showList();
+  };
 
   useEffect(() => {
     loadTanks();
@@ -109,8 +175,10 @@ const TanksPage = () => {
       setTanks(rows);
       setAllStocks([...data.stocks, ...(data.archivedStocks || [])]);
       setInventorySummary(tankListSummary(rows, data.published));
+      setRooms(roomTankAnalysis(rows, data.published));
     } catch (error) {
       setInventorySummary(undefined);
+      setRooms([]);
       console.error('Error loading tanks:', error);
       notice({
         variant: 'error',
@@ -309,29 +377,74 @@ const TanksPage = () => {
         summary={
           <Box sx={{ mb: 1.5, display: 'grid', gap: 1 }}>
             {inventorySummary && (
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, fontSize: 13, alignItems: 'center' }}>
-                <span>
-                  <b>{inventorySummary.physical}</b> fiziksel tank
-                </span>
-                <span>
-                  <b>{inventorySummary.sections}</b> bölüm
-                </span>
-                <span>
-                  <b>{inventorySummary.occupied}</b> dolu
-                </span>
-                <span>
-                  <b>{inventorySummary.empty}</b> boş
-                </span>
-                {!!inventorySummary.uncertain && (
+              <Stack spacing={0.5} sx={{ fontSize: 13 }}>
+                <Box display="flex" gap={2} flexWrap="wrap">
                   <span>
-                    <b>{inventorySummary.uncertain}</b> konum kontrolü
+                    <b>{sum('physical')}</b> fiziksel tank
                   </span>
-                )}
-                {!!inventorySummary.missing && (
-                  <span role="alert" style={{ color: '#b45309' }}>
-                    {inventorySummary.missing} plan tankının envanter kaydı bulunamadı; bölüm sayısı eksik olabilir.
+                  <span>
+                    <b>{sum('empty')}</b> tamamen boş
                   </span>
+                  <span>
+                    <b>{sum('partial')}</b> kısmen dolu
+                  </span>
+                  <span>
+                    <b>{sum('full')}</b> tam dolu
+                  </span>
+                  {!!sum('inactive') && (
+                    <span>
+                      <b>{sum('inactive')}</b> pasif
+                    </span>
+                  )}
+                  {!!(sum('uncertain') + sum('missing')) && (
+                    <span>
+                      <b>{sum('uncertain') + sum('missing')}</b> kontrol gerekli
+                    </span>
+                  )}
+                </Box>
+                <Box display="flex" gap={2} flexWrap="wrap" color="text.secondary">
+                  <span>
+                    <b>{sum('sections')}</b> bölüm
+                  </span>
+                  <span>
+                    <b>{sum('occupiedSections')}</b> dolu bölüm
+                  </span>
+                  <span>
+                    <b>{sum('emptySections')}</b> boş bölüm
+                  </span>
+                  <span>
+                    <b>{sum('split')}</b> bölünmüş tank
+                  </span>
+                  <span>{Math.max(0, sum('sections') - sum('physical') + sum('missing'))} ek bölüm</span>
+                  {!!sum('inactiveSections') && <span>{sum('inactiveSections')} pasif bölüm</span>}
+                  {!!sum('uncertainSections') && <span>{sum('uncertainSections')} belirsiz bölüm</span>}
+                </Box>
+                {!!duplicateCodes.length && (
+                  <Alert severity="warning">
+                    Tekrarlanan bölüm etiketleri: {duplicateCodes.join(', ')}. Yerleşim kontrolü gerekli.
+                  </Alert>
                 )}
+                {!!sum('missing') && (
+                  <Alert severity="warning">{sum('missing')} plan tankının envanter kaydı eksik; boş sayılmadı.</Alert>
+                )}
+              </Stack>
+            )}
+            {scope === 'current' && (
+              <Box display="flex" gap={1}>
+                <Button
+                  size="small"
+                  variant={physicalView ? 'contained' : 'outlined'}
+                  onClick={() => switchView('physical')}
+                >
+                  Fiziksel tanklar
+                </Button>
+                <Button
+                  size="small"
+                  variant={!physicalView ? 'contained' : 'outlined'}
+                  onClick={() => switchView('sections')}
+                >
+                  Bölümler
+                </Button>
               </Box>
             )}
             {(cleanup || cleanupCount > 0) && (
@@ -368,27 +481,173 @@ const TanksPage = () => {
             )}
           </Box>
         }
-        series={[
-          group('Tank durumu', rowsForTankScope(tanks, 'current'), (x) =>
-            x.legacyRemoved ? 'Kaldırıldı' : x.legacyClosed ? 'Kapalı' : x.isActive ? 'Aktif' : 'Pasif',
-          ),
-          group('Tank kullanımı', rowsForTankScope(tanks, 'current'), (x) =>
-            x.usage === 'Boş' ? 'Boş' : x.usage === 'Konum belirsiz' ? 'Kontrol gerekli' : 'Dolu',
-          ),
-        ]}
+        series={[]}
+        analysisContent={(showList) => (
+          <Stack spacing={2}>
+            <Paper variant="outlined" sx={{ p: 2 }}>
+              <Typography variant="h6" mb={1}>
+                Odalara göre tank kullanımı
+              </Typography>
+              <Box sx={{ overflowX: 'auto' }}>
+                <table
+                  className="bom-room-occupancy"
+                  style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: 690 }}
+                >
+                  <thead>
+                    <tr>
+                      {[
+                        'Kat / Oda',
+                        'Fiziksel tank',
+                        'Tamamen boş',
+                        'Kısmen dolu',
+                        'Tam dolu',
+                        'Bölüm',
+                        'Boş bölüm',
+                        'Kontrol',
+                      ].map((label) => (
+                        <th key={label} style={{ padding: 8 }}>
+                          {label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rooms.map((room) => (
+                      <tr key={room.id || 'unknown'} style={{ borderTop: '1px solid #e3eaf0' }}>
+                        <td style={{ padding: 8 }}>
+                          <Typography fontWeight={600}>{room.name}</Typography>
+                          <Typography variant="caption">{room.floor}</Typography>
+                        </td>
+                        <td style={{ padding: 8 }}>
+                          {room.physical}
+                          {room.split > 0 && (
+                            <Typography variant="caption" display="block">
+                              {room.split} bölünmüş
+                            </Typography>
+                          )}
+                        </td>
+                        <td>
+                          <Button
+                            size="small"
+                            disabled={!room.empty}
+                            onClick={() => showAvailable(room.id || 'unknown', 'physical', 'empty', showList)}
+                          >
+                            {room.empty}
+                          </Button>
+                        </td>
+                        <td>
+                          <Button
+                            size="small"
+                            disabled={!room.partial}
+                            onClick={() => showAvailable(room.id || 'unknown', 'physical', 'partial', showList)}
+                          >
+                            {room.partial}
+                          </Button>
+                        </td>
+                        <td style={{ padding: 8 }}>{room.full}</td>
+                        <td style={{ padding: 8 }}>{room.sections}</td>
+                        <td>
+                          <Button
+                            size="small"
+                            disabled={!room.emptySections}
+                            onClick={() => showAvailable(room.id || 'unknown', 'sections', 'empty', showList)}
+                          >
+                            {room.emptySections}
+                          </Button>
+                        </td>
+                        <td style={{ padding: 8 }}>
+                          {room.uncertain + room.missing}
+                          {room.inactive > 0 && (
+                            <Typography variant="caption" display="block">
+                              {room.inactive} pasif
+                            </Typography>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Box>
+            </Paper>
+            <Paper variant="outlined" sx={{ p: 2 }}>
+              <Typography variant="h6" mb={1}>
+                Odalara göre bölüm doluluğu
+              </Typography>
+              {rooms.map((room) => (
+                <Box key={room.id || 'unknown'} mb={1.5}>
+                  <Box display="flex" justifyContent="space-between" gap={1} flexWrap="wrap">
+                    <Typography variant="body2">{[room.floor, room.name].filter(Boolean).join(' / ')}</Typography>
+                    <Typography variant="body2">
+                      {room.occupiedSections}/{room.sections} dolu · {room.emptySections} boş
+                    </Typography>
+                  </Box>
+                  <LinearProgress
+                    variant="determinate"
+                    value={room.sections ? (100 * room.occupiedSections) / room.sections : 0}
+                    sx={{ height: 7, borderRadius: 2, mt: 0.5 }}
+                  />
+                </Box>
+              ))}
+            </Paper>
+          </Stack>
+        )}
         filters={
           <FilterBar
             query={query}
             setQuery={setQuery}
             singleRow
             showPeriod={false}
-            active={Number(!!filterCode) + Number(!!status) + Number(fryOnly)}
+            active={
+              Number(!!filterCode) +
+              Number(!!status) +
+              Number(fryOnly) +
+              Number(!!roomFilter) +
+              Number(!!usageFilter) +
+              Number(!!physicalFilter)
+            }
             clear={() => {
               setFilterCode('');
               setStatus('');
               setFryOnly(false);
+              setRoomFilter('');
+              setUsageFilter('');
+              setPhysicalFilter('');
             }}
           >
+            {scope === 'current' && (
+              <>
+                <select
+                  aria-label="Oda"
+                  value={roomFilter}
+                  onChange={(e) => {
+                    setRoomFilter(e.target.value);
+                    setFilterCode('');
+                  }}
+                >
+                  <option value="">Tüm odalar</option>
+                  {rooms.map((room) => (
+                    <option key={room.id || 'unknown'} value={room.id || 'unknown'}>
+                      {[room.floor, room.name].filter(Boolean).join(' / ')}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Kullanım"
+                  value={usageFilter}
+                  onChange={(e) => {
+                    setUsageFilter(e.target.value);
+                    setFilterCode('');
+                  }}
+                >
+                  <option value="">Tüm kullanımlar</option>
+                  <option value="empty">{physicalView ? 'Tamamen boş tanklar' : 'Boş bölümler'}</option>
+                  {physicalView && <option value="partial">Kısmen dolu tanklar</option>}
+                  <option value="full">{physicalView ? 'Tam dolu tanklar' : 'Dolu bölümler'}</option>
+                  <option value="uncertain">Kontrol gerekli</option>
+                  <option value="inactive">Pasif</option>
+                </select>
+              </>
+            )}
             <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <input type="checkbox" checked={fryOnly} onChange={(e) => setFryOnly(e.target.checked)} />
               Yavru tankları
@@ -447,11 +706,41 @@ const TanksPage = () => {
           </Box>
         )}
         <RecordTable
-          key={scope}
+          key={scope + view}
           rows={filteredTanks}
           columns={[
-            ['Tank kodu', (x) => <b>{x.code}</b>, (x) => x.code],
-            ['Oda / Tank', (x) => x.roomName || x.name, (x) => x.roomName || x.name],
+            [
+              'Tank kodu',
+              (x) => (
+                <Box>
+                  <b title={x.code}>
+                    {x.physicalSections && x.physicalSections.length > 2
+                      ? x.physicalSections[0].code + '–' + x.physicalSections[x.physicalSections.length - 1].code
+                      : x.code}
+                  </b>
+                  {physicalView && (
+                    <Typography variant="caption" display="block">
+                      {x.physicalSections?.length || 1} bölüm
+                    </Typography>
+                  )}
+                </Box>
+              ),
+              (x) => x.code,
+            ],
+            [
+              'Oda / Tank',
+              (x) => (
+                <Box>
+                  {x.roomName || x.name}
+                  {x.rackName && (
+                    <Typography variant="caption" display="block">
+                      {[x.floorName, x.rackName].filter(Boolean).join(' / ')}
+                    </Typography>
+                  )}
+                </Box>
+              ),
+              (x) => x.roomName || x.name,
+            ],
             [
               'Durum',
               (x) => (
@@ -461,11 +750,27 @@ const TanksPage = () => {
               ),
               (x) => Number(x.isActive),
             ],
-            ['Kullanım', (x) => usage(x) + (isFryTank(x, x.slot) ? ' · Yavru tankı' : ''), usage],
+            [
+              'Kullanım',
+              (x) => usage(x) + ((x.physicalSections || [x]).some((p) => isFryTank(p, p.slot)) ? ' · Yavru tankı' : ''),
+              usage,
+            ],
           ]}
           actions={(x) => (
             <>
-              {x.scope === 'current' && x.isActive && (
+              {physicalView && (x.physicalSections?.length || 0) > 1 && (
+                <Button
+                  size="small"
+                  onClick={() => {
+                    switchView('sections');
+                    setPhysicalFilter(x.tankId);
+                    setQuery('');
+                  }}
+                >
+                  Bölümleri aç
+                </Button>
+              )}
+              {x.scope === 'current' && x.isActive && (!physicalView || (x.physicalSections?.length || 0) === 1) && (
                 <Button
                   size="small"
                   disabled={loading}

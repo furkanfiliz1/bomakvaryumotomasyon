@@ -450,3 +450,7 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Yerleşimden kaldırılmış stoklu tanklar günlük Tanklar listesine karışmaz; yalnız eski kayıt temizliği görünümünde tür ve adetleriyle incelenir. Açık onaylı yanlış kayıt düzeltmesi ölüm/satış değildir. Boş kalan plan dışı güncel tank plan üyeliği ve canlı bağlantılar transaction içinde kontrol edilerek pasife/arşive alınır; geçmiş korunur.
 - Plan dışı tank temizliğinde tekli ve toplu Sil işlemi: bir transaction içinde tankın mevcut deneme stoklarını sıfırla, tankı arşive al ve düzeltme hareketini sakla. Plan üyeliği, aktif çift/açık yavru, stok sürümü ve sepet rezervasyonu kontrolleri; satış/ölüm geçmişine dokunulmaz.
 - Eski stok satışı formu stok satırından doğrudan açılır, var olan ortak sepet kalemi formu ve doğrulaması kullanılır. Sepet kaydı sırasında rezervasyon ve kapsam ayrımı, satış tamamlanırken güncel Firestore doğrulaması korunur.
+
+## 28 Aralık · Oda bazlı fiziksel kapasite
+- Tank listesinde varsayılan fiziksel akvaryum görünümü ve ayrı bölüm görünümü. Çoklu bölüm etiketleri fiziksel ID altında birleşir; bölüm işlemleri ve numaraları korunur. Oda/kat/set görünümü, kullanım filtresi ve fiziksel tankın bölümlerini açma.
+- Oda bazlı analizde tamamen boş, kısmen dolu, tam dolu, pasif, belirsiz ve eksik fiziksel tanklar ayrılır. Boş bölüm fiziksel boş tank değildir. Oda başına boş tank/bölüm sayısına tıklayarak ilgili liste açılır. Eksik/konumu belirsiz kayıt boş sayılmaz.

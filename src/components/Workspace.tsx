@@ -398,6 +398,7 @@ interface WorkspaceProps {
   tabs?: ReactNode;
   total?: ReactNode;
   showPeriod?: boolean;
+  analysisContent?: (showList: () => void) => ReactNode;
 }
 export function Workspace({
   children,
@@ -413,6 +414,7 @@ export function Workspace({
   tabs,
   total,
   showPeriod = true,
+  analysisContent,
 }: WorkspaceProps) {
   const location = useLocation();
   const [analysis, setAnalysis] = useState(location.state?.analysis === true);
@@ -464,9 +466,8 @@ export function Workspace({
         </div>
       </div>
       <div hidden={!analysis} role="tabpanel" id="analysis-panel" aria-labelledby="analysis-tab">
-        {!loading && <Breakdown series={series} />}
+        {!loading && (analysisContent ? analysisContent(() => setAnalysis(false)) : <Breakdown series={series} />)}
       </div>
     </>
   );
 }
-
