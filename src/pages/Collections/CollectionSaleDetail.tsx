@@ -1,4 +1,6 @@
 import { Box, Typography } from '@mui/material';
+import type { Tank } from '../../types/tank';
+import { saleTankDisplay } from '../../utils/tankList';
 import type { Sale } from '../../types/sale';
 import { formatTurkishCurrency as currency } from '../../utils/currency';
 import { gradeLabel } from '../../utils/partitions';
@@ -14,7 +16,7 @@ const grid = {
   alignItems: 'center',
 };
 
-export function CollectionSaleDetail({ sale }: { sale?: Sale }) {
+export function CollectionSaleDetail({ sale, tanks = [] }: { sale?: Sale; tanks?: Tank[] }) {
   if (!sale)
     return (
       <Typography variant="body2" color="text.secondary">
@@ -48,7 +50,7 @@ export function CollectionSaleDetail({ sale }: { sale?: Sale }) {
                       : item.size
                         ? { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[item.size]
                         : '',
-                    item.tankName,
+                    saleTankDisplay(item, tanks),
                     item.legacyStock ? 'Eski stok' : '',
                   ]
                     .filter(Boolean)
@@ -96,3 +98,4 @@ export function CollectionSaleDetail({ sale }: { sale?: Sale }) {
     </Box>
   );
 }
+

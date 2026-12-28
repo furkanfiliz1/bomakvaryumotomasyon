@@ -122,3 +122,26 @@ test('tank with inactive production, zero stock or prior movement is preserved d
   assert.deepEqual([...result.keys()], ids);
   assert.ok(ids.every(id => state['tanks/' + id]));
 });
+
+test('empty old tank can be removed from display without deleting stock or sale history; occupied and placed tanks stay', async () => {
+  const { load, state } = isolatedStore();
+  Object.assign(state, {
+    'aquariumLayouts/current': { inventoryId: 'live', plan: { tanks: [{ id: 'placed' }] } },
+    'tanks/beta': { name:'Beta', code:'B1', legacyClosed:true },
+    'tanks/occupied': { name:'Occupied' },
+    'tanks/placed': { name:'Placed' },
+    'tankStocks/beta': { tankId:'beta', quantity:0 },
+    'tankStocks/occupied': { tankId:'occupied', quantity:0, unknown:true },
+    'sales/beta': { items:[{ tankId:'beta', tankName:'Beta', stockId:'beta', quantity:10, total:100 }], total:100 },
+  });
+  const { tankService } = load('src/services/tankService.ts');
+  await tankService.setLegacyTankRemoved('beta', true);
+  assert.equal(state['tanks/beta'].legacyRemoved,true);
+  assert.equal(state['tankStocks/beta'].quantity,0);
+  assert.equal(state['sales/beta'].items[0].tankId,'beta');
+  assert.equal(state['sales/beta'].total,100);
+  await assert.rejects(tankService.setLegacyTankRemoved('occupied', true), /Önce stok/);
+  await assert.rejects(tankService.setLegacyTankRemoved('placed', true), /yerleşim dışındaki/);
+  await tankService.setLegacyTankRemoved('beta', false);
+  assert.equal(state['tanks/beta'].legacyRemoved,false);
+});

@@ -13,6 +13,7 @@ export interface Tank {
   archived?: boolean;
   legacyOpen?: boolean; // derived: old manually created tank, eligible for explicit reconciliation
   legacyClosed?: boolean;
+  legacyRemoved?: boolean; // hidden from daily inventory; retain IDs for historical transactions
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

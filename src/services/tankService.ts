@@ -1,5 +1,5 @@
 import { db } from '../config/firebase';
-import { collection, doc, getDocs, onSnapshot, runTransaction, Timestamp, DocumentData } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, where, runTransaction, Timestamp, DocumentData } from 'firebase/firestore';
 import type { Tank, TankFormData, TankStock } from '../types/tank';
 import { activeTank, currentRef, newId } from './layoutService';
 import { sectionName, resolveSection } from '../utils/partitions';
@@ -175,6 +175,27 @@ export const tankService = {
     ]);
     return stocksFrom(rows.docs, tanks, fishes.docs, categories.docs, true);
   },
+  async setLegacyTankRemoved(id: string, removed: boolean) {
+    // An empty old manual tank may be hidden without deleting its documents or historical references.
+    const refs = await Promise.all(['tankStocks', 'breedingPairs', 'fryBatches'].map((name) =>
+      getDocs(query(collection(db, name), where('tankId', '==', id))),
+    ));
+    await runTransaction(db, async (tx) => {
+      const target = doc(db, 'tanks', id);
+      const t = (await tx.get(target)).data();
+      const live = (await tx.get(currentRef())).data();
+      if (!live?.inventoryId || !t || t.inventoryId || live.plan?.tanks?.some((p: { id: string }) => p.id === id))
+        throw Error('Sadece yerleşim dışındaki eski manuel tanklar kaldırılabilir.');
+      const checks = await Promise.all(refs.map((snap, i) =>
+        Promise.all(snap.docs.map(async (row) => {
+          const v = (await tx.get(doc(db, ['tankStocks', 'breedingPairs', 'fryBatches'][i], row.id))).data();
+          return !!v && (i === 0 ? Number(v.quantity || 0) !== 0 || !!v.unknown : i === 1 ? !!v.isActive : v.stage !== 'closed');
+        })),
+      ));
+      if (removed && checks.some((rows) => rows.some(Boolean))) throw Error('Önce stok, aktif çift ve açık yavru partilerini temizleyin.');
+      tx.update(target, { legacyRemoved: removed, legacyClosed: true, updatedAt: Timestamp.now() });
+    });
+  },
   async setLegacyTankClosed(id: string, closed: boolean, operationId: string) {
     return runTransaction(db, async (tx) => {
       const history = doc(db, 'tankMovements', operationId);
@@ -184,7 +205,7 @@ export const tankService = {
       const live = (await tx.get(currentRef())).data();
       if (!live?.inventoryId || !t || t.inventoryId || t.isActive === false)
         throw Error('Yalnız eski manuel tanklar mutabakata kapatılabilir.');
-      tx.update(ref, { legacyClosed: closed, updatedAt: Timestamp.now() });
+      tx.update(ref, { legacyClosed: closed, ...(!closed ? { legacyRemoved: false } : {}), updatedAt: Timestamp.now() });
       tx.set(history, { type: closed ? 'legacy-close' : 'legacy-reopen', tankId: id, at: Timestamp.now() });
     });
   },

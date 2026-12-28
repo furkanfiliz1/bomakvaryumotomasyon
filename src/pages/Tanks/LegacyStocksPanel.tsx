@@ -65,7 +65,7 @@ export function LegacyStocksPanel({
   const [feedback, setFeedback] = useState('');
   const operation = useRef('');
   const working = useRef(false);
-  const archive = tanks.filter((t) => t.archived);
+  const archive = tanks.filter((t) => t.archived && (!t.legacyRemoved || stocks.some((s) => s.tankId === t.id && (s.quantity !== 0 || s.unknown))));
   const eligible = archive.filter((t) => t.legacyOpen);
   const visible = archive.filter(
     (t) =>
@@ -435,3 +435,4 @@ export function LegacyStocksPanel({
     </Stack>
   );
 }
+

@@ -65,3 +65,48 @@ export function tankListRows(
   }
   return result.sort((a, b) => a.code.localeCompare(b.code, 'tr', { numeric: true }));
 }
+
+export type TankListScope = TankListRow['scope'] | 'closedArchive';
+
+export function rowsForTankScope(rows: TankListRow[], scope: TankListScope, showRemoved = false) {
+  const visible = rows.filter((row) => showRemoved || !(row.scope === 'archive' && row.legacyRemoved && row.usage === 'Boş'));
+  if (scope === 'closedArchive') return visible.filter((row) => row.scope === 'archive' && row.legacyClosed);
+  return visible.filter((row) => row.scope === scope && (scope !== 'archive' || !row.legacyClosed));
+}
+
+export function canRemoveLegacyTank(row: TankListRow) {
+  return row.scope === 'archive' && !row.inventoryId && !row.legacyRemoved && row.usage === 'Boş';
+}
+
+/** Display only: source stock IDs on the sale remain untouched for inventory reconciliation. */
+export function saleTankDisplay(item: { tankId?: string; tankName?: string }, tanks: Tank[]) {
+  if (!item.tankId) return item.tankName || '';
+  const tank = tanks.find((t) => t.id === item.tankId);
+  if (tank?.archived && tank.legacyRemoved) return '';
+  return item.tankName || tank?.name || '';
+}
+
+export function matchesTankSearch(row: TankListRow, query: string) {
+  const normalize = (value: string) => value.trim().toLocaleLowerCase('tr-TR');
+  const q = normalize(query);
+  if (!q) return true;
+  // A complete tank number is an exact search: D2 must not accidentally target D20.
+  const fields = [row.code, row.name, row.roomName || ''].map(normalize);
+  if (/^[a-z]+\d+(?:\s*[/.-]\s*[a-z0-9]+)?$/.test(q)) return fields.slice(0, 2).includes(q);
+  // The historical physical code is deliberately not a search alias in the live plan.
+  return fields.some((value) => value.includes(q));
+}
+
+export function tankListSummary(rows: TankListRow[], published?: Published) {
+  const current = rowsForTankScope(rows, 'current');
+  const mapped = new Set(current.map((row) => row.tankId));
+  const physical = published ? new Set(published.plan.tanks.map((p) => p.id)) : mapped;
+  return {
+    physical: physical.size,
+    sections: current.length,
+    missing: [...physical].filter((id) => !mapped.has(id)).length,
+    empty: current.filter((row) => row.usage === 'Boş').length,
+    occupied: current.filter((row) => row.usage !== 'Boş' && row.usage !== 'Konum belirsiz').length,
+    uncertain: current.filter((row) => row.usage === 'Konum belirsiz').length,
+  };
+}

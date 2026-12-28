@@ -335,6 +335,7 @@ export function FilterBar({
   clear,
   children,
   singleRow = false,
+  showPeriod = true,
 }: {
   query: string;
   setQuery: (value: string) => void;
@@ -342,10 +343,11 @@ export function FilterBar({
   clear?: () => void;
   children?: ReactNode;
   singleRow?: boolean;
+  showPeriod?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { period, setPeriod } = usePeriod();
-  const count = active + Number(Boolean(query)) + Number(Boolean(period));
+  const count = active + Number(Boolean(query)) + Number(showPeriod && Boolean(period));
   return (
     <div className={'bom-filters' + (singleRow ? ' bom-filters-single' : '')}>
       <input
@@ -372,7 +374,7 @@ export function FilterBar({
         startIcon={<RestartAlt />}
         onClick={() => {
           setQuery('');
-          setPeriod('');
+          if (showPeriod) setPeriod('');
           clear?.();
         }}
       >
@@ -395,6 +397,7 @@ interface WorkspaceProps {
   filters?: ReactNode;
   tabs?: ReactNode;
   total?: ReactNode;
+  showPeriod?: boolean;
 }
 export function Workspace({
   children,
@@ -409,6 +412,7 @@ export function Workspace({
   filters,
   tabs,
   total,
+  showPeriod = true,
 }: WorkspaceProps) {
   const location = useLocation();
   const [analysis, setAnalysis] = useState(location.state?.analysis === true);
@@ -421,10 +425,10 @@ export function Workspace({
     <>
       <PageHeader
         title={title}
-        subtitle={label + ' · ' + periodName}
+        subtitle={showPeriod ? label + ' · ' + periodName : label}
         rightContent={
           <>
-            <PeriodPicker label={label} onChange={onPeriod} />
+            {showPeriod && <PeriodPicker label={label} onChange={onPeriod} />}
             {action}
           </>
         }
@@ -465,3 +469,4 @@ export function Workspace({
     </>
   );
 }
+

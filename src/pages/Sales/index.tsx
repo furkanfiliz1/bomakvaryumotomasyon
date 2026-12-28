@@ -3,6 +3,7 @@ import { SaleLineTotal } from './SaleLineTotal';
 import SearchSelect from '../../components/shared/SearchSelect';
 import { suggestedSalePrice, saleSuggestions } from '../../utils/saleSuggestions';
 import { useLocation } from 'react-router-dom';
+import { saleTankDisplay } from '../../utils/tankList';
 import { watchInventory } from '../../services/tankService';
 import { saleAmounts, stockLabel } from '../../utils/partitions';
 import { getTopProducts } from '../Dashboard/dashboard-analytics.utils';
@@ -321,10 +322,10 @@ const SalesPage = () => {
             query,
             r.customerName,
             r.notes,
-            ...(r.items || []).flatMap((i) => [i.fishName, i.categoryName, i.tankName]),
+            ...(r.items || []).flatMap((i) => [i.fishName, i.categoryName, saleTankDisplay(i, tanks)]),
           ),
       ),
-    [matchedRows, period, query],
+    [matchedRows, period, query, tanks],
   );
 
   const loadData = async () => {
@@ -696,7 +697,7 @@ const SalesPage = () => {
                     <b>
                       {i.fishName} · {i.categoryName}
                     </b>{' '}
-                    · {i.tankName || tanks.find((t) => t.id === i.tankId)?.name || '—'}
+                    · {saleTankDisplay(i, tanks) || '—'}
                     {i.legacyStock ? ' (Eski stok)' : ''} ·{' '}
                     {i.size === 'small' ? 'Küçük' : i.size === 'large' ? 'Büyük' : 'Orta'} · {i.quantity} adet ×{' '}
                     {currency(i.unitPrice)} · {i.gift || 0} hediye · {i.mortality || 0} kayıp · Birim maliyet{' '}
@@ -976,7 +977,7 @@ const SalesPage = () => {
                                   Tank
                                 </Typography>
                                 <Typography variant="body2">
-                                  {item.tankName || tanks.find((t) => t.id === item.tankId)?.name || '-'}
+                                  {saleTankDisplay(item, tanks) || '—'}
                                 </Typography>
                               </Box>
                             )}
@@ -1091,3 +1092,4 @@ const SalesPage = () => {
 };
 
 export default SalesPage;
+

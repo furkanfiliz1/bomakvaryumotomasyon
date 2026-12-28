@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
-import { Workspace, FilterBar, matchesSearch, usePeriod, group } from 'src/components/Workspace';
-import { inPeriod } from 'src/utils/reportPeriod';
+import { Workspace, FilterBar, group } from 'src/components/Workspace';
 import { useState, useEffect, useMemo } from 'react';
 import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, IconButton } from '@mui/material';
 import BlockIcon from '@mui/icons-material/Block';
@@ -9,7 +8,7 @@ import { tankService } from '../../services/tankService';
 import { Tank } from '../../types/tank';
 import { breedingService } from '../../services/breedingService';
 import { isFryTank } from '../../utils/partitions';
-import { tankListRows, type TankListRow } from '../../utils/tankList';
+import { tankListRows, rowsForTankScope, matchesTankSearch, tankListSummary, canRemoveLegacyTank, type TankListRow, type TankListScope } from '../../utils/tankList';
 import { Form, useNotice } from '@components';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -22,11 +21,11 @@ const TanksPage = () => {
 
   const [tanks, setTanks] = useState<TankListRow[]>([]);
   const [managed, setManaged] = useState(false);
-  const [scope, setScope] = useState<TankListRow['scope']>('current');
+  const [scope, setScope] = useState<TankListScope>('current');
+  const [inventorySummary, setInventorySummary] = useState<ReturnType<typeof tankListSummary>>();
   const [loading, setLoading] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
   const [editingTankId, setEditingTankId] = useState<string | null>(null);
-  const [filterName, setFilterName] = useState<string>('');
   const [filterCode, setFilterCode] = useState<string>('');
 
   // Form
@@ -40,38 +39,26 @@ const TanksPage = () => {
 
   // Filtered tanks
   const [query, setQuery] = useState('');
-  const { period } = usePeriod();
-  const matchedRows = useMemo(() => {
-    let filtered = [...tanks];
-
-    // Filter by name
-    if (filterName) {
-      filtered = filtered.filter((tank) => tank.id === filterName);
-    }
-
-    // Filter by code
-    if (filterCode) {
-      filtered = filtered.filter((tank) => tank.id === filterCode);
-    }
-
-    return filtered;
-  }, [tanks, filterName, filterCode]);
+  const [showRemoved, setShowRemoved] = useState(false);
+  const scopedRows = useMemo(() => rowsForTankScope(tanks, scope, showRemoved), [tanks, scope, showRemoved]);
   const [status, setStatus] = useState('');
   const [fryOnly, setFryOnly] = useState(false);
-  const filteredTanks = matchedRows.filter(
+  const filteredTanks = scopedRows.filter(
     (x) =>
-      inPeriod(x.createdAt, period) &&
-      matchesSearch(query, x.code, x.name, x.physicalCode, x.roomName) &&
-      x.scope === scope && (!fryOnly || isFryTank(x, x.slot)) && (!status || (x.isActive ? 'active' : 'inactive') === status),
+      (!filterCode || x.id === filterCode) &&
+      matchesTankSearch(x, query) &&
+      (!fryOnly || isFryTank(x, x.slot)) &&
+      (!status || (x.isActive ? 'active' : 'inactive') === status),
   );
+  const changeScope = (next: TankListScope) => {
+    setScope(next);
+    setQuery('');
+    setFilterCode('');
+    setStatus('');
+    setFryOnly(false);
+    setShowRemoved(false);
+  };
   const usage = (x: TankListRow) => x.usage;
-  // Count active filters
-  const activeFilterCount = useMemo(() => {
-    let count = 0;
-    if (filterName) count++;
-    if (filterCode) count++;
-    return count;
-  }, [filterName, filterCode]);
 
   useEffect(() => {
     loadTanks();
@@ -85,8 +72,11 @@ const TanksPage = () => {
         tankService.getInventoryView(), breedingService.getPairs(), breedingService.getBatches(),
       ]);
       setManaged(!!data.published);
-      setTanks(tankListRows(data.tanks, [...data.stocks, ...(data.archivedStocks || [])], pairs, batches, data.published));
+      const rows = tankListRows(data.tanks, [...data.stocks, ...(data.archivedStocks || [])], pairs, batches, data.published);
+      setTanks(rows);
+      setInventorySummary(tankListSummary(rows, data.published));
     } catch (error) {
+      setInventorySummary(undefined);
       console.error('Error loading tanks:', error);
       notice({
         variant: 'error',
@@ -189,10 +179,25 @@ const TanksPage = () => {
     }
   };
 
+  async function removeLegacy(rows: TankListRow[], removed: boolean) {
+    if (loading || !rows.length) return;
+    if (!window.confirm(removed
+      ? rows.length + ' boş eski tank listeden kaldırılsın mı? Satış ve tahsilat geçmişi korunur, tank adı gösterilmez.'
+      : 'Eski tank tekrar kapalı tanklar listesine alınsın mı?')) return;
+    setLoading(true);
+    const failures: string[] = [];
+    for (const row of rows) {
+      try { await tankService.setLegacyTankRemoved(row.tankId, removed); }
+      catch (e) { failures.push(row.code + ': ' + (e as Error).message); }
+    }
+    await loadTanks();
+    if (failures.length) notice({ variant: 'error', title: 'Bazı tanklar kaldırılamadı', message: failures.join(' · '), buttonTitle: 'Tamam' });
+  }
+  const removable = filteredTanks.filter(canRemoveLegacyTank);
   const navigate = useNavigate();
   const persistedDeleteReason = useDeleteBlocks('tank', tanks);
   const deleteReason = (x: TankListRow) =>
-    x.slot ? 'Yerleşim planında' : persistedDeleteReason({ id: x.tankId });
+    x.slot ? 'Yerleşim planında' : x.legacyRemoved ? 'Listeden kaldırıldı' : persistedDeleteReason({ id: x.tankId });
   const bulkDelete = useBulkDelete<TankListRow>(
     (x) => x.code || x.name,
     (ids) => deleteRecords('tank', ids),
@@ -202,7 +207,8 @@ const TanksPage = () => {
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
       <Workspace
         title="Tanklar"
-        label="Kayıt tarihi"
+        label="Güncel envanter"
+        showPeriod={false}
         loading={loading}
         count={filteredTanks.length}
         action={
@@ -210,54 +216,61 @@ const TanksPage = () => {
             {managed ? 'Yerleşimi aç' : '＋ Yeni tank'}
           </Button>
         }
+        summary={
+          <Box sx={{ mb: 1.5, display: 'grid', gap: 1 }}>
+            {inventorySummary && (
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, fontSize: 13, alignItems: 'center' }}>
+                <span><b>{inventorySummary.physical}</b> fiziksel tank</span>
+                <span><b>{inventorySummary.sections}</b> bölüm</span>
+                <span><b>{inventorySummary.occupied}</b> dolu</span>
+                <span><b>{inventorySummary.empty}</b> boş</span>
+                {!!inventorySummary.uncertain && <span><b>{inventorySummary.uncertain}</b> konum kontrolü</span>}
+                {!!inventorySummary.missing && <span role="alert" style={{ color: '#b45309' }}>
+                  {inventorySummary.missing} plan tankının envanter kaydı bulunamadı; bölüm sayısı eksik olabilir.
+                </span>}
+              </Box>
+            )}
+            {(managed || tanks.some((t) => t.scope === 'archive')) && (
+              <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
+                {([
+                  ['current', 'Plandaki bölümler'],
+                  ['unplaced', 'Plan dışı tanklar'],
+                  ['archive', 'Eski tanklar'],
+                  ['closedArchive', 'Kapalı eski tanklar'],
+                ] as [TankListScope, string][]).map(([key, label]) => (
+                  <Button key={key} size="small" variant={scope === key ? 'contained' : 'outlined'}
+                    aria-pressed={scope === key} onClick={() => changeScope(key)}>
+                    {label} ({rowsForTankScope(tanks, key).length})
+                  </Button>
+                ))}
+              </Box>
+            )}
+          </Box>
+        }
         series={[
-          group('Tank durumu', filteredTanks, (x) => (x.isActive ? 'Aktif' : 'Pasif')),
+          group('Tank durumu', filteredTanks, (x) => (x.legacyRemoved ? 'Kaldırıldı' : x.legacyClosed ? 'Kapalı' : x.isActive ? 'Aktif' : 'Pasif')),
           group('Tank kullanımı', filteredTanks, (x) => x.usage === 'Boş' ? 'Boş' : x.usage === 'Konum belirsiz' ? 'Kontrol gerekli' : 'Dolu'),
         ]}
         filters={
           <FilterBar
             query={query}
             setQuery={setQuery}
-            active={activeFilterCount + Number(!!status) + Number(scope !== 'current') + Number(fryOnly)}
+            singleRow
+            showPeriod={false}
+            active={Number(!!filterCode) + Number(!!status) + Number(fryOnly)}
             clear={() => {
               setFilterCode('');
-              setFilterName('');
               setStatus('');
-              setScope('current');
               setFryOnly(false);
             }}
           >
-            {(managed || tanks.some((t) => t.scope === 'archive')) && (
-              <select aria-label="Tank kapsamı" value={scope} onChange={(e) => {
-                setScope(e.target.value as TankListRow['scope']);
-                setFilterName('');
-                setFilterCode('');
-                setStatus('');
-              }}>
-                <option value="current">Plandaki bölümler ({tanks.filter((t) => t.scope === 'current').length})</option>
-                <option value="unplaced">Plan dışı tanklar ({tanks.filter((t) => t.scope === 'unplaced').length})</option>
-                <option value="archive">Eski tanklar ({tanks.filter((t) => t.scope === 'archive').length})</option>
-              </select>
-            )}
             <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <input type="checkbox" checked={fryOnly} onChange={(e) => setFryOnly(e.target.checked)} />
               Yavru tankları
             </label>
-            <select aria-label="Tank adı" value={filterName} onChange={(e) => setFilterName(e.target.value)}>
-              <option value="">Tank adı</option>
-              {tanks
-                .filter((t) => t.scope === scope)
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-            </select>
             <select aria-label="Tank kodu" value={filterCode} onChange={(e) => setFilterCode(e.target.value)}>
               <option value="">Tank kodu</option>
-              {tanks
-                .filter((t) => t.scope === scope)
-                .map((t) => (
+              {scopedRows.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.code}
                   </option>
@@ -268,7 +281,6 @@ const TanksPage = () => {
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value);
-                setFilterName('');
                 setFilterCode('');
               }}
             >
@@ -279,14 +291,30 @@ const TanksPage = () => {
           </FilterBar>
         }
       >
+        {(scope === 'archive' || scope === 'closedArchive') && (
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, px: 2, py: 1 }}>
+            {scope === 'closedArchive' && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} />
+                Kaldırılanları göster
+              </label>
+            )}
+            {!!removable.length && (
+              <Button color="warning" size="small" disabled={loading} onClick={() => void removeLegacy(removable, true)}>
+                Boş eski tankları kaldır ({removable.length})
+              </Button>
+            )}
+          </Box>
+        )}
         <RecordTable
+          key={scope}
           rows={filteredTanks}
           columns={[
             ['Tank kodu', (x) => <b>{x.code}</b>, (x) => x.code],
             ['Oda / Tank', (x) => x.roomName || x.name, (x) => x.roomName || x.name],
             [
               'Durum',
-              (x) => <span className={'bom-tag ' + (x.isActive ? '' : 'warm')}>{x.isActive ? 'Aktif' : 'Pasif'}</span>,
+              (x) => <span className={'bom-tag ' + (x.isActive ? '' : 'warm')}>{x.legacyRemoved ? 'Kaldırıldı' : x.legacyClosed ? 'Kapalı' : x.isActive ? 'Aktif' : 'Pasif'}</span>,
               (x) => Number(x.isActive),
             ],
             ['Kullanım', (x) => usage(x) + (isFryTank(x, x.slot) ? ' · Yavru tankı' : ''), usage],
@@ -320,7 +348,13 @@ const TanksPage = () => {
                   <RecordActions edit={() => handleOpenDialog(x)} />
                 </>
               )}
-              {!x.slot && <RecordActions remove={() => bulkDelete.remove([x])} removeReason={deleteReason(x)} />}
+              {canRemoveLegacyTank(x) && (
+                <Button size="small" color="warning" disabled={loading} onClick={() => void removeLegacy([x], true)}>Listeden kaldır</Button>
+              )}
+              {x.scope === 'archive' && x.legacyRemoved && (
+                <Button size="small" disabled={loading} onClick={() => void removeLegacy([x], false)}>Geri göster</Button>
+              )}
+              {!x.slot && !x.legacyRemoved && <RecordActions remove={() => bulkDelete.remove([x])} removeReason={deleteReason(x)} />}
             </>
           )}
           bulk={managed && scope === 'current' ? undefined : { ...bulkDelete, reason: deleteReason }}

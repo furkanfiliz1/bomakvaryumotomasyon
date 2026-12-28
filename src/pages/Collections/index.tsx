@@ -1,4 +1,6 @@
 import { CollectionSaleDetail } from './CollectionSaleDetail';
+import { tankService } from '../../services/tankService';
+import type { Tank } from '../../types/tank';
 import { customerService } from '../../services/customerService';
 import { Customer } from '../../types/customer';
 import { Tabs, Tab } from '@mui/material';
@@ -36,6 +38,7 @@ const CollectionsPage = () => {
   const theme = useTheme();
   const notice = useNotice();
 
+  const [tanks, setTanks] = useState<Tank[]>([]);
   const [allSales, setAllSales] = useState<Sale[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [salesWithCollections, setSalesWithCollections] = useState<SaleWithCollection[]>([]);
@@ -52,12 +55,14 @@ const CollectionsPage = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [collectionsData, salesData, customersData] = await Promise.all([
+      const [collectionsData, salesData, customersData, tankData] = await Promise.all([
         collectionService.getAllCollections(),
         salesService.getAllSales(),
         customerService.getAllCustomers().catch(() => []),
+        tankService.getAllTanks().catch(() => []),
       ]);
 
+      setTanks(tankData);
       setCollections(collectionsData);
       setAllSales(salesData);
       setCustomers(customersData);
@@ -302,12 +307,12 @@ const CollectionsPage = () => {
             ]}
             actions={(x) => <RecordActions remove={() => bulkDelete.remove([x])} />}
             bulk={bulkDelete}
-            detail={(x) => <CollectionSaleDetail sale={allSales.find((sale) => sale.id === x.saleId)} />}
+            detail={(x) => <CollectionSaleDetail sale={allSales.find((sale) => sale.id === x.saleId)} tanks={tanks} />}
           />
         ) : (
           <RecordTable
             rows={filteredSalesWithCollections}
-            detail={(x) => <CollectionSaleDetail sale={x} />}
+            detail={(x) => <CollectionSaleDetail sale={x} tanks={tanks} />}
             columns={[
               [
                 'Müşteri',
@@ -389,3 +394,4 @@ const CollectionsPage = () => {
 };
 
 export default CollectionsPage;
+

@@ -43,11 +43,43 @@ test('plan link passes both exact immutable tank and compartment IDs', () => {
   const layout = fs.readFileSync('src/pages/Tanks/LayoutPage.tsx','utf8');
   assert.match(list,/state: \{ tank: x\.tankId, slot: x\.slot \}/);
   assert.match(layout,/focus\(model, requested\.tank, undefined, requested\.slot\)/);
-  assert.match(list,/x\.scope === scope/);
+  assert.match(list,/rowsForTankScope\(tanks, scope/);
 });
 
 test('unresolved historical section does not produce misleading empty compartments', async () => {
   const { tankListRows } = await model;
   const current = tankListRows(tanks, [], [{ tankId: 'physical', isActive: true }], [], published).filter(r => r.scope === 'current');
   assert.deepEqual(current.map(r => r.usage), ['Konum belirsiz','Konum belirsiz']);
+});
+
+test('current tank search uses visible numbers only and full codes do not match longer codes', async () => {
+  const { tankListRows, matchesTankSearch, rowsForTankScope } = await model;
+  const rows = rowsForTankScope(tankListRows(tanks, [], [], [], published), 'current');
+  assert.deepEqual(rows.filter(r => matchesTankSearch(r, 'D3')).map(r => r.code), ['D3']);
+  assert.equal(rows.filter(r => matchesTankSearch(r, 'E52')).length, 0);
+  assert.equal(matchesTankSearch({ ...rows[0], code: 'D30', name: 'D30' }, 'D3'), false);
+  assert.equal(rows.filter(r => matchesTankSearch(r, 'D')).length, 2);
+});
+test('physical and compartment counts are independent of old records and report missing placements', async () => {
+  const { tankListRows, tankListSummary } = await model;
+  const plan = { ...published, plan: { ...published.plan, tanks: [...published.plan.tanks, { id: 'missing', rackId: 'rack' }] } };
+  const rows = tankListRows(tanks, [], [], [], plan);
+  assert.deepEqual(tankListSummary(rows, plan), {physical:2,sections:2,missing:1,empty:2,occupied:0,uncertain:0});
+});
+test('removed empty legacy tank is hidden; restored stock is never hidden and sale references are not mutated', async () => {
+  const { tankListRows, rowsForTankScope, saleTankDisplay, canRemoveLegacyTank } = await model;
+  const old = { id:'beta', name:'Beta',code:'B1',archived:true,isActive:false,legacyClosed:true,legacyRemoved:true };
+  const item = {tankId:'beta', tankName:'Beta', quantity:10, total:100 };
+  const rows = tankListRows([old], [], [], [], published);
+  assert.equal(rowsForTankScope(rows,'closedArchive').length,0);
+  assert.equal(rowsForTankScope(rows,'closedArchive',true).length,1);
+  assert.equal(saleTankDisplay(item,[old]),'');
+  assert.equal(item.tankId,'beta');
+  assert.equal(item.tankName,'Beta');
+  assert.equal(item.total,100);
+  assert.equal(saleTankDisplay(item,[{...old,legacyRemoved:false}]),'Beta');
+  assert.equal(canRemoveLegacyTank({...rows[0],legacyRemoved:false}),true);
+  const restored = tankListRows([old], [{tankId:'beta',quantity:1}], [], [], published);
+  assert.equal(rowsForTankScope(restored,'closedArchive').length,1);
+  assert.equal(canRemoveLegacyTank({...restored[0],legacyRemoved:false}),false);
 });
