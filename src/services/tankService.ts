@@ -1,16 +1,28 @@
 import { db } from '../config/firebase';
-import { collection, doc, getDocs, onSnapshot, query, where, runTransaction, Timestamp, DocumentData } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDocs,
+  onSnapshot,
+  query,
+  where,
+  runTransaction,
+  Timestamp,
+  DocumentData,
+} from 'firebase/firestore';
 import type { Tank, TankFormData, TankStock } from '../types/tank';
 import { activeTank, currentRef, newId } from './layoutService';
 import { sectionName, resolveSection } from '../utils/partitions';
 import type { Published } from '../types/layout';
 
 type Row = { id: string; data: () => DocumentData };
-function tanksFrom(rows: Row[], inventory?: string) {
+function tanksFrom(rows: Row[], published?: Published) {
+  const inventory = published?.inventoryId;
+  const planned = new Set(published?.plan?.tanks?.map((t) => t.id));
   return rows
     .map((row) => {
       const d = row.data(),
-        archived = d.inventoryId !== inventory;
+        archived = d.inventoryId !== inventory || (!!d.legacyRemoved && !planned.has(row.id));
       return {
         ...d,
         id: row.id,
@@ -68,7 +80,7 @@ export function watchInventory(ready: (value: InventoryView) => void, failed: (e
     categories: Row[] | undefined;
   function update() {
     if (!t || !s || !fishes || !categories || !loaded) return;
-    const tanks = tanksFrom(t, layout?.inventoryId);
+    const tanks = tanksFrom(t, layout);
     ready({
       tanks,
       stocks: stocksFrom(s, tanks, fishes, categories),
@@ -139,11 +151,16 @@ export const tankService = {
       ),
     );
     const published = settings.docs.find((d) => d.id === 'current')?.data() as Published | undefined;
-    const tanks = tanksFrom(list.docs, published?.inventoryId);
+    const tanks = tanksFrom(list.docs, published);
     return {
       published,
       tanks,
-      stocks: stocksFrom(rows.docs, tanks.map((t) => ({ ...t, isActive: !t.archived })), fishes.docs, categories.docs),
+      stocks: stocksFrom(
+        rows.docs,
+        tanks.map((t) => ({ ...t, isActive: !t.archived })),
+        fishes.docs,
+        categories.docs,
+      ),
       archivedStocks: stocksFrom(rows.docs, tanks, fishes.docs, categories.docs, true),
     };
   },
@@ -152,7 +169,7 @@ export const tankService = {
       getDocs(collection(db, 'tanks')),
       getDocs(collection(db, 'aquariumLayouts')),
     ]);
-    return tanksFrom(list.docs, settings.docs.find((d) => d.id === 'current')?.data().inventoryId);
+    return tanksFrom(list.docs, settings.docs.find((d) => d.id === 'current')?.data() as Published | undefined);
   },
   async getActiveTanks() {
     return (await this.getAllTanks()).filter((t) => t.isActive);
@@ -175,25 +192,46 @@ export const tankService = {
     ]);
     return stocksFrom(rows.docs, tanks, fishes.docs, categories.docs, true);
   },
-  async setLegacyTankRemoved(id: string, removed: boolean) {
+  async setLegacyTankRemoved(id: string, removed: boolean, unplaced = false) {
     // An empty old manual tank may be hidden without deleting its documents or historical references.
-    const refs = await Promise.all(['tankStocks', 'breedingPairs', 'fryBatches'].map((name) =>
-      getDocs(query(collection(db, name), where('tankId', '==', id))),
-    ));
+    const refs = await Promise.all(
+      ['tankStocks', 'breedingPairs', 'fryBatches'].map((name) =>
+        getDocs(query(collection(db, name), where('tankId', '==', id))),
+      ),
+    );
     await runTransaction(db, async (tx) => {
       const target = doc(db, 'tanks', id);
       const t = (await tx.get(target)).data();
       const live = (await tx.get(currentRef())).data();
-      if (!live?.inventoryId || !t || t.inventoryId || live.plan?.tanks?.some((p: { id: string }) => p.id === id))
-        throw Error('Sadece yerleşim dışındaki eski manuel tanklar kaldırılabilir.');
-      const checks = await Promise.all(refs.map((snap, i) =>
-        Promise.all(snap.docs.map(async (row) => {
-          const v = (await tx.get(doc(db, ['tankStocks', 'breedingPairs', 'fryBatches'][i], row.id))).data();
-          return !!v && (i === 0 ? Number(v.quantity || 0) !== 0 || !!v.unknown : i === 1 ? !!v.isActive : v.stage !== 'closed');
-        })),
-      ));
-      if (removed && checks.some((rows) => rows.some(Boolean))) throw Error('Önce stok, aktif çift ve açık yavru partilerini temizleyin.');
-      tx.update(target, { legacyRemoved: removed, legacyClosed: true, updatedAt: Timestamp.now() });
+      if (
+        !live?.inventoryId ||
+        !t ||
+        (unplaced && !Array.isArray(live.plan?.tanks)) ||
+        (unplaced ? t.inventoryId !== live.inventoryId || !removed : !!t.inventoryId) ||
+        live.plan?.tanks?.some((p: { id: string }) => p.id === id)
+      )
+        throw Error('Sadece uygun ve yerleşim dışındaki tanklar kaldırılabilir.');
+      const checks = await Promise.all(
+        refs.map((snap, i) =>
+          Promise.all(
+            snap.docs.map(async (row) => {
+              const v = (await tx.get(doc(db, ['tankStocks', 'breedingPairs', 'fryBatches'][i], row.id))).data();
+              return (
+                !!v &&
+                (i === 0 ? Number(v.quantity || 0) !== 0 || !!v.unknown : i === 1 ? !!v.isActive : v.stage !== 'closed')
+              );
+            }),
+          ),
+        ),
+      );
+      if (removed && checks.some((rows) => rows.some(Boolean)))
+        throw Error('Önce stok, aktif çift ve açık yavru partilerini temizleyin.');
+      tx.update(target, {
+        legacyRemoved: removed,
+        legacyClosed: true,
+        ...(unplaced ? { isActive: false } : {}),
+        updatedAt: Timestamp.now(),
+      });
     });
   },
   async setLegacyTankClosed(id: string, closed: boolean, operationId: string) {
@@ -205,7 +243,11 @@ export const tankService = {
       const live = (await tx.get(currentRef())).data();
       if (!live?.inventoryId || !t || t.inventoryId || t.isActive === false)
         throw Error('Yalnız eski manuel tanklar mutabakata kapatılabilir.');
-      tx.update(ref, { legacyClosed: closed, ...(!closed ? { legacyRemoved: false } : {}), updatedAt: Timestamp.now() });
+      tx.update(ref, {
+        legacyClosed: closed,
+        ...(!closed ? { legacyRemoved: false } : {}),
+        updatedAt: Timestamp.now(),
+      });
       tx.set(history, { type: closed ? 'legacy-close' : 'legacy-reopen', tankId: id, at: Timestamp.now() });
     });
   },
@@ -254,4 +296,3 @@ export const tankService = {
     });
   },
 };
-

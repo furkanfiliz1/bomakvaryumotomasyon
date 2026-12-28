@@ -20,7 +20,7 @@ import { RecordTable } from '../../components/shared/RecordTable';
 import SearchSelect from '../../components/shared/SearchSelect';
 import { useSaleCart } from '../../components/sales/SaleCartProvider';
 import { tankService } from '../../services/tankService';
-import { receiveMany } from '../../services/stockMovementService';
+import { receiveMany, recount } from '../../services/stockMovementService';
 import { newId } from '../../services/layoutService';
 import { partitions, grades, gradeLabel, portion, stockLabel, locationName } from '../../utils/partitions';
 import { formatTurkishCurrency as currency } from '../../utils/currency';
@@ -49,6 +49,11 @@ export function LegacyStocksPanel({
   const [showClosed, setShowClosed] = useState(false);
   const [showEmpty, setShowEmpty] = useState(false);
   const [closing, setClosing] = useState<Tank>();
+  const [editing, setEditing] = useState<TankStock>();
+  const [remaining, setRemaining] = useState('');
+  const [loss, setLoss] = useState('0');
+  const [editPrice, setEditPrice] = useState('0');
+  const [editEstimated, setEditEstimated] = useState(false);
   const [adding, setAdding] = useState(false);
   const [target, setTarget] = useState('');
   const [section, setSection] = useState('main');
@@ -65,11 +70,12 @@ export function LegacyStocksPanel({
   const [feedback, setFeedback] = useState('');
   const operation = useRef('');
   const working = useRef(false);
-  const archive = tanks.filter((t) => t.archived && (!t.legacyRemoved || stocks.some((s) => s.tankId === t.id && (s.quantity !== 0 || s.unknown))));
+  const occupied = (t: Tank) => stocks.some((s) => s.tankId === t.id && (s.quantity !== 0 || s.unknown));
+  const archive = tanks.filter((t) => t.archived && (!t.legacyRemoved || occupied(t)));
   const eligible = archive.filter((t) => t.legacyOpen);
-  const visible = archive.filter(
+  const shown = archive.filter((t) => showClosed || !t.legacyClosed || occupied(t));
+  const visible = shown.filter(
     (t) =>
-      (showClosed || !t.legacyClosed) &&
       (!selected || t.id === selected) &&
       (!query ||
         normalize(t.name + ' ' + t.code).includes(normalize(query)) ||
@@ -89,6 +95,27 @@ export function LegacyStocksPanel({
     cost !== '' &&
     price !== '' &&
     [cost, price].every((n) => Number.isFinite(Number(n)) && Number(n) >= 0);
+  const canEdit =
+    !!editing?.id &&
+    eligible.some((t) => t.id === editing.tankId) &&
+    remaining.trim() !== '' &&
+    loss.trim() !== '' &&
+    editPrice.trim() !== '' &&
+    [remaining, loss].every((v) => Number.isSafeInteger(Number(v)) && Number(v) >= 0) &&
+    Number.isSafeInteger(Number(remaining) + Number(loss)) &&
+    (editing.unknown || Number(loss) <= editing.quantity) &&
+    Number(remaining) >= cart.reserved(editing.id) &&
+    Number.isFinite(Number(editPrice)) &&
+    Number(editPrice) >= 0;
+  function startEdit(stock: TankStock) {
+    setEditing(stock);
+    setRemaining(stock.unknown ? '' : String(stock.quantity));
+    setLoss('0');
+    setEditPrice(String(stock.estimatedPrice || 0));
+    setEditEstimated(!!stock.estimated);
+    setError('');
+    operation.current = newId();
+  }
   function startAdd() {
     const t = eligible.find((t) => t.id === selected) || (eligible.length === 1 ? eligible[0] : undefined);
     setTarget(t?.id || '');
@@ -139,14 +166,14 @@ export function LegacyStocksPanel({
           {feedback}
         </Alert>
       )}
-      {error && !adding && !closing && <Alert severity="error">{error}</Alert>}
+      {error && !adding && !closing && !editing && <Alert severity="error">{error}</Alert>}
       <Paper variant="outlined" sx={{ p: 2 }}>
         <Box display="flex" alignItems="center" flexWrap="wrap" gap={1} mb={2}>
           <TextField size="small" label="Tank veya tür ara" value={query} onChange={(e) => setQuery(e.target.value)} />
           <Box minWidth={180}>
             <SearchSelect
               label="Eski tank"
-              options={archive.filter((t) => showClosed || !t.legacyClosed).map((t) => ({ id: t.id!, name: t.name }))}
+              options={shown.map((t) => ({ id: t.id!, name: t.name }))}
               value={selected}
               onChange={setSelected}
             />
@@ -201,7 +228,7 @@ export function LegacyStocksPanel({
               <Button size="small" onClick={() => setSelected(t.id!)}>
                 Stokları aç
               </Button>
-              {(t.legacyOpen || t.legacyClosed) && (
+              {(t.legacyOpen || (t.legacyClosed && !t.inventoryId)) && (
                 <Button
                   size="small"
                   color={t.legacyClosed ? 'primary' : 'warning'}
@@ -218,6 +245,11 @@ export function LegacyStocksPanel({
           )}
         />
       </Paper>
+      {cart.mode === 'current' && (
+        <Alert severity="warning" action={<Button onClick={cart.openCart}>Sepeti aç</Button>}>
+          Güncel stok sepetinde balık var. Eski stok satışına geçmeden önce mevcut sepeti tamamla veya boşalt.
+        </Alert>
+      )}
       <Paper variant="outlined" sx={{ p: 2 }}>
         <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
           <Typography fontWeight={700}>Eski balık stokları · {rows.length} grup</Typography>
@@ -236,20 +268,119 @@ export function LegacyStocksPanel({
             ['Birim maliyet', (s) => currency(s.unitCost || 0)],
             ['Birim fiyat', (s) => currency(s.estimatedPrice || 0)],
           ]}
-          actions={(s) => (
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={() => cart.openLegacyStock(s.id!)}
-              disabled={
-                !archive.find((t) => t.id === s.tankId)?.legacyOpen || s.unknown || s.quantity <= cart.reserved(s.id!)
-              }
-            >
-              Sat
-            </Button>
-          )}
+          actions={(s) => {
+            const tank = archive.find((t) => t.id === s.tankId);
+            const open = tank?.legacyOpen;
+            return (
+              <Stack direction="row" spacing={1} justifyContent="flex-end">
+                {tank?.legacyClosed && !tank.inventoryId && (
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setError('');
+                      operation.current = newId();
+                      setClosing(tank);
+                    }}
+                  >
+                    Yeniden aç
+                  </Button>
+                )}
+                <Button size="small" onClick={() => startEdit(s)} disabled={!open || !s.id}>
+                  Stok güncelle
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => cart.openLegacyStock(s.id!)}
+                  disabled={!open || !s.id || s.unknown || s.quantity <= cart.reserved(s.id!)}
+                >
+                  Sat
+                </Button>
+              </Stack>
+            );
+          }}
         />
       </Paper>
+      <Dialog open={!!editing} onClose={() => !busy && setEditing(undefined)} fullWidth maxWidth="xs">
+        <DialogTitle>Stok güncelle · {editing?.fishTypeName}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.5} pt={1}>
+            {error && <Alert severity="error">{error}</Alert>}
+            <Typography>
+              {editing?.tankName} · {editing ? stockLabel(editing) : ''}
+            </Typography>
+            <Typography>Önceki stok: {editing ? portion(editing) : ''}</Typography>
+            <TextField
+              label="Kalan adet"
+              type="number"
+              value={remaining}
+              onChange={(e) => setRemaining(e.target.value)}
+              inputProps={{ min: 0, step: 1 }}
+            />
+            <TextField
+              label="Ölüm adedi"
+              type="number"
+              value={loss}
+              onChange={(e) => setLoss(e.target.value)}
+              inputProps={{ min: 0, step: 1 }}
+              helperText="Yalnızca gerçekleşen ölüm; bu adet kalan adetten tekrar düşülmez."
+            />
+            <TextField
+              select
+              label="Sayım"
+              value={editEstimated ? 'estimate' : 'net'}
+              onChange={(e) => setEditEstimated(e.target.value === 'estimate')}
+            >
+              <MenuItem value="net">Net</MenuItem>
+              <MenuItem value="estimate">Tahmini</MenuItem>
+            </TextField>
+            <TextField
+              label="Birim satış fiyatı (₺)"
+              type="number"
+              value={editPrice}
+              onChange={(e) => setEditPrice(e.target.value)}
+              inputProps={{ min: 0, step: 0.01 }}
+            />
+            {editing && Number(remaining) < cart.reserved(editing.id || '') && (
+              <Alert severity="warning">Sepette ayrılmış adetten az stok bırakılamaz.</Alert>
+            )}
+            <Typography variant="body2" color="text.secondary">
+              Satış veya gelir oluşmaz. Ölüm ve sayım düzeltmesi hareket geçmişine kaydedilir.
+            </Typography>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setEditing(undefined)}>
+            İptal
+          </Button>
+          <Button
+            variant="contained"
+            disabled={busy || !canEdit}
+            onClick={() =>
+              editing &&
+              canEdit &&
+              void perform(
+                () =>
+                  recount(
+                    editing,
+                    Number(remaining) + Number(loss),
+                    Number(loss),
+                    editEstimated,
+                    Number(editPrice),
+                    operation.current,
+                    true,
+                  ),
+                () => {
+                  setEditing(undefined);
+                  setFeedback('Eski stok güncellendi.');
+                },
+              )
+            }
+          >
+            Kaydet
+          </Button>
+        </DialogActions>
+      </Dialog>
       <Dialog open={!!closing} onClose={() => !busy && setClosing(undefined)} fullWidth maxWidth="xs">
         <DialogTitle>
           {closing?.legacyClosed ? 'Eski tankı yeniden aç' : 'Eski tankı kapat'} · {closing?.name}
@@ -324,7 +455,10 @@ export function LegacyStocksPanel({
             )}
             <SearchSelect
               label="Balık türü"
-              options={fishes.map((f) => ({ id: f.id!, name: f.categoryName + ' · ' + f.name }))}
+              options={fishes.map((f) => ({
+                id: f.id!,
+                name: f.categoryName + ' · ' + f.name,
+              }))}
               value={fishId}
               onChange={(id) => {
                 setFishId(id);
@@ -435,4 +569,3 @@ export function LegacyStocksPanel({
     </Stack>
   );
 }
-

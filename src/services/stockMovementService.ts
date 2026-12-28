@@ -237,9 +237,17 @@ export async function receiveMany(groups: EntryGroup[], op: string, pair?: PairI
       tankId,
       stockIds,
       ...(stockIds.length === 1
-        ? { stockId: stockIds[0], quantity: items[0].item.quantity, unknown: !!items[0].item.unknown }
+        ? {
+            stockId: stockIds[0],
+            quantity: items[0].item.quantity,
+            unknown: !!items[0].item.unknown,
+          }
         : {}),
-      groups: items.map(({ item }, i) => ({ stockId: stockIds[i], quantity: item.quantity, unknown: !!item.unknown })),
+      groups: items.map(({ item }, i) => ({
+        stockId: stockIds[i],
+        quantity: item.quantity,
+        unknown: !!item.unknown,
+      })),
       ...(pairId ? { pairId } : {}),
       at: Timestamp.now(),
     });
@@ -248,7 +256,7 @@ export async function receiveMany(groups: EntryGroup[], op: string, pair?: PairI
 }
 
 // Correction of a mistaken entry, not a sale or biological loss. Keep the original stock identity and all references.
-export async function removeStockQuantity(before: TankStock, qty: number, op: string, note = '') {
+export async function removeStockQuantity(before: TankStock, qty: number, op: string, note = '', unplacedOnly = false) {
   if (!before.id || (before.unknown ? qty !== 0 : !natural(qty) || qty > before.quantity))
     throw Error('Kaldırılacak adet geçersiz.');
   return runTransaction(db, async (tx) => {
@@ -261,6 +269,15 @@ export async function removeStockQuantity(before: TankStock, qty: number, op: st
       throw Error('Sayım değişti. Yeniden seçin.');
     const t = await activeTank(tx, s.tankId, s.sectionId || 'main');
     if (t.inventoryId !== s.inventoryId) throw Error('Arşiv stoku değiştirilemez.');
+    if (unplacedOnly) {
+      const live = (await tx.get(currentRef())).data();
+      if (
+        !live?.inventoryId ||
+        !Array.isArray(live.plan?.tanks) ||
+        live.plan.tanks.some((tank: { id: string }) => tank.id === s.tankId)
+      )
+        throw Error('Plandaki tank bu işlemle temizlenemez.');
+    }
     const quantity = s.unknown ? 0 : natural(s.quantity - qty);
     tx.update(r, {
       quantity,
@@ -290,7 +307,9 @@ export async function recount(
   estimated: boolean,
   price: number,
   op: string,
+  legacy = false,
 ) {
+  if (!before.id) throw Error('Stok bulunamadı.');
   const quantity = natural(natural(qty) - natural(loss));
   return runTransaction(db, async (tx) => {
     const history = doc(db, 'tankMovements', op);
@@ -298,8 +317,29 @@ export async function recount(
     const r = doc(db, 'tankStocks', before.id!),
       s = (await tx.get(r)).data() as TankStock;
     unchanged(s, before);
-    const t = await activeTank(tx, s.tankId, s.sectionId || 'main');
-    if (t.inventoryId !== s.inventoryId) throw Error('Arşiv stoku değiştirilemez.');
+    if (!!s.unknown !== !!before.unknown || !!s.estimated !== !!before.estimated)
+      throw Error('Sayım değişti. Yeniden seçin.');
+    if (legacy) {
+      const layout = (await tx.get(currentRef())).data();
+      const t = (await tx.get(doc(db, 'tanks', s.tankId))).data() as import('../types/tank').Tank | undefined;
+      if (
+        !layout?.inventoryId ||
+        !t ||
+        t.inventoryId ||
+        s.inventoryId ||
+        t.isActive === false ||
+        t.legacyClosed ||
+        t.legacyRemoved ||
+        layout.plan?.tanks?.some((tank: { id: string }) => tank.id === s.tankId)
+      )
+        throw Error('Yalnızca açık, eski manuel tank stoku güncellenebilir.');
+      if (resolveSection(t, s.sectionId)?.id !== (s.sectionId || 'main'))
+        throw Error('Bölme değişti. Stoku yeniden seçin.');
+      if (!s.unknown && loss > s.quantity) throw Error('Ölüm adedi önceki stoktan fazla olamaz.');
+    } else {
+      const t = await activeTank(tx, s.tankId, s.sectionId || 'main');
+      if (t.inventoryId !== s.inventoryId) throw Error('Arşiv stoku değiştirilemez.');
+    }
     const cost = Number(s.unitCost || 0);
     tx.update(r, {
       quantity,
@@ -313,7 +353,7 @@ export async function recount(
       lastUpdated: Timestamp.now(),
     });
     tx.set(history, {
-      type: 'count',
+      type: legacy ? 'legacy-count' : 'count',
       stockId: before.id,
       tankId: s.tankId,
       before: s.quantity,
@@ -472,7 +512,11 @@ export async function distribute(
     docs.forEach((s) => tx.set(s.ref, values.get(s.id)!));
     tx.set(history, {
       type: partial && !sameSection ? 'transfer' : 'grade',
-      sources: sources.map((s) => ({ id: s.id, quantity: partial ? sent : s.quantity, grade: s.grade || '' })),
+      sources: sources.map((s) => ({
+        id: s.id,
+        quantity: partial ? sent : s.quantity,
+        grade: s.grade || '',
+      })),
       outputs: list.map((o, i) => ({ ...o, stockId: targets[i] })),
       loss,
       note,

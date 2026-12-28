@@ -53,6 +53,7 @@ type CartContext = {
   openLegacyStock: (id: string) => void;
   reserved: (id: string) => number;
   revision: number;
+  mode?: 'legacy' | 'current';
 };
 const Context = createContext<CartContext>({
   openCart: () => {},
@@ -106,7 +107,11 @@ function CartLineEditor({
   const [qty, setQty] = useState(String(line?.quantity ?? 1));
   const [gift, setGift] = useState(line?.gift ? String(line.gift) : '');
   const [price, setPrice] = useState(String(line?.unitPrice ?? suggested));
-  const inputs = { quantity: Number(qty), gift: Number(gift), unitPrice: Number(price) };
+  const inputs = {
+    quantity: Number(qty),
+    gift: Number(gift),
+    unitPrice: Number(price),
+  };
   const valid =
     qty !== '' &&
     price !== '' &&
@@ -202,7 +207,11 @@ export function SaleCartProvider({
   const [busy, setBusy] = useState(false),
     [drawer, setDrawer] = useState(false),
     [active, setActive] = useState(draft.lines.length > 0 || !!draft.pending);
-  const [entry, setEntry] = useState<{ stockId: string; lineId?: string; legacy?: boolean }>();
+  const [entry, setEntry] = useState<{
+    stockId: string;
+    lineId?: string;
+    legacy?: boolean;
+  }>();
   const [inventory, setInventory] = useState<InventoryView>(),
     [fishes, setFishes] = useState<Fish[]>(),
     [customers, setCustomers] = useState<Customer[]>();
@@ -328,7 +337,10 @@ export function SaleCartProvider({
         if (!inventory || inventoryError || !customers || catalogError)
           throw Error('Güncel stok ve müşteri bilgileri henüz yüklenmedi.');
         const data = buildCartSale(current.current, stocks, tanks, customers);
-        pending = { id: newId(), data: { ...data, date: data.date.toISOString() } };
+        pending = {
+          id: newId(),
+          data: { ...data, date: data.date.toISOString() },
+        };
         persist({ ...current.current, pending }, true);
       }
       submitted = true;
@@ -371,8 +383,15 @@ export function SaleCartProvider({
   const entryProblem = editing && inventory && lineProblem(editing, [editing], stocks, tanks);
   const entryInvalid = entryProblem && entryProblem !== 'Sepetteki toplam adet ve hediye mevcut stoku aşıyor.';
   const context = useMemo(
-    () => ({ openCart, openStock, openLegacyStock, reserved: (id: string) => cartReserved(draft.lines, id), revision }),
-    [openCart, openStock, openLegacyStock, draft.lines, revision],
+    () => ({
+      openCart,
+      openStock,
+      openLegacyStock,
+      reserved: (id: string) => cartReserved(draft.lines, id),
+      revision,
+      mode: draft.lines.length ? (legacyCart ? ('legacy' as const) : ('current' as const)) : undefined,
+    }),
+    [openCart, openStock, openLegacyStock, draft.lines, revision, legacyCart],
   );
   return (
     <Context.Provider value={context}>
@@ -485,7 +504,11 @@ export function SaleCartProvider({
                         disabled={locked}
                         aria-label={line.tankName + ' kalemini düzenle'}
                         onClick={() => {
-                          setEntry({ stockId: line.stockId, lineId: line.id, legacy: line.legacyStock });
+                          setEntry({
+                            stockId: line.stockId,
+                            lineId: line.id,
+                            legacy: line.legacyStock,
+                          });
                           setError('');
                         }}
                       >
@@ -496,7 +519,11 @@ export function SaleCartProvider({
                         disabled={locked}
                         color="error"
                         aria-label={line.tankName + ' kalemini kaldır'}
-                        onClick={() => patch({ lines: draft.lines.filter((x) => x.id !== line.id) })}
+                        onClick={() =>
+                          patch({
+                            lines: draft.lines.filter((x) => x.id !== line.id),
+                          })
+                        }
                       >
                         <DeleteOutline fontSize="small" />
                       </IconButton>
@@ -511,8 +538,9 @@ export function SaleCartProvider({
                     >
                       <Typography variant="caption" color="text.secondary">
                         {gradeLabel(line.grade) || { small: 'Küçük', medium: 'Orta', large: 'Büyük' }[line.size]} ·{' '}
-                        {line.quantity} adet{line.gift ? ' + ' + line.gift + ' hediye' : ''} ·{' '}
-                        {currency(line.unitPrice)}/adet{line.estimated ? ' · Tahmini stok' : ''}
+                        {line.quantity} adet
+                        {line.gift ? ' + ' + line.gift + ' hediye' : ''} · {currency(line.unitPrice)}/adet
+                        {line.estimated ? ' · Tahmini stok' : ''}
                       </Typography>
                       <Typography fontWeight={700}>
                         {currency(Math.round(line.quantity * line.unitPrice * 100) / 100)}
@@ -527,7 +555,10 @@ export function SaleCartProvider({
                 ))}
                 <SearchSelect
                   label="Müşteri"
-                  options={(customers || []).map((c) => ({ id: c.id!, name: c.name }))}
+                  options={(customers || []).map((c) => ({
+                    id: c.id!,
+                    name: c.name,
+                  }))}
                   value={draft.customerId}
                   onChange={(customerId) => patch({ customerId })}
                   required
@@ -564,7 +595,13 @@ export function SaleCartProvider({
                 />
               </Stack>
             </Box>
-            <Box sx={{ p: 2, borderTop: '1px solid #dce7ef', bgcolor: 'background.paper' }}>
+            <Box
+              sx={{
+                p: 2,
+                borderTop: '1px solid #dce7ef',
+                bgcolor: 'background.paper',
+              }}
+            >
               <Box display="flex" justifyContent="space-between" alignItems="center" gap={1} mb={1}>
                 <Typography variant="body2" color="text.secondary">
                   {integerText(totals.quantity)} balık + {integerText(totals.gift)} hediye

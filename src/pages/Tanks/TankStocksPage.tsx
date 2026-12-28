@@ -180,7 +180,10 @@ const TankStocksPage = () => {
         setTask({ kind: 'regrade', target, source, slot: part.id, width: 1 });
       }
     }
-    navigate(location.pathname + location.search, { replace: true, state: null });
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: null,
+    });
   }, [inventoryReady, tankStocks, tanks, location, navigate, handleOpenEditDialog]);
 
   const handleCloseDialog = () => {
@@ -296,7 +299,13 @@ const TankStocksPage = () => {
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
       <Box display="flex" justifyContent="flex-end" mb={1}>
         <Button variant="outlined" onClick={() => setLegacyView(true)}>
-          Eski stoklar ve tanklar ({archiveTanks.filter((t) => !t.legacyClosed).length})
+          Eski stoklar ve tanklar (
+          {
+            archiveTanks.filter(
+              (t) => !t.legacyClosed || archiveStocks.some((s) => s.tankId === t.id && (s.quantity !== 0 || s.unknown)),
+            ).length
+          }
+          )
         </Button>
       </Box>
       <Workspace
@@ -362,7 +371,10 @@ const TankStocksPage = () => {
           >
             <SearchSelect
               label="Tank ara"
-              options={tanks.map((t) => ({ id: t.id!, name: t.code + ' · ' + t.name }))}
+              options={tanks.map((t) => ({
+                id: t.id!,
+                name: t.code + ' · ' + t.name,
+              }))}
               value={selectedTankId}
               onChange={setSelectedTankId}
             />
@@ -467,7 +479,14 @@ const TankStocksPage = () => {
                   onClick={() => {
                     const target = tanks.find((t) => t.id === x.tankId);
                     const part = resolveSection(target, x.sectionId);
-                    if (target && part) setTask({ kind: 'remove', target, source: x, slot: part.id, width: 1 });
+                    if (target && part)
+                      setTask({
+                        kind: 'remove',
+                        target,
+                        source: x,
+                        slot: part.id,
+                        width: 1,
+                      });
                   }}
                 >
                   Stoku kaldır
@@ -479,7 +498,14 @@ const TankStocksPage = () => {
                   onClick={() => {
                     const target = tanks.find((t) => t.id === x.tankId);
                     const part = resolveSection(target, x.sectionId);
-                    if (target && part) setTask({ kind: 'add', target, source: x, slot: part.id, width: 1 });
+                    if (target && part)
+                      setTask({
+                        kind: 'add',
+                        target,
+                        source: x,
+                        slot: part.id,
+                        width: 1,
+                      });
                   }}
                 >
                   Kopyala
@@ -492,7 +518,8 @@ const TankStocksPage = () => {
                     disabled={!x.id || x.quantity <= cart.reserved(x.id)}
                     onClick={() => cart.openStock(x.id!)}
                   >
-                    Sat{cart.reserved(x.id || '') > 0 ? ' · Sepette ' + cart.reserved(x.id || '') : ''}
+                    Sat
+                    {cart.reserved(x.id || '') > 0 ? ' · Sepette ' + cart.reserved(x.id || '') : ''}
                   </Button>
                   {(['regrade', 'move'] as const).map((kind) => (
                     <Button
@@ -501,7 +528,14 @@ const TankStocksPage = () => {
                       onClick={() => {
                         const target = tanks.find((t) => t.id === x.tankId);
                         const part = resolveSection(target, x.sectionId);
-                        if (target && part) setTask({ kind, target, source: x, slot: part.id, width: 1 });
+                        if (target && part)
+                          setTask({
+                            kind,
+                            target,
+                            source: x,
+                            slot: part.id,
+                            width: 1,
+                          });
                       }}
                     >
                       {kind === 'regrade' ? 'Boy değiştir' : 'Taşı'}
@@ -674,7 +708,12 @@ const TankStocksPage = () => {
                 const dest = destination(entryTarget);
                 const target = tanks.find((t) => t.id === dest.tankId);
                 if (target) {
-                  setTask({ kind: 'add', target, slot: dest.sectionId, width: 1 });
+                  setTask({
+                    kind: 'add',
+                    target,
+                    slot: dest.sectionId,
+                    width: 1,
+                  });
                   setOpenAddDialog(false);
                 }
               }}
@@ -696,7 +735,12 @@ const TankStocksPage = () => {
             done={(msg) => {
               setTask(undefined);
               loadData();
-              notice({ variant: 'success', title: 'Başarılı', message: msg, buttonTitle: 'Tamam' });
+              notice({
+                variant: 'success',
+                title: 'Başarılı',
+                message: msg,
+                buttonTitle: 'Tamam',
+              });
             }}
           />
         )}
@@ -706,4 +750,3 @@ const TankStocksPage = () => {
 };
 
 export default TankStocksPage;
-
