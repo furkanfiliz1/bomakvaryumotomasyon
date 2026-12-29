@@ -64,6 +64,12 @@ export default defineConfig(({ mode }) => {
       'process.env.VITE_FIREBASE_DATABASE_URL': JSON.stringify(env.VITE_FIREBASE_DATABASE_URL),
     },
     build: {
+      rollupOptions: {
+        input: {
+          main: resolve(__dirname, 'index.html'),
+          'placement-viewer': resolve(__dirname, 'placement-viewer.html'),
+        },
+      },
       outDir: pages ? 'dist-pages' : mode === 'production' ? 'dist-production' : mode === 'demo' ? 'dist-demo' : 'dist',
       commonjsOptions: {
         transformMixedEsModules: true,

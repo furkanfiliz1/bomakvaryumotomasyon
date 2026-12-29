@@ -471,3 +471,7 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Sonraki paketler. Kolonide erkek, dişi ve belirsiz adetleri. Kaynak stoktan çift ayırma, tek eşin ölümü veya gönderilmesi, yeni eş ekleme, iki balığı aynı ya da ayrı tanka geri gönderme ve çift fiyatıyla satış. Stok, kasa ve geçmiş için bağlı düzeltme işlemleri.
 - Ardından yerleşimde uygun hedefler ve hızlı işlemler, yavrudan damızlığa geçiş, veri tutarlılığı ve hareket geçmişi, cari hesap ve kasa, üretim ve kapasite analizleri, mobil 3D ve cihaz kabul testi. Bağımsız Firebase kurulumu en sonda. Üretim maliyeti Faz 2 kapsamında.
 - Çiftin akvaryumunda kalan yumurta, kaynak tank ve bölümle ayrı bir parti olur. Fayans kayıtlarıyla aynı kontrol akışını kullanır. Web 2D görünümü iki parmakla yakınlaşır ve yakınlaştırma sonrası sürüklenir.
+
+## Expo yerleşim · Ortak Önden ve 3D görüntüleyici
+
+- Expo, Önden ve 3D için webin tank çizimini ve gezinme motorunu kullanır. Sahne, seçilen tank ve bölüm kimliğini mobil işlem kartına iletir. GitHub Pages görüntüleyicisi ayrı bir girişten paketlenir, kendi Firebase oturumu veya kayıt yazma API'si yoktur.

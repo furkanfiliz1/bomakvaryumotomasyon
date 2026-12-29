@@ -1,0 +1,18 @@
+.aq.bom-placement-viewer {
+  padding: 0;
+  color: #173346;
+  font-family: system-ui, sans-serif;
+}
+.bom-placement-viewer .aq-board,
+.bom-placement-viewer .aq-scene:not(.aq-scene-expanded) {
+  box-sizing: border-box;
+  height: var(--bom-placement-height, 100dvh);
+  min-height: 0;
+}
+.bom-placement-viewer .aq-board > svg {
+  box-sizing: border-box;
+}
+.bom-placement-viewer .bom-placement-status {
+  padding: 6px;
+  font-size: 12px;
+}

@@ -34,6 +34,7 @@ jobs:
           CLOUD_TEST: ${{ vars.BOM_TEST_FIREBASE_ENABLED || 'true' }}
         run: |
           test -f dist-pages/index.html
+          test -f dist-pages/placement-viewer.html
           if grep -R -lF 'bomakvaryum-d98d2' dist-pages/assets --include='*.js'; then echo 'Production Firebase in test bundle'; exit 1; fi
           if [ "$CLOUD_TEST" = "true" ]; then
             grep -R -lF 'bomakvaryum-test' dist-pages/assets --include='*.js'
@@ -47,7 +48,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: furkanfiliz1/bomakvaryumMobile
-          ref: 74236ba16a4eb3ce52ce2c651e6bf2ab2444604e
+          ref: 6d806c37ff0cef2c09192994e1622cf322e52825
           path: .expo-pilot-source
           persist-credentials: false
       - name: Export Expo pilot for Pages
