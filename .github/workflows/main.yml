@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: furkanfiliz1/bomakvaryumMobile
-          ref: 6c550cc70ea1e0bbcbe6534f840d0e36fc219706
+          ref: af97c782e8140151500e9b88fe3ff78de05a8682
           path: .expo-pilot-source
           persist-credentials: false
       - name: Export Expo pilot for Pages
