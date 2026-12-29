@@ -36,7 +36,7 @@ type Snapshot = Inventory & Focus;
 
 type ViewerEvent =
   | { kind: 'ready' }
-  | { kind: 'tank'; id: string; section?: string }
+  | { kind: 'tank'; id: string; section?: string; inspect?: boolean }
   | { kind: 'room'; id: string }
   | { kind: 'expanded'; value: boolean };
 
@@ -73,13 +73,13 @@ function PlacementViewer({ snapshot, emit }: { snapshot: Snapshot; emit: (event:
   const [message, setMessage] = useState('');
   const selected = tankId ? tankId + '|' + (sectionId || 'main') : undefined;
 
-  function select(id: string, section?: string) {
-    if (plan.tanks.some((item) => item.id === id)) emit({ kind: 'tank', id, section });
+  function select(id: string, section?: string, inspect = true) {
+    if (plan.tanks.some((item) => item.id === id)) emit({ kind: 'tank', id, section, inspect });
   }
 
   function go(target: SceneTarget) {
     setMessage('');
-    select(target.id, target.slot);
+    select(target.id, target.slot, false);
     request({ target, serial: ++serial.current });
   }
 
