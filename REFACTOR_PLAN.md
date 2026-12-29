@@ -481,3 +481,10 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Stok/yavru hedefi kat, oda, set, önden tank ve fiziksel bölüm ile seçilebilir; liste seçimi korunur. İki platform aynı geometri yardımcılarını kullanır.
 - Koloniden bilinen adetli iki balığı ayırma ve uygun çifti kaynak koloniye geri alma, stok ve geçmiş kayıtlarıyla tek transaction üzerinden uygulanır. Eski çiftler ve tek eş senaryoları ayrıca ele alınmalıdır.
 - Yerel regresyon: web 188/188, mobil 97/97; web TypeScript/lint ve Expo TypeScript başarılı. Fiziksel cihaz, Firebase entegrasyon ve kullanıcı kabul testi açık. Faz 2 öncesi bu kapılar doğrulanmalıdır.
+
+## Faz 1 kabul turu
+- Yerel Pages veritabanı üzerinde 26 ekran, 1440 ve 390 px genişlikte toplam 52 tarayıcı kontrolü; ağ isteği yapılmadı. 2D set ve önden tank seçimi üzerinden koloniden çift ayırma, kaynak adet ve hedef çift kaydı tarayıcıda doğrulandı.
+- Mobil Expo kroki editörü ve set grupları erişilebilir. Taslakta kat/alan/set/tank kaldırılabilir, envanter kayıtları silinmez. Mobil gelişmiş geometrik köşe/ölçü araçları web ile birebir değildir.
+- Finans sözleşmesi: web ve mobilde 100 alış, 10 satış + 2 hediye, 800 ödeme, 200 kalan tahsilat, 13.000 nakit ve 510 kart gideri, tekrar/fazla ödeme koruması. Yerel sonuçlar aynı. Mobil 98/98, web 188/188; CI'da iki test paketi zorunlu.
+- Gerçek Firebase yetki/eşzamanlılık doğrulaması ve fiziksel cihaz kabulü ayrı kalır. Üretim verilerine yazılmadı.
+- Görsel hedefleme tarayıcı testi `tests/browser/visual-target.py`: 2D set/önden hedef ile koloniden çift ayırma (88 → 86, hedefte çift) ve ayrı senaryoda 4 stok balığı taşıma (88 → 84, hedef 4). Yerel finans fixture'ı kullanır; gerçek ortama bağlanmaz.

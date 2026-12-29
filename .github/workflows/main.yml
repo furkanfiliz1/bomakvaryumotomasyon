@@ -21,7 +21,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --legacy-peer-deps
-      - run: TZ=Europe/Istanbul node --test tests/*.cjs
+      - run: TZ=Europe/Istanbul node --test --test-concurrency=4 tests/*.cjs
       - run: npm run ts-check
       - run: npm run lint
       - name: Build local or shared test
@@ -48,7 +48,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: furkanfiliz1/bomakvaryumMobile
-          ref: 3a0cd540eff66590621a5c226523a53a4591b98a
+          ref: 5989f9abefdc5ea094fdcce067da408cc2bdc90e
           path: .expo-pilot-source
           persist-credentials: false
       - name: Export Expo pilot for Pages
@@ -74,6 +74,7 @@ jobs:
           fs.writeFileSync('app.json', JSON.stringify(config));
           JS
           npm ci
+          (cd .. && TZ=Europe/Istanbul NODE_PATH="$PWD/expo-pilot/node_modules" node --test --test-concurrency=4 tests-v2/*.cjs)
           npm run typecheck
           npm run export:web
           node <<'JS'
