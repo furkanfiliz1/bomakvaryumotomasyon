@@ -42,6 +42,46 @@ jobs:
             grep -q "connect-src 'none'" dist-pages/index.html
           fi
       - uses: actions/configure-pages@v5
+        id: pages
+      - name: Check out Expo pilot
+        uses: actions/checkout@v4
+        with:
+          repository: furkanfiliz1/bomakvaryumMobile
+          ref: 68cb2e6490f652c82f14a80628e08ccd78145d7b
+          path: .expo-pilot-source
+          persist-credentials: false
+      - name: Export Expo pilot for Pages
+        working-directory: .expo-pilot-source/expo-pilot
+        env:
+          PILOT_BASE: ${{ steps.pages.outputs.base_path }}/mobil
+          EXPO_PUBLIC_BOM_TEST_API_KEY: ''
+          EXPO_PUBLIC_BOM_TEST_APP_ID: ''
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          const config = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+          config.expo.experiments = { ...config.expo.experiments, baseUrl: process.env.PILOT_BASE };
+          fs.writeFileSync('app.json', JSON.stringify(config));
+          JS
+          npm ci
+          npm run typecheck
+          npm run export:web
+          node <<'JS'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('dist/index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => match[1]);
+          if (!scripts.length || scripts.some(url => !url.startsWith(process.env.PILOT_BASE + '/'))) {
+            throw new Error('Expo scripts have an incorrect Pages base path.');
+          }
+          JS
+          for route in login placement stock more; do
+            mkdir -p "dist/$route"
+            cp dist/index.html "dist/$route/index.html"
+          done
+          mkdir -p ../../dist-pages/mobil
+          cp -R dist/. ../../dist-pages/mobil/
+          test -f ../../dist-pages/index.html
+          test -f ../../dist-pages/mobil/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist-pages
