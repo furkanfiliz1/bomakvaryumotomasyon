@@ -47,18 +47,27 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: furkanfiliz1/bomakvaryumMobile
-          ref: 68cb2e6490f652c82f14a80628e08ccd78145d7b
+          ref: efab89a4d30b7230829b669d22d3b3dbf40af505
           path: .expo-pilot-source
           persist-credentials: false
       - name: Export Expo pilot for Pages
         working-directory: .expo-pilot-source/expo-pilot
         env:
           PILOT_BASE: ${{ steps.pages.outputs.base_path }}/mobil
-          EXPO_PUBLIC_BOM_TEST_API_KEY: ''
-          EXPO_PUBLIC_BOM_TEST_APP_ID: ''
         run: |
           node <<'JS'
           const fs = require('node:fs');
+          // The client IDs come only from the existing public test Firebase config.
+          const firebaseSource = fs.readFileSync('../src/config/firebase.ts', 'utf8');
+          const configBody = firebaseSource.match(/const testFirebaseConfig = \{([\s\S]*?)\n\};/)?.[1];
+          const readTest = (field) => configBody?.match(new RegExp("^\\s*" + field + ": '([^']+)'", 'm'))?.[1];
+          const apiKey = readTest('apiKey');
+          const appId = readTest('appId');
+          if (readTest('projectId') !== 'bomakvaryum-test' ||
+              !/^AIza[\w-]+$/.test(apiKey || '') || !/^\d+:\d+:web:[a-f\d]+$/.test(appId || '')) {
+            throw new Error('Expo Pages requires the public bomakvaryum-test Firebase configuration.');
+          }
+          fs.writeFileSync('.env.local', 'EXPO_PUBLIC_BOM_TEST_API_KEY=' + apiKey + '\nEXPO_PUBLIC_BOM_TEST_APP_ID=' + appId + '\n');
           const config = JSON.parse(fs.readFileSync('app.json', 'utf8'));
           config.expo.experiments = { ...config.expo.experiments, baseUrl: process.env.PILOT_BASE };
           fs.writeFileSync('app.json', JSON.stringify(config));
