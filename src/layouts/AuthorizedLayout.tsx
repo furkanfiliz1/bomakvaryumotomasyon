@@ -63,7 +63,7 @@ export default function AuthorizedLayout() {
           ml: isDesktop && !desktopCollapsed ? `${DRAWER_WIDTH}px` : 0,
           mt: `${APPBAR_HEIGHT}px`,
           pb: 10,
-          backgroundColor: '#f3f7fb',
+          backgroundColor: '#f2f2f2',
         }}
       >
         {import.meta.env.MODE === 'pages-firebase' && (

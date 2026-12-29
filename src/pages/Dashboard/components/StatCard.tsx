@@ -50,13 +50,13 @@ export const StatCard = ({ title, value, subtitle, icon, color = 'primary', tren
   const getColorValue = () => {
     switch (color) {
       case 'success':
-        return '#0078ad';
+        return '#23574b';
       case 'error':
-        return '#c5561c';
+        return '#9a362d';
       case 'warning':
-        return theme.palette.warning.main;
+        return '#965600';
       case 'info':
-        return '#7353b7';
+        return '#595959';
       default:
         return theme.palette.primary.main;
     }
@@ -64,16 +64,18 @@ export const StatCard = ({ title, value, subtitle, icon, color = 'primary', tren
 
   return (
     <Card className="bom-metric" component={onClick ? 'button' : 'div'} onClick={onClick}>
-      <span>
-        <i style={{ color: getColorValue(), background: getColorValue() + '15' }}>{getIcon()}</i>
-        {title}
-        {onClick && <span aria-hidden>↗</span>}
-      </span>
-      <strong>{value}</strong>
-      <small>
-        {subtitle}
-        {trend && ' · %' + Math.abs(trend.value).toLocaleString('tr-TR')}
-      </small>
+      <i style={{ color: getColorValue() }}>{getIcon()}</i>
+      <div className="bom-metric-body">
+        <span>
+          {title}
+          {onClick && <span aria-hidden>↗</span>}
+        </span>
+        <strong>{value}</strong>
+        <small>
+          {subtitle}
+          {trend && ' · %' + Math.abs(trend.value).toLocaleString('tr-TR')}
+        </small>
+      </div>
     </Card>
   );
 };

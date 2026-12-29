@@ -565,6 +565,13 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
                             value={r.grade}
                             onChange={(id) => update(r.id, { grade: id, priceOverride: null })}
                           />
+                          <Choices
+                            label="Sayım"
+                            three
+                            options={counts}
+                            value={r.count}
+                            onChange={(id) => update(r.id, { count: id as Row['count'] })}
+                          />
                           <div
                             className={
                               r.mode === 'stock' && r.purpose === 'sale' && r.count !== 'unknown'
@@ -636,13 +643,6 @@ export function StockEntryDialog({ task, geometry, occupancy, stocks, tanks, fis
                           </button>
                           {r.detailsOpen && (
                             <div className="aq-entry-details">
-                              <Choices
-                                label="Sayım"
-                                three
-                                options={counts}
-                                value={r.count}
-                                onChange={(id) => update(r.id, { count: id as Row['count'] })}
-                              />
                               {r.mode === 'stock' && (
                                 <Choices
                                   label="Kullanım amacı"

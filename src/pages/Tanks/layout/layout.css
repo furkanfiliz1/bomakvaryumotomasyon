@@ -1353,7 +1353,7 @@ html:has(.aq-scene-expanded) {
 .aq-scene.aq-scene-expanded {
   z-index: 1201;
 }
-html:has(.aq-scene-expanded) button[aria-label^="Satış sepeti ·"] {
+html:has(.aq-scene-expanded) button[aria-label^='Satış sepeti ·'] {
   z-index: 1203;
 }
 .aq-scene-expanded .aq-scene-actions {
@@ -1364,4 +1364,33 @@ html:has(.aq-scene-expanded) button[aria-label^="Satış sepeti ·"] {
   bottom: max(66px, calc(env(safe-area-inset-bottom) + 60px));
   min-height: 0;
   max-height: min(58dvh, calc(100dvh - 90px));
+}
+
+/* Neutral form surfaces; aquarium water/scene colors stay independent. */
+.bom-editor .aq-entry-group {
+  border-color: #dedede;
+  background: #fafafa;
+}
+.bom-editor .aq-entry-toggle,
+.bom-editor .aq-choice-label {
+  color: #171717;
+}
+.bom-editor .aq-choice-grid button,
+.bom-editor .aq-quantity-stepper button,
+.bom-editor .aq-quantity-shortcuts button,
+.bom-editor .aq-entry-details-toggle {
+  border-color: #dedede;
+  color: #171717;
+}
+.bom-editor .aq-choice-grid button[aria-pressed='true'] {
+  background: #ededed;
+  color: #23574b;
+  border-color: #23574b;
+}
+.bom-editor .aq-entry-details-toggle {
+  background: #f2f2f2;
+  color: #595959;
+}
+.bom-editor .aq-choice-grid button:focus-visible {
+  outline-color: #23574b;
 }

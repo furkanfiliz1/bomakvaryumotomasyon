@@ -539,7 +539,11 @@ const TankStocksPage = () => {
             [
               'Adet',
               (x) => (
-                <b className="bom-nowrap">
+                <b
+                  className={
+                    'bom-nowrap ' + (x.estimated || x.unknown ? 'bom-stock-count-estimate' : 'bom-stock-count-net')
+                  }
+                >
                   {portion(x)}
                   {!x.unknown && <small>{x.estimated ? 'Tahmini' : 'Net'}</small>}
                 </b>
@@ -562,7 +566,7 @@ const TankStocksPage = () => {
             const part = resolveSection(target, x.sectionId);
             const present = x.quantity > 0 || x.unknown;
             const canSell = !x.unknown && x.quantity > 0;
-            const openTask = (kind: 'remove' | 'add' | 'regrade' | 'move') => {
+            const openTask = (kind: 'remove' | 'add' | 'regrade' | 'move' | 'pair') => {
               if (target && part) setTask({ kind, target, source: x, slot: part.id, width: 1 });
             };
             const items: RowAction[] = [
@@ -571,6 +575,9 @@ const TankStocksPage = () => {
                 ? [
                     { label: 'Boy değiştir', onClick: () => openTask('regrade'), disabled: !target || !part },
                     { label: 'Taşı', onClick: () => openTask('move'), disabled: !target || !part },
+                    ...(x.colony && x.quantity >= 2
+                      ? [{ label: 'Çift ayır', onClick: () => openTask('pair'), disabled: !target || !part }]
+                      : []),
                   ]
                 : []),
               { label: 'Kullanım amacı', onClick: () => setPurposeStock(x) },

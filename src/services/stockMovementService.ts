@@ -561,3 +561,169 @@ export async function setStockPurpose(before: TankStock, value: StockPurpose, op
     });
   });
 }
+
+// Turn two actual colony fish into one pair without creating new fish or sale records.
+export async function separateColonyPair(
+  before: TankStock,
+  target: Destination,
+  pairCode: string,
+  trialDay: string | null,
+  op: string,
+) {
+  const code = pairCode.trim();
+  if (
+    !before.id ||
+    !before.colony ||
+    stockPurpose(before) !== 'breeding' ||
+    before.unknown ||
+    before.quantity < 2 ||
+    !Number.isSafeInteger(before.quantity)
+  )
+    throw Error('En az iki sayılmış koloni balığı gerekli.');
+  if (!target.tankId || !target.sectionId || !code || !op) throw Error('Hedef bölüm ve çift kodu gerekli.');
+  if (trialDay && !validDay(trialDay)) throw Error('Geçerli deneme günü girin.');
+  return runTransaction(db, async (tx) => {
+    const history = doc(db, 'tankMovements', op);
+    const receipt = (await tx.get(history)).data();
+    if (receipt) {
+      if (receipt.type !== 'colony-pair' || receipt.stockId !== before.id) throw Error('İşlem kimliği kullanılmış.');
+      return String(receipt.pairId);
+    }
+    const sourceTank = await activeTank(tx, before.tankId);
+    const destTank = await activeTank(tx, target.tankId, target.sectionId);
+    if (before.tankId === target.tankId && resolveSection(sourceTank, before.sectionId)?.id === target.sectionId)
+      throw Error('Çift için farklı akvaryum veya bölüm seçin.');
+    const stockRef = doc(db, 'tankStocks', before.id!);
+    const stock = (await tx.get(stockRef)).data() as TankStock;
+    unchanged(stock, before);
+    if (
+      !stock.colony ||
+      stockPurpose(stock) !== 'breeding' ||
+      stock.unknown ||
+      stock.quantity < 2 ||
+      stock.inventoryId !== sourceTank.inventoryId ||
+      !resolveSection(sourceTank, stock.sectionId)
+    )
+      throw Error('Koloni değişti. Güncel kaydı kontrol edin.');
+    const fish = (await tx.get(doc(db, 'fishes', stock.fishTypeId))).data();
+    if (!fish) throw Error('Balık türü bulunamadı.');
+    const pairRef = doc(db, 'breedingPairs', op);
+    const codeRef = doc(db, 'breedingPairCodes', encodeURIComponent(code.toLocaleLowerCase('tr-TR')));
+    const pairDoc = await tx.get(pairRef),
+      codeDoc = await tx.get(codeRef);
+    // Refresh on transaction retries. Target tank revision serializes simultaneous colony separations.
+    const previousPairs = (await getDocs(collection(db, 'breedingPairs'))).docs.map((d) => d.data() as BreedingPair);
+    if (
+      pairDoc.exists() ||
+      codeDoc.exists() ||
+      previousPairs.some((p) => String(p.pairCode || '').toLocaleLowerCase('tr-TR') === code.toLocaleLowerCase('tr-TR'))
+    )
+      throw Error('Bu çift kodu kullanılıyor.');
+    if (
+      previousPairs.some(
+        (p) =>
+          p.isActive && p.tankId === target.tankId && resolveSection(destTank, p.sectionId)?.id === target.sectionId,
+      )
+    )
+      throw Error('Bu bölümde zaten aktif çift var.');
+    const quantity = stock.quantity - 2,
+      unitCost = amount(stock.unitCost || 0);
+    tx.update(stockRef, {
+      quantity,
+      totalCost: quantity * unitCost,
+      version: (stock.version || 0) + 1,
+      lastUpdated: Timestamp.now(),
+    });
+    tx.set(codeRef, { pairId: op });
+    tx.set(pairRef, {
+      ...target,
+      pairCode: code,
+      maleFishId: stock.fishTypeId,
+      maleFishName: fish.name,
+      femaleFishId: stock.fishTypeId,
+      femaleFishName: fish.name,
+      isActive: true,
+      notes: 'Koloniden ayrıldı',
+      sourceColonyStockId: before.id,
+      sourceColonyUnitCost: unitCost,
+      ...(trialDay ? { trialStartedOn: trialDay } : {}),
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+    tx.update(doc(db, 'tanks', target.tankId), { pairAllocationOperation: op });
+    tx.set(history, {
+      type: 'colony-pair',
+      stockId: before.id,
+      sourceTankId: before.tankId,
+      sourceSectionId: before.sectionId || 'main',
+      quantity: 2,
+      unitCost,
+      pairId: op,
+      ...target,
+      at: Timestamp.now(),
+    });
+    return op;
+  });
+}
+
+// Return the two original fish to their recorded colony. Never infer an untracked pair's origin.
+export async function returnColonyPair(pairId: string, op: string, date: string) {
+  if (!pairId || !op || !validDay(date)) throw Error('Çift ve geçerli tarih gerekli.');
+  return runTransaction(db, async (tx) => {
+    const history = doc(db, 'tankMovements', op);
+    const receipt = (await tx.get(history)).data();
+    if (receipt) {
+      if (receipt.type !== 'pair-colony-return' || receipt.pairId !== pairId) throw Error('İşlem kimliği kullanılmış.');
+      return;
+    }
+    const pairRef = doc(db, 'breedingPairs', pairId);
+    const pair = (await tx.get(pairRef)).data() as BreedingPair | undefined;
+    if (!pair?.isActive || pair.endedOn || !pair.sourceColonyStockId || pair.maleFishId !== pair.femaleFishId)
+      throw Error('Yalnız kaynağı belli, aktif koloni çifti geri aktarılabilir.');
+    const stockRef = doc(db, 'tankStocks', pair.sourceColonyStockId);
+    const stock = (await tx.get(stockRef)).data() as TankStock | undefined;
+    if (
+      !stock ||
+      !stock.colony ||
+      stockPurpose(stock) !== 'breeding' ||
+      stock.unknown ||
+      stock.fishTypeId !== pair.maleFishId
+    )
+      throw Error('Kaynak koloni artık uygun değil. Önce stok kaydını kontrol edin.');
+    const tank = await activeTank(tx, stock.tankId);
+    if (tank.inventoryId !== stock.inventoryId || !resolveSection(tank, stock.sectionId))
+      throw Error('Kaynak koloni güncel planda değil.');
+    if (pair.tankId) await activeTank(tx, pair.tankId, pair.sectionId || 'main');
+    const event = doc(db, 'breedingPairEvents', op);
+    if ((await tx.get(event)).exists()) throw Error('İşlem kimliği kullanılmış.');
+    const quantity = natural(stock.quantity + 2),
+      unitCost = amount(pair.sourceColonyUnitCost || 0);
+    const totalCost = stock.quantity * amount(stock.unitCost || 0) + 2 * unitCost;
+    tx.update(stockRef, {
+      quantity,
+      totalCost,
+      unitCost: totalCost / quantity,
+      version: (stock.version || 0) + 1,
+      lastUpdated: Timestamp.now(),
+    });
+    tx.update(pairRef, { isActive: false, endedOn: date, endReason: 'retired', updatedAt: Timestamp.now() });
+    tx.set(event, {
+      pairId,
+      date,
+      type: 'retired',
+      note: 'İki eş kaynak koloniye geri aktarıldı.',
+      nextPairId: null,
+      createdAt: Timestamp.now(),
+    });
+    tx.set(history, {
+      type: 'pair-colony-return',
+      pairId,
+      stockId: pair.sourceColonyStockId,
+      tankId: stock.tankId,
+      sectionId: stock.sectionId || 'main',
+      quantity: 2,
+      unitCost,
+      at: Timestamp.now(),
+    });
+  });
+}

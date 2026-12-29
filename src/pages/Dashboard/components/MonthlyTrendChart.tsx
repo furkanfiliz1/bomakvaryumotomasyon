@@ -27,25 +27,25 @@ export const MonthlyTrendChart = ({ data, compact }: MonthlyTrendChartProps) => 
           {
             data: salesData,
             label: 'Satışlar',
-            color: '#008bd0',
+            color: '#23574b',
             curve: 'linear',
           },
           {
             data: purchasesData,
             label: 'Alışlar',
-            color: '#9776ce',
+            color: '#858585',
             curve: 'linear',
           },
           {
             data: expensesData,
             label: 'Giderler',
-            color: '#f47925',
+            color: '#bdbdbd',
             curve: 'linear',
           },
           {
             data: profitData,
             label: 'Fark',
-            color: '#0b3557',
+            color: '#171717',
             curve: 'linear',
           },
         ]

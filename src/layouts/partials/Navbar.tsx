@@ -38,7 +38,7 @@ export default function Navbar({
       elevation={0}
       sx={{
         bgcolor: 'white',
-        borderBottom: '1px solid #dce7f1',
+        borderBottom: '1px solid #dedede',
         width: { lg: desktopCollapsed ? '100%' : 'calc(100% - ' + drawerWidth + 'px)' },
       }}
     >

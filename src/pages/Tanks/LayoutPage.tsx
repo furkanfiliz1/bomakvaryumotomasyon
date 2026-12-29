@@ -1741,6 +1741,9 @@ export default function LayoutPage() {
                                   <button onClick={() => fishTask('regrade', s)}>Boy değiştir</button>
                                   <button onClick={() => setCarry(s)}>Planda taşı</button>
                                   <button onClick={() => fishTask('move', s)}>Hedef seç</button>
+                                  {s.colony && s.quantity >= 2 && (
+                                    <button onClick={() => fishTask('pair', s)}>Çift ayır</button>
+                                  )}
                                   <button
                                     disabled={!s.id || s.quantity <= cart.reserved(s.id)}
                                     onClick={() => cart.openStock(s.id!)}

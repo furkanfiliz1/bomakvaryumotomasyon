@@ -32,6 +32,8 @@ export interface GrowoutCheckpoint extends FryCheckpoint {
 }
 export interface BreedingPair {
   id: string;
+  sourceColonyStockId?: string;
+  sourceColonyUnitCost?: number;
   pairCode: string;
   maleFishId: string;
   maleFishName: string;
@@ -132,5 +134,3 @@ export interface ProductionTaskState {
   note: string;
   updatedAt?: Timestamp;
 }
-
-

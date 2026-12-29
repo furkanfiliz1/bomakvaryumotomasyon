@@ -40,6 +40,8 @@ test('single group grade change and transfer share visible grade choices and sub
     if (name === '@mui/material')
       return { Dialog: box, DialogTitle: box, DialogContent: box, DialogActions: box, Alert: box, Button: button };
     if (name.endsWith('/SearchSelect')) return { default: search };
+    if (name === './ColonyPairDialog') return { ColonyPairDialog: () => null };
+    if (name.endsWith('/VisualTarget')) return { VisualTarget: () => null };
     if (name === './TankRiskPanel' || name === './StockEntryDialog')
       return { TankRiskPanel: () => null, StockEntryDialog: () => null };
     if (name.endsWith('/layoutService')) return { newId: () => 'id-' + ++next };

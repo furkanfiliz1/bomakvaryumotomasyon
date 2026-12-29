@@ -14,7 +14,7 @@ export const ProfitMarginChart = ({ data }: { data: ProfitMargin[] }) => {
             <b
               style={{
                 width: (Math.abs(x.margin) * 50) / extent + '%',
-                ...(x.margin < 0 ? { right: '50%', background: '#ee7826' } : { left: '50%', background: '#008bd0' }),
+                ...(x.margin < 0 ? { right: '50%', background: '#9a362d' } : { left: '50%', background: '#23574b' }),
               }}
             />
           </div>

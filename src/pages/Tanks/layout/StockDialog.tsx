@@ -1,3 +1,5 @@
+import { ColonyPairDialog } from './ColonyPairDialog';
+import { VisualTarget } from '../../../components/shared/VisualTarget';
 import SearchSelect from '../../../components/shared/SearchSelect';
 import { TankRiskPanel } from './TankRiskPanel';
 import type { Placement } from '../../../types/layout';
@@ -22,7 +24,7 @@ import type { Fish } from '../../../types/fish';
 import { StockEntryDialog } from './StockEntryDialog';
 
 export type FishTask = {
-  kind: 'add' | 'count' | 'split' | 'join' | 'move' | 'regrade' | 'grade' | 'remove';
+  kind: 'add' | 'count' | 'split' | 'join' | 'move' | 'regrade' | 'grade' | 'remove' | 'pair';
   source?: TankStock;
   target: Tank;
   slot: string;
@@ -37,6 +39,7 @@ const titles = {
   move: 'Balık taşı',
   regrade: 'Boy değiştir',
   grade: 'Toplu boylama',
+  pair: 'Koloniden çift ayır',
 };
 export type StockDialogProps = {
   task: FishTask;
@@ -50,6 +53,8 @@ export type StockDialogProps = {
   done: (text: string, id: string, slot: string) => void;
 };
 export function StockDialog(props: StockDialogProps) {
+  if (props.task.kind === 'pair' && props.task.source)
+    return <ColonyPairDialog source={props.task.source} tanks={props.tanks} close={props.close} done={props.done} />;
   return props.task.kind === 'add' ? <StockEntryDialog {...props} /> : <StockOperationDialog {...props} />;
 }
 function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks, author, done }: StockDialogProps) {
@@ -419,6 +424,18 @@ function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks,
                   {source.tankName} {source.sectionName} → {source.fishTypeName} · {stockLabel(source)} ·{' '}
                   {portion(source)}
                 </strong>
+                {kind === 'move' && (
+                  <div className="span">
+                    <VisualTarget
+                      tanks={tanks}
+                      options={options}
+                      value={key}
+                      onChange={setKey}
+                      source={source.tankId + '|' + (source.sectionId || 'main')}
+                      initiallyOpen={sameSection}
+                    />
+                  </div>
+                )}
                 {kind === 'move' && (
                   <label className="span">
                     Hedef tank ve bölüm

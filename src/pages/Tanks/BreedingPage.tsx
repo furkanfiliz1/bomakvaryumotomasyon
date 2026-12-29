@@ -1,3 +1,5 @@
+import { ColonyReturnDialog } from './ColonyReturnDialog';
+import { VisualTarget } from '../../components/shared/VisualTarget';
 import { useMediaQuery } from '@mui/material';
 import { UnassignedFryDialog } from './UnassignedFryDialog';
 import { PairTrialDialog } from './PairTrialDialog';
@@ -147,6 +149,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [trialPair, setTrialPair] = useState<BreedingPair>();
+  const [returnPair, setReturnPair] = useState<BreedingPair>();
   const [taskEditor, setTaskEditor] = useState<{ task: ProductionTask; status: ProductionTaskState['status'] }>();
   const [showHandled, setShowHandled] = useState(false);
   const { period } = usePeriod();
@@ -827,6 +830,7 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
                 })()}
                 {p.isActive && (
                   <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+                    {p.sourceColonyStockId && <Button onClick={() => setReturnPair(p)}>Koloniye geri aktar</Button>}
                     <Button onClick={() => open('replaceMale', p)}>Erkeği değiştir</Button>
                     <Button onClick={() => open('replaceFemale', p)}>Dişiyi değiştir</Button>
                     <Button color="warning" onClick={() => open('endPair', p)}>
@@ -967,6 +971,16 @@ export default function BreedingPage({ view }: { view: 'pairs' | 'fry' | 'work' 
             setIntakeOpen(false);
             setQuery('');
             setStatus('');
+            void load();
+          }}
+        />
+      )}
+      {returnPair && (
+        <ColonyReturnDialog
+          pair={returnPair}
+          close={() => setReturnPair(undefined)}
+          done={() => {
+            setReturnPair(undefined);
             void load();
           }}
         />
@@ -1464,6 +1478,19 @@ export function BreedingEditor({
             tank/bölme ve boy ile yeni stok açabilirsin. Net ve tahmini sayım niteliği korunur; yapay başlangıç adedi
             gerekmez.
           </Alert>
+        )}
+        {['transfer', 'split', 'growout', 'stock'].includes(mode) && (
+          <VisualTarget
+            tanks={data.availableTanks}
+            options={
+              mode === 'stock'
+                ? locations(data.availableTanks)
+                : fryTankOptions(data.availableTanks, data.stocks, data.pairs, data.openBatches)
+            }
+            value={String(form.watch('tankId') || '')}
+            onChange={(id) => form.setValue('tankId', id, { shouldDirty: true, shouldValidate: true })}
+            source={batch?.tankId ? batch.tankId + '|' + (batch.sectionId || 'main') : undefined}
+          />
         )}
         <Form
           form={form}

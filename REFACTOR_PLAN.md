@@ -475,3 +475,9 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 ## Expo yerleşim · Ortak Önden ve 3D görüntüleyici
 
 - Expo, Önden ve 3D için webin tank çizimini ve gezinme motorunu kullanır. Sahne, seçilen tank ve bölüm kimliğini mobil işlem kartına iletir. GitHub Pages görüntüleyicisi ayrı bir girişten paketlenir, kendi Firebase oturumu veya kayıt yazma API'si yoktur.
+
+## 29 Aralık · Ortak işlem deneyimi
+- Web tema renkleri ve dashboard kartları Expo ile uyumlu hâle getirildi. Stok girişinde sayım tipi adet öncesine alındı. Mobil tank bağlam menüsüyle aynı işlerin erişilebilir olması hedeflendi.
+- Stok/yavru hedefi kat, oda, set, önden tank ve fiziksel bölüm ile seçilebilir; liste seçimi korunur. İki platform aynı geometri yardımcılarını kullanır.
+- Koloniden bilinen adetli iki balığı ayırma ve uygun çifti kaynak koloniye geri alma, stok ve geçmiş kayıtlarıyla tek transaction üzerinden uygulanır. Eski çiftler ve tek eş senaryoları ayrıca ele alınmalıdır.
+- Yerel regresyon: web 188/188, mobil 97/97; web TypeScript/lint ve Expo TypeScript başarılı. Fiziksel cihaz, Firebase entegrasyon ve kullanıcı kabul testi açık. Faz 2 öncesi bu kapılar doğrulanmalıdır.
