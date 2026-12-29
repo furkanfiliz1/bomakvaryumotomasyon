@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: furkanfiliz1/bomakvaryumMobile
-          ref: 9a4727dd9e66cbf5ea0488f6f21a107546143d6f
+          ref: 6fc853cbe0e48a9fc0bdd5b39229b5c4a76c9084
           path: .expo-pilot-source
           persist-credentials: false
       - name: Export Expo pilot for Pages
@@ -83,7 +83,7 @@ jobs:
             throw new Error('Expo scripts have an incorrect Pages base path.');
           }
           JS
-          for route in login placement tanks stock more; do
+          for route in login placement tanks stock cash expenses more; do
             mkdir -p "dist/$route"
             cp dist/index.html "dist/$route/index.html"
           done
