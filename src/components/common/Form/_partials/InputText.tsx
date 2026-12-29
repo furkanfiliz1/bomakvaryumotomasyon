@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Box, SxProps, TextFieldVariants, useTheme } from '@mui/material';
 import { Controller } from 'react-hook-form';
 import { IInput } from '../types';
@@ -29,6 +30,7 @@ const formattedValue = (value: string | number, format?: 'currency') => {
 
 export default function InputText(props: IInputText) {
   const theme = useTheme();
+  const inputId = useId();
 
   const {
     name,
@@ -69,9 +71,9 @@ export default function InputText(props: IInputText) {
 
         return (
           <Box sx={{ width: '100%', opacity: readonly || disabled ? 0.8 : 1 }}>
-            <CustomInputLabel label={label} tooltipIcon={tooltipIcon} tooltipText={tooltipText} />
+            <CustomInputLabel htmlFor={inputId} label={label} tooltipIcon={tooltipIcon} tooltipText={tooltipText} />
             <CustomTextInput
-              id={name}
+              id={inputId}
               onWheel={(e) => (e.target as HTMLElement).blur()}
               disabled={readonly || disabled}
               minRows={minRows}
@@ -80,7 +82,7 @@ export default function InputText(props: IInputText) {
               maxRows={maxRows}
               name={name}
               multiline={type === 'textarea'}
-              type={inputType || type || 'text'}
+              type={inputType === 'number' ? 'number' : type === 'textarea' ? 'text' : type}
               error={!!error}
               placeholder={placeholder}
               onChange={(e) => {

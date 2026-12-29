@@ -5,6 +5,8 @@ import { IconTypes } from 'src/components/common/Icon/types';
 
 interface Props {
   label: string | undefined;
+  htmlFor?: string;
+  id?: string;
   paddingTop?: number;
   marginBottom?: number;
   tooltipIcon?: keyof typeof IconTypes;
@@ -14,7 +16,7 @@ interface Props {
 const CustomInputLabel: FC<Props> = (props) => {
   const theme = useTheme();
 
-  const { label, paddingTop, marginBottom, tooltipIcon = '', tooltipText } = props;
+  const { htmlFor, id, label, paddingTop, marginBottom, tooltipIcon = '', tooltipText } = props;
   return label ? (
     <InputLabel
       sx={{
@@ -24,7 +26,9 @@ const CustomInputLabel: FC<Props> = (props) => {
         mb: marginBottom || 0.5,
       }}
       shrink
-      htmlFor="bootstrap-input">
+      htmlFor={htmlFor || 'bootstrap-input'}
+      id={id}
+    >
       {label ?? ''}
 
       {tooltipIcon && (
@@ -44,7 +48,8 @@ const CustomInputLabel: FC<Props> = (props) => {
                 },
               },
             },
-          }}>
+          }}
+        >
           <Button id="tooltipText" sx={{ padding: 0, minWidth: 'auto' }}>
             <Icon icon={tooltipIcon} color={'#94A3B8'} size="18" style={{ marginLeft: '8px' }} />
           </Button>

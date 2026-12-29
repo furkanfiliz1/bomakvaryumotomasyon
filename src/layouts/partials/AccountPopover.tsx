@@ -69,6 +69,10 @@ export default function AccountPopover() {
   };
 
   const logout = async () => {
+    if (import.meta.env.MODE === 'pages-firebase') {
+      navigate('/logout');
+      return;
+    }
     navigate({
       pathname: '/login',
     });

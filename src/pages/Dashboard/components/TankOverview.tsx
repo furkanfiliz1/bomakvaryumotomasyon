@@ -1,3 +1,4 @@
+import { estimatedSaleValue } from '../../../utils/stockPurpose';
 import { Box, Paper, Typography, Grid, Chip } from '@mui/material';
 import { Tank, TankStock } from '../../../types/tank';
 import WaterIcon from '@mui/icons-material/Water';
@@ -16,7 +17,7 @@ export const TankOverview = ({ tanks, tankStocks }: TankOverviewProps) => {
       const stocks = tankStocks.filter((s) => s.tankId === tank.id);
       const totalFish = stocks.reduce((sum, s) => sum + s.quantity, 0);
       const fishTypes = stocks.length;
-      const estimatedValue = stocks.reduce((sum, s) => sum + s.quantity * (s.estimatedPrice || 0), 0);
+      const estimatedValue = stocks.reduce((sum, s) => sum + estimatedSaleValue(s), 0);
 
       return {
         ...tank,
@@ -60,7 +61,8 @@ export const TankOverview = ({ tanks, tankStocks }: TankOverviewProps) => {
               borderRadius: 2,
               border: '1px solid',
               borderColor: 'primary.200',
-            }}>
+            }}
+          >
             <Grid container spacing={2}>
               <Grid item xs={4}>
                 <Typography variant="caption" color="text.secondary">
@@ -109,7 +111,8 @@ export const TankOverview = ({ tanks, tankStocks }: TankOverviewProps) => {
                         boxShadow: 2,
                         transform: 'translateX(4px)',
                       },
-                    }}>
+                    }}
+                  >
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <Typography variant="body1" sx={{ fontWeight: 600 }}>

@@ -10,11 +10,11 @@ const DialogDetail: FC<NoticeOptions> = ({ variant, title, message, onClick, but
   const getImage = () => {
     switch (variant) {
       case 'error':
-        return '/assets/icons/error.png';
+        return import.meta.env.BASE_URL + 'assets/icons/error.png';
       case 'warning':
-        return '/assets/icons/warning.png';
+        return import.meta.env.BASE_URL + 'assets/icons/warning.png';
       default:
-        return '/assets/icons/success.png';
+        return import.meta.env.BASE_URL + 'assets/icons/success.png';
     }
   };
 

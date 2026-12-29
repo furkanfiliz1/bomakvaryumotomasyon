@@ -28,7 +28,7 @@ const RowCardsList = () => {
           border: '1px solid #E1E6EF',
           borderRadius: '8px',
         }}>
-        <img width={100} alt="not-found" src="/assets/icons/search.png" />
+        <img width={100} alt="not-found" src={import.meta.env.BASE_URL + 'assets/icons/search.png'} />
         <Typography variant="h5" sx={{ textAlign: 'center' }}>
           {title ?? 'Veri Bulunamadı'}
         </Typography>

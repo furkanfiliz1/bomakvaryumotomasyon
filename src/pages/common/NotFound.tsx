@@ -25,7 +25,7 @@ function NotFound() {
           Üzgünüz, aradığınız sayfayı bulamadık. Lütfen URL&apos;yi doğru yazdığınızdan emin olun.
         </Typography>
 
-        <Box component="img" src="/assets/error/404.svg" sx={{ height: 260, mx: 'auto', my: { xs: 5, sm: 10 } }} />
+        <Box component="img" src={import.meta.env.BASE_URL + 'assets/error/404.svg'} sx={{ height: 260, mx: 'auto', my: { xs: 5, sm: 10 } }} />
         <RouterLink to="/home">
           <Button id="back_to_home" size="large" variant="contained">
             Ana Sayfaya Dön

@@ -19,7 +19,7 @@ export default function Router() {
   const accessToken = getFromParams('accessToken');
 
   useEffect(() => {
-    if (accessToken) {
+    if (import.meta.env.MODE !== 'pages-firebase' && accessToken) {
       dispatch(authRedux.logout());
       dispatch(authRedux.setAccessToken(accessToken || ''));
       navigate('/renew-password', { state: { isCreateNewPassword: true } });

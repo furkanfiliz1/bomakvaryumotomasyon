@@ -1,58 +1,106 @@
-name: Deploy to GitHub Pages
-
+name: Bom Akvaryum - test Pages
 on:
   push:
-    branches:
-      - main
+    branches: [develop-v2]
   workflow_dispatch:
-
 permissions:
   contents: read
   pages: write
   id-token: write
-
 concurrency:
-  group: "pages"
-  cancel-in-progress: false
-
+  group: pages
+  cancel-in-progress: true
 jobs:
   build:
+    if: github.ref == 'refs/heads/develop-v2'
     runs-on: ubuntu-latest
-    
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: '18'
-          cache: 'npm'
-      
-      - name: Install dependencies
-        run: npm ci --legacy-peer-deps
-      
-      - name: Build
-        run: npm run build
+          node-version: '22'
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: TZ=Europe/Istanbul node --test tests/*.cjs
+      - run: npm run ts-check
+      - run: npm run lint
+      - name: Build local or shared test
         env:
-          NODE_ENV: production
-      
-      - name: Setup Pages
-        uses: actions/configure-pages@v4
-      
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+          CLOUD_TEST: ${{ vars.BOM_TEST_FIREBASE_ENABLED || 'true' }}
+        run: |
+          if [ "$CLOUD_TEST" = "true" ]; then npm run build-pages-firebase; else npm run build-pages; fi
+      - name: Verify isolated build
+        env:
+          CLOUD_TEST: ${{ vars.BOM_TEST_FIREBASE_ENABLED || 'true' }}
+        run: |
+          test -f dist-pages/index.html
+          if grep -R -lF 'bomakvaryum-d98d2' dist-pages/assets --include='*.js'; then echo 'Production Firebase in test bundle'; exit 1; fi
+          if [ "$CLOUD_TEST" = "true" ]; then
+            grep -R -lF 'bomakvaryum-test' dist-pages/assets --include='*.js'
+          else
+            if grep -R -lE 'bomakvaryum-test|firestore.googleapis.com|firebaseio.com' dist-pages/assets --include='*.js'; then echo 'Network Firebase in local bundle'; exit 1; fi
+            grep -q "connect-src 'none'" dist-pages/index.html
+          fi
+      - uses: actions/configure-pages@v5
+        id: pages
+      - name: Check out Expo pilot
+        uses: actions/checkout@v4
         with:
-          path: './dist-production'
-  
+          repository: furkanfiliz1/bomakvaryumMobile
+          ref: 0dfa11e315be9bc1c113b70390bc3038790bb457
+          path: .expo-pilot-source
+          persist-credentials: false
+      - name: Export Expo pilot for Pages
+        working-directory: .expo-pilot-source/expo-pilot
+        env:
+          PILOT_BASE: ${{ steps.pages.outputs.base_path }}/mobil
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          // The client IDs come only from the existing public test Firebase config.
+          const firebaseSource = fs.readFileSync('../src/config/firebase.ts', 'utf8');
+          const configBody = firebaseSource.match(/const testFirebaseConfig = \{([\s\S]*?)\n\};/)?.[1];
+          const readTest = (field) => configBody?.match(new RegExp("^\\s*" + field + ": '([^']+)'", 'm'))?.[1];
+          const apiKey = readTest('apiKey');
+          const appId = readTest('appId');
+          if (readTest('projectId') !== 'bomakvaryum-test' ||
+              !/^AIza[\w-]+$/.test(apiKey || '') || !/^\d+:\d+:web:[a-f\d]+$/.test(appId || '')) {
+            throw new Error('Expo Pages requires the public bomakvaryum-test Firebase configuration.');
+          }
+          fs.writeFileSync('.env.local', 'EXPO_PUBLIC_BOM_TEST_API_KEY=' + apiKey + '\nEXPO_PUBLIC_BOM_TEST_APP_ID=' + appId + '\n');
+          const config = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+          config.expo.experiments = { ...config.expo.experiments, baseUrl: process.env.PILOT_BASE };
+          fs.writeFileSync('app.json', JSON.stringify(config));
+          JS
+          npm ci
+          npm run typecheck
+          npm run export:web
+          node <<'JS'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('dist/index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => match[1]);
+          if (!scripts.length || scripts.some(url => !url.startsWith(process.env.PILOT_BASE + '/'))) {
+            throw new Error('Expo scripts have an incorrect Pages base path.');
+          }
+          JS
+          for route in login placement tanks stock cash expenses more; do
+            mkdir -p "dist/$route"
+            cp dist/index.html "dist/$route/index.html"
+          done
+          mkdir -p ../../dist-pages/mobil
+          cp -R dist/. ../../dist-pages/mobil/
+          test -f ../../dist-pages/index.html
+          test -f ../../dist-pages/mobil/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-pages
   deploy:
+    if: github.ref == 'refs/heads/develop-v2'
+    needs: build
+    runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
+      - id: deployment
         uses: actions/deploy-pages@v4

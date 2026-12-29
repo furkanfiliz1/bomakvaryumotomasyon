@@ -60,6 +60,8 @@ export interface DashboardStats {
 }
 
 export interface TopProduct {
+  categoryName: string;
+  salesCount: number;
   id: string;
   name: string;
   quantity: number;

@@ -6,13 +6,10 @@ export const createTankStockSchema = (
   tankOptions: Array<{ id: string; name: string }>,
   categoryOptions: Array<{ id: string; name: string }>,
   fishOptions: Array<{ id: string; name: string }>,
-  isFishDisabled: boolean = false
+  isFishDisabled: boolean = false,
 ) =>
   yup.object({
-    tankId: fields
-      .select(tankOptions, 'string', ['id', 'name'])
-      .required('Tank seçimi zorunludur')
-      .label('Tank'),
+    tankId: fields.select(tankOptions, 'string', ['id', 'name']).required('Tank seçimi zorunludur').label('Tank'),
     categoryId: fields
       .select(categoryOptions, 'string', ['id', 'name'])
       .required('Kategori seçimi zorunludur')
@@ -33,6 +30,16 @@ export const createTankStockSchema = (
       )
       .required('Boy seçimi zorunludur')
       .label('Balık Boyu'),
+    purpose: fields
+      .select(
+        [
+          { id: 'sale', name: 'Satışa ayrılan stok' },
+          { id: 'breeding', name: 'Üretimde tutulacak damızlık' },
+        ],
+        'string',
+        ['id', 'name'],
+      )
+      .label('Kullanım amacı'),
     quantity: fields.number.required('Adet zorunludur').min(1, 'Adet en az 1 olmalıdır').label('Adet'),
     estimatedPrice: fields.number
       .transform((value) => (isNaN(value) || value === null || value === undefined ? 0 : value))

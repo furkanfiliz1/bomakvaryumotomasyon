@@ -1,9 +1,5 @@
-import { Box } from '@mui/material';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
-import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
-import dayjs, { Dayjs } from 'dayjs';
-import 'dayjs/locale/tr';
+import { calendarDay } from 'src/utils/reportPeriod';
+import { usePeriod } from 'src/components/Workspace';
 
 interface DateRangeFilterProps {
   startDate: Date | null;
@@ -13,30 +9,29 @@ interface DateRangeFilterProps {
 }
 
 export const DateRangeFilter = ({ startDate, endDate, onStartDateChange, onEndDateChange }: DateRangeFilterProps) => {
-  const handleStartDateChange = (newValue: Dayjs | null) => {
-    onStartDateChange(newValue ? newValue.toDate() : null);
-  };
-
-  const handleEndDateChange = (newValue: Dayjs | null) => {
-    onEndDateChange(newValue ? newValue.toDate() : null);
-  };
-
+  const { setPeriod } = usePeriod();
   return (
-    <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="tr">
-      <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-        <DatePicker
-          label="Başlangıç Tarihi"
-          value={startDate ? dayjs(startDate) : null}
-          onChange={handleStartDateChange}
-          slotProps={{ textField: { size: 'small', sx: { minWidth: 200 } } }}
-        />
-        <DatePicker
-          label="Bitiş Tarihi"
-          value={endDate ? dayjs(endDate) : null}
-          onChange={handleEndDateChange}
-          slotProps={{ textField: { size: 'small', sx: { minWidth: 200 } } }}
-        />
-      </Box>
-    </LocalizationProvider>
+    <>
+      <input
+        type="date"
+        aria-label="Başlangıç tarihi"
+        title="Başlangıç tarihi"
+        value={calendarDay(startDate)}
+        onChange={(e) => {
+          setPeriod('');
+          onStartDateChange(e.target.value ? new Date(e.target.value + 'T00:00:00+03:00') : null);
+        }}
+      />
+      <input
+        type="date"
+        aria-label="Bitiş tarihi"
+        title="Bitiş tarihi"
+        value={calendarDay(endDate)}
+        onChange={(e) => {
+          setPeriod('');
+          onEndDateChange(e.target.value ? new Date(e.target.value + 'T23:59:59.999+03:00') : null);
+        }}
+      />
+    </>
   );
 };

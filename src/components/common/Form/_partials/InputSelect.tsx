@@ -1,13 +1,11 @@
+import { useId } from 'react';
 import { Icon } from '@components';
-import { Box, MenuItem, Select, Tooltip, Typography, alpha, styled } from '@mui/material';
+import { Autocomplete, Box, Select, TextField, Tooltip, alpha, styled } from '@mui/material';
 import get from 'lodash/get';
 import { Controller } from 'react-hook-form';
 import { IInputSelect, SelectOption } from '../types';
 import CustomHelperText from './components/CustomHelperText';
 import CustomInputLabel from './components/CustomInputLabel';
-import { PLACEHOLDER_TEXT_STYLES } from './shared/placeholder-styles';
-
-const PLACEHOLDER_VALUE = '__select_placeholder__';
 
 export const CustomSelect = styled(Select)(({ theme, error, size }) => ({
   'label + &': {
@@ -38,6 +36,7 @@ export const CustomSelect = styled(Select)(({ theme, error, size }) => ({
 }));
 
 export default function InputSelect(props: IInputSelect) {
+  const inputId = useId();
   const {
     name,
     form,
@@ -79,7 +78,7 @@ export default function InputSelect(props: IInputSelect) {
       name={name}
       control={form.control}
       defaultValue={defaultValue}
-      render={({ field: { onChange, value, ref }, fieldState: { error } }) => {
+      render={({ field: { onChange, onBlur, value, ref }, fieldState: { error } }) => {
         const hasError = !!error;
         return (
           <Box sx={{ width: '100%', opacity: disabled ? 0.6 : 1 }}>
@@ -91,96 +90,42 @@ export default function InputSelect(props: IInputSelect) {
                   </Box>
                 </Tooltip>
               )}
-              <CustomInputLabel label={label} />
+              <CustomInputLabel htmlFor={inputId} id={inputId + '-label'} label={label} />
             </Box>
-            <CustomSelect
-              style={{ marginTop: '-4px' }}
-              id={name}
-              inputRef={ref}
-              size={size}
-              sx={{ width: '100%' }}
-              onChange={(event) => {
-                const newValue = event.target.value;
-                onChange(newValue === PLACEHOLDER_VALUE ? null : newValue);
-              }}
-              value={
-                value !== null && value !== undefined && value !== ''
-                  ? value
-                  : showSelectOption
-                    ? PLACEHOLDER_VALUE
-                    : ''
-              }
-              error={hasError}
-              displayEmpty={showSelectOption}
-              renderValue={(selected) => {
-                if (
-                  showSelectOption &&
-                  (selected === PLACEHOLDER_VALUE || selected === null || selected === undefined || selected === '')
-                ) {
-                  return (
-                    <Typography component="span" sx={PLACEHOLDER_TEXT_STYLES}>
-                      {showSelectOptionText}
-                    </Typography>
-                  );
-                }
-                // Find the selected option and return its label
-                const selectedOption = options.find((option) => {
-                  const optionValue = getValue(option);
-                  // Handle type coercion for proper comparison
-                  return String(optionValue) === String(selected);
-                });
-                return selectedOption ? getLabel(selectedOption) : selected;
-              }}
-              MenuProps={{
-                anchorOrigin: {
-                  vertical: 'bottom',
-                  horizontal: 'left',
-                },
-                transformOrigin: {
-                  vertical: 'top',
-                  horizontal: 'left',
-                },
-                style: {
-                  maxHeight: '435px',
-                },
-              }}
+            <Autocomplete
+              id={inputId}
+              options={options}
+              value={options.find((option) => String(getValue(option)) === String(value ?? '')) || null}
+              isOptionEqualToValue={(a, b) => String(getValue(a)) === String(getValue(b))}
+              getOptionLabel={(option) => String(getLabel(option))}
+              onChange={(_, option) => onChange(option ? getValue(option) : showSelectOption ? null : '')}
+              onBlur={onBlur}
               disabled={disabled || readonly}
-              inputProps={{ readOnly: readonly }}
-              variant="outlined">
-              {showSelectOption && (
-                <MenuItem
-                  title={showSelectOptionText}
-                  id="select-placeholder"
-                  key="select-placeholder"
-                  value={PLACEHOLDER_VALUE}>
-                  <Box
-                    component="div"
-                    sx={{
-                      width: '100%',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                      ...PLACEHOLDER_TEXT_STYLES,
-                    }}>
-                    {showSelectOptionText}
-                  </Box>
-                </MenuItem>
+              size={size === 'small' ? 'small' : 'medium'}
+              noOptionsText="Eşleşme bulunamadı"
+              openText="Seçenekleri aç"
+              clearText="Temizle"
+              closeText="Kapat"
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  inputRef={ref}
+                  error={hasError}
+                  placeholder={showSelectOptionText}
+                  inputProps={{ ...params.inputProps, 'aria-labelledby': inputId + '-label' }}
+                  sx={{
+                    '& input.MuiAutocomplete-input': {
+                      fontSize: 16,
+                      border: '0 !important',
+                      boxShadow: 'none !important',
+                      background: 'transparent !important',
+                      outline: 'none !important',
+                    },
+                  }}
+                />
               )}
-              {options.map((option) => (
-                <MenuItem
-                  style={{ maxWidth }}
-                  title={getLabel(option)}
-                  id={getValue(option)}
-                  key={getValue(option)}
-                  value={getValue(option)}>
-                  <Box
-                    component="div"
-                    sx={{ width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {getLabel(option)}
-                  </Box>
-                </MenuItem>
-              ))}
-            </CustomSelect>
+              ListboxProps={{ style: { maxWidth, maxHeight: 300 } }}
+            />
             <CustomHelperText id={`${name}Error`} error={error} />
           </Box>
         );

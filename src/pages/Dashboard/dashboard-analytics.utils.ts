@@ -1,3 +1,5 @@
+import { categoryLabel as getCategoryLabel, categoryKey } from '../../utils/expenseCategories';
+import { calendarDay, calendarMonth } from '../../utils/reportPeriod';
 import { Sale } from '../../types/sale';
 import { Purchase } from '../../types/purchase';
 import { Expense } from '../../types/expense';
@@ -23,7 +25,7 @@ export const calculateMonthlyRevenue = (
   purchases: Purchase[],
   expenses: Expense[],
   collections: Collection[],
-  year?: number
+  year?: number,
 ): MonthlyRevenue[] => {
   const monthlyData: { [key: string]: MonthlyRevenue } = {};
 
@@ -43,49 +45,22 @@ export const calculateMonthlyRevenue = (
     };
   }
 
-  // Satışları hesapla
-  sales.forEach((sale) => {
-    const date = sale.date?.toDate?.();
-    if (date && date.getFullYear() === currentYear) {
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].sales += sale.total || 0;
-      }
-    }
-  });
-
-  // Alışları hesapla
-  purchases.forEach((purchase) => {
-    const date = purchase.date?.toDate?.();
-    if (date && date.getFullYear() === currentYear) {
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].purchases += purchase.totalCostWithShipping || 0;
-      }
-    }
-  });
-
-  // Giderleri hesapla
-  expenses.forEach((expense) => {
-    const date = expense.date?.toDate?.();
-    if (date && date.getFullYear() === currentYear) {
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].expenses += expense.amount || 0;
-      }
-    }
-  });
-
-  // Tahsilatları hesapla
-  collections.forEach((collection) => {
-    const date = new Date(collection.date);
-    if (date.getFullYear() === currentYear) {
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].collections += collection.collectedAmount || 0;
-      }
-    }
-  });
+  for (const sale of sales) {
+    const month = monthlyData[calendarMonth(sale.date)];
+    if (month) month.sales += Number(sale.total || 0);
+  }
+  for (const purchase of purchases) {
+    const month = monthlyData[calendarMonth(purchase.date)];
+    if (month) month.purchases += Number(purchase.totalCostWithShipping || 0);
+  }
+  for (const expense of expenses) {
+    const month = monthlyData[calendarMonth(expense.date)];
+    if (month) month.expenses += Number(expense.amount || 0);
+  }
+  for (const entry of collections) {
+    const month = monthlyData[calendarMonth(entry.date)];
+    if (month) month.collections += Number(entry.collectedAmount || 0);
+  }
 
   // Kar hesapla
   Object.values(monthlyData).forEach((data) => {
@@ -96,12 +71,13 @@ export const calculateMonthlyRevenue = (
 };
 
 export const calculateCategoryExpenses = (expenses: Expense[]): CategoryExpense[] => {
-  const categoryMap: { [key: string]: number } = {};
+  const categoryMap: { [key: string]: number } = Object.create(null);
   let total = 0;
 
   expenses.forEach((expense) => {
-    const category = expense.category || 'diğer';
-    categoryMap[category] = (categoryMap[category] || 0) + (expense.amount || 0);
+    const category = getCategoryLabel(expense.category || 'diğer');
+    const existing = Object.keys(categoryMap).find((key) => categoryKey(key) === categoryKey(category)) || category;
+    categoryMap[existing] = (categoryMap[existing] || 0) + (expense.amount || 0);
     total += expense.amount || 0;
   });
 
@@ -112,10 +88,7 @@ export const calculateCategoryExpenses = (expenses: Expense[]): CategoryExpense[
   }));
 };
 
-export const calculateCashFlow = (
-  cashTransactions: CashTransaction[],
-  limit: number = 30
-): CashFlowData[] => {
+export const calculateCashFlow = (cashTransactions: CashTransaction[], limit: number = 30): CashFlowData[] => {
   const flowMap: { [key: string]: CashFlowData } = {};
   let balance = 0;
 
@@ -153,51 +126,44 @@ export const calculateCashFlow = (
   return Object.values(flowMap).slice(-limit);
 };
 
-export const calculateCustomerCollections = (
+export function calculateCustomerCollections(
   sales: Sale[],
-  collections: Collection[]
-): CustomerCollectionSummary[] => {
-  const customerMap: { [key: string]: CustomerCollectionSummary } = {};
-
-  // Satışları topla
-  sales.forEach((sale) => {
-    const customerId = sale.customerId || 'unknown';
-    if (!customerMap[customerId]) {
-      customerMap[customerId] = {
-        customerId,
-        customerName: sale.customerName || 'Bilinmeyen Müşteri',
-        totalSales: 0,
-        totalCollected: 0,
-        remaining: 0,
-        collectionRate: 0,
-      };
-    }
-    customerMap[customerId].totalSales += sale.total || 0;
-  });
-
-  // Tahsilatları topla
-  collections.forEach((collection) => {
-    const customerId = collection.customerId || 'unknown';
-    if (customerMap[customerId]) {
-      customerMap[customerId].totalCollected += collection.collectedAmount || 0;
-    }
-  });
-
-  // Kalan ve oranı hesapla
-  Object.values(customerMap).forEach((customer) => {
-    customer.remaining = customer.totalSales - customer.totalCollected;
-    customer.collectionRate =
-      customer.totalSales > 0 ? (customer.totalCollected / customer.totalSales) * 100 : 0;
-  });
-
-  return Object.values(customerMap).sort((a, b) => b.totalSales - a.totalSales);
-};
+  collections: Collection[],
+  asOf = new Date(),
+): CustomerCollectionSummary[] {
+  const paid = new Map<string, number>();
+  const today = calendarDay(asOf);
+  for (const entry of collections) {
+    const day = calendarDay(entry.date);
+    if (!entry.saleId || !day || day > today) continue;
+    paid.set(entry.saleId, (paid.get(entry.saleId) || 0) + Number(entry.collectedAmount || 0));
+  }
+  const customers = new Map<string, CustomerCollectionSummary>();
+  for (const sale of sales) {
+    const id = sale.customerId || sale.customerName || 'unknown';
+    const row = customers.get(id) ?? {
+      customerId: id,
+      customerName: sale.customerName || 'Bilinmeyen müşteri',
+      totalSales: 0,
+      totalCollected: 0,
+      remaining: 0,
+      collectionRate: 0,
+    };
+    const total = Number(sale.total || 0);
+    row.totalSales += total;
+    row.totalCollected += Math.min(total, paid.get(sale.id || '') || 0);
+    row.remaining = row.totalSales - row.totalCollected;
+    row.collectionRate = row.totalSales ? (100 * row.totalCollected) / row.totalSales : 0;
+    customers.set(id, row);
+  }
+  return [...customers.values()].sort((a, b) => b.totalSales - a.totalSales);
+}
 
 export const calculateProfitMargins = (
   sales: Sale[],
   purchases: Purchase[],
   expenses: Expense[],
-  year?: number
+  year?: number,
 ): ProfitMargin[] => {
   const currentYear = year || new Date().getFullYear();
   const margins: ProfitMargin[] = [];
@@ -260,16 +226,16 @@ export const calculateDashboardStats = (
   collections: Collection[],
   fishes: Fish[],
   cashTransactions: CashTransaction[],
-  tankStocks?: TankStock[]
+  tankStocks?: TankStock[],
 ): DashboardStats => {
   const totalRevenue = sales.reduce((sum, sale) => sum + (sale.total || 0), 0);
   const totalPurchases = purchases.reduce((sum, purchase) => sum + (purchase.totalCostWithShipping || 0), 0);
   const totalExpensesOnly = expenses.reduce((sum, expense) => sum + (expense.amount || 0), 0);
-  
+
   // Satışlardan elde edilen brüt kar hesapla (sadece maliyet bilgisi olan ürünler için)
   let salesProfit = 0;
   let totalSalesWithCost = 0;
-  
+
   sales.forEach((sale) => {
     sale.items?.forEach((item) => {
       if (item.unitCost && item.unitCost > 0) {
@@ -279,14 +245,14 @@ export const calculateDashboardStats = (
       }
     });
   });
-  
+
   const salesProfitMargin = totalSalesWithCost > 0 ? (salesProfit / totalSalesWithCost) * 100 : 0;
   const totalProfit = totalRevenue - totalPurchases - totalExpensesOnly;
 
   // Sadece ana kullanıcının kasa bakiyesini hesapla (diğer kullanıcılar yatırımcı)
   const MAIN_USER_ID = 'CEUQM60I32jmou5sA4rU';
-  const mainUserCashTransactions = cashTransactions.filter(t => t.userId === MAIN_USER_ID);
-  
+  const mainUserCashTransactions = cashTransactions.filter((t) => t.userId === MAIN_USER_ID);
+
   const totalCashBalance = mainUserCashTransactions.reduce((sum, transaction) => {
     return sum + (transaction.type === 'income' ? transaction.amount : -transaction.amount);
   }, 0);
@@ -326,41 +292,40 @@ export const calculateDashboardStats = (
 };
 
 export const getTopProducts = (sales: Sale[], fishes: Fish[], limit: number = 5): TopProduct[] => {
-  const productMap: { [key: string]: TopProduct } = {};
-
-  sales.forEach((sale) => {
-    sale.items?.forEach((item) => {
-      if (!productMap[item.fishId]) {
-        const fish = fishes.find((f) => f.id === item.fishId);
-        productMap[item.fishId] = {
-          id: item.fishId,
-          name: fish?.name || item.fishName || 'Bilinmeyen',
-          quantity: 0,
-          revenue: 0,
-          averagePrice: 0,
-          totalAmount: 0,
-          totalProfit: 0,
-          saleType: 'own-production',
-        };
-      }
-      productMap[item.fishId].quantity += item.soldQuantity;
-      productMap[item.fishId].revenue += item.total;
-      productMap[item.fishId].totalAmount += item.total;
-      productMap[item.fishId].totalProfit += item.profit || 0;
-    });
-  });
-
-  // Satış türünü belirle (Toplam = Kar ise kendi üretimi, değilse al-sat)
-  Object.values(productMap).forEach((product) => {
-    if (product.quantity > 0) {
-      product.averagePrice = product.totalAmount / product.quantity;
-      // Toplam ile kar eşit mi kontrol et (küçük farkları tolere et)
-      const difference = Math.abs(product.totalAmount - product.totalProfit);
-      product.saleType = difference < 0.01 ? 'own-production' : 'resale';
+  // Split each species by source before aggregating, allocating order discounts proportionally.
+  const products = new Map<string, TopProduct>();
+  for (const sale of sales) {
+    const subtotal = (sale.items || []).reduce((n, i) => n + Number(i.total || 0), 0);
+    for (const item of sale.items || []) {
+      const own = item.unitCost == null ? item.profit === item.total : Number(item.unitCost) === 0;
+      const id = (item.fishId || item.fishName) + '-' + (own ? 'own' : 'resale');
+      const product: TopProduct = products.get(id) ?? {
+        id,
+        categoryName: item.categoryName || 'Kategori yok',
+        salesCount: 0,
+        name: fishes.find((f) => f.id === item.fishId)?.name || item.fishName || 'Bilinmeyen',
+        quantity: 0,
+        revenue: 0,
+        averagePrice: 0,
+        totalAmount: 0,
+        totalProfit: 0,
+        saleType: own ? 'own-production' : 'resale',
+      };
+      const revenue = subtotal ? (item.total * sale.total) / subtotal : 0;
+      const cost =
+        item.unitCost == null
+          ? item.total - (item.profit ?? 0)
+          : (Number(item.quantity ?? item.soldQuantity) + Number(item.gift || 0)) * item.unitCost;
+      product.salesCount++;
+      product.quantity += Number(item.soldQuantity ?? item.quantity);
+      product.totalAmount += revenue;
+      product.revenue += revenue;
+      product.totalProfit += revenue - cost;
+      product.averagePrice = product.quantity ? product.totalAmount / product.quantity : 0;
+      products.set(id, product);
     }
-  });
-
-  return Object.values(productMap)
+  }
+  return Array.from(products.values())
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, limit);
 };
@@ -370,7 +335,7 @@ export const getRecentActivities = (
   purchases: Purchase[],
   expenses: Expense[],
   collections: Collection[],
-  limit: number = 10
+  limit: number = 10,
 ): RecentActivity[] => {
   const activities: RecentActivity[] = [];
 
@@ -424,19 +389,5 @@ export const getRecentActivities = (
     });
   });
 
-  return activities
-    .sort((a, b) => b.date.getTime() - a.date.getTime())
-    .slice(0, limit);
-};
-
-const getCategoryLabel = (category: string): string => {
-  const labels: { [key: string]: string } = {
-    kira: 'Kira',
-    elektrik: 'Elektrik',
-    yem: 'Yem',
-    malzeme: 'Malzeme',
-    kargo: 'Kargo',
-    diğer: 'Diğer',
-  };
-  return labels[category] || category;
+  return activities.sort((a, b) => b.date.getTime() - a.date.getTime()).slice(0, limit);
 };

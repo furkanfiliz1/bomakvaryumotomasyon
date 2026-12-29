@@ -1,29 +1,23 @@
 import yup from '@validation';
 import * as fields from 'src/components/common/Form/schemas/_common';
 
-// Expense Category Options
-const categoryOptions = [
-  { id: 'kira', name: 'Kira' },
-  { id: 'elektrik', name: 'Elektrik' },
-  { id: 'doğalgaz', name: 'Doğalgaz' },
-  { id: 'akvaryumMalzeme', name: 'Akvaryum Malzeme' },
-  { id: 'yem', name: 'Yem' },
-  { id: 'poşet', name: 'Poşet' },
-  { id: 'malzeme', name: 'Malzeme' },
-  { id: 'kargo', name: 'Kargo' },
-  { id: 'diğer', name: 'Diğer' },
-  { id: 'Kredi Taksit', name: 'Kredi Taksit' },
-];
-
 // Payment Type Options
-const paymentTypeOptions = [
+export const paymentTypeOptions = [
   { id: 'nakit', name: 'Nakit' },
+  { id: 'havale', name: 'Havale' },
   { id: 'kart', name: 'Kart' },
 ];
 
 // Expense Schema - userOptions will be set dynamically
-export const createExpenseSchema = (userOptions: Array<{ id: string; name: string }>) =>
+export const createExpenseSchema = (
+  userOptions: Array<{ id: string; name: string }>,
+  customers: Array<{ id: string; name: string }> = [],
+  categoryOptions: Array<{ id: string; name: string }> = [],
+) =>
   yup.object({
+    relatedPartyId: fields
+      .select([{ id: '', name: 'İlişkisiz' }, ...customers], 'string', ['id', 'name'])
+      .label('Müşteri (isteğe bağlı)'),
     date: fields.date.required('Tarih zorunludur').label('Tarih'),
     category: fields
       .select(categoryOptions, 'string', ['id', 'name'])
@@ -44,17 +38,17 @@ export const expenseSchema = createExpenseSchema([]);
 export type ExpenseFormData = yup.InferType<typeof expenseSchema>;
 
 // Expense Filter Schema
-export const createExpenseFilterSchema = (userOptions: Array<{ id: string; name: string }>) =>
+export const createExpenseFilterSchema = (
+  userOptions: Array<{ id: string; name: string }>,
+  categoryOptions: Array<{ id: string; name: string }> = [],
+) =>
   yup.object({
-    category: fields
-      .select([{ id: '', name: 'Tümü' }, ...categoryOptions], 'string', ['id', 'name'])
-      .label('Kategori'),
+    relatedPartyId: yup.string().optional(),
+    category: fields.select([{ id: '', name: 'Tümü' }, ...categoryOptions], 'string', ['id', 'name']).label('Kategori'),
     paymentType: fields
       .select([{ id: '', name: 'Tümü' }, ...paymentTypeOptions], 'string', ['id', 'name'])
       .label('Ödeme Tipi'),
-    userId: fields
-      .select([{ id: '', name: 'Tümü' }, ...userOptions], 'string', ['id', 'name'])
-      .label('Kullanıcı'),
+    userId: fields.select([{ id: '', name: 'Tümü' }, ...userOptions], 'string', ['id', 'name']).label('Kullanıcı'),
     startDate: fields.date.label('Başlangıç Tarihi'),
     endDate: fields.date.label('Bitiş Tarihi'),
   });

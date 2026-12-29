@@ -15,6 +15,7 @@ export interface Fish {
   categoryName: string;
   name: string;
   unitPrice: number;
+  gradePrices?: Record<string, number>;
   stock?: number;
   availableSizes?: FishSize[]; // ['small', 'medium', 'large']
   createdAt?: Timestamp;

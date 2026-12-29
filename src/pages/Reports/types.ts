@@ -41,6 +41,8 @@ export interface ProfitLossReportData {
 }
 
 export interface StockReportData {
+  purpose?: 'sale' | 'breeding';
+  estimated?: boolean;
   tankId: string;
   tankName: string;
   fishId: string;

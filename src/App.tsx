@@ -1,3 +1,4 @@
+import { Fragment, lazy, Suspense } from 'react';
 import { store } from '@store';
 import Router from './router';
 import { Provider } from 'react-redux';
@@ -5,6 +6,9 @@ import ThemeProvider from './theme';
 import { SnackbarProvider } from 'notistack';
 import { NoticeServiceProvider } from './components/common/NoticeModal/NoticeService';
 import ErrorBoundary from './ErrorBoundary';
+
+const TestAuthGate =
+  import.meta.env.MODE === 'pages-firebase' ? lazy(() => import('./preview/TestAuthGate')) : Fragment;
 
 function App() {
   return (
@@ -16,10 +20,15 @@ function App() {
           anchorOrigin={{
             vertical: 'top',
             horizontal: 'center',
-          }}>
+          }}
+        >
           <ThemeProvider>
             <NoticeServiceProvider>
-              <Router />
+              <Suspense fallback={null}>
+                <TestAuthGate>
+                  <Router />
+                </TestAuthGate>
+              </Suspense>
             </NoticeServiceProvider>
           </ThemeProvider>
         </SnackbarProvider>

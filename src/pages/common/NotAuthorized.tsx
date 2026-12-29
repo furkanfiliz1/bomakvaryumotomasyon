@@ -37,7 +37,7 @@ const NotAuthorized = () => {
           Ana Sayfaya Dön
         </LoadingButton>
 
-        <img src="/assets/error/401.png" width={500} />
+        <img src={import.meta.env.BASE_URL + 'assets/error/401.png'} width={500} />
       </Box>
     </Container>
   );

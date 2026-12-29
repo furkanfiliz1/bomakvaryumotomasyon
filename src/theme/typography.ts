@@ -22,7 +22,7 @@ function pxToRem(value: number) {
 //   };
 // }
 
-const FONT_PRIMARY = 'Inter, sans-serif';
+const FONT_PRIMARY = 'Manrope, Arial, sans-serif';
 
 const typography = {
   fontFamily: FONT_PRIMARY,

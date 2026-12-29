@@ -7,7 +7,7 @@ interface CustomerCollectionChartProps {
 }
 
 export const CustomerCollectionChart = ({ data }: CustomerCollectionChartProps) => {
-  const topCustomers = data.slice(0, 10);
+  const topCustomers = data;
 
   return (
     <Paper sx={{ p: 3, height: '100%' }}>
@@ -28,13 +28,14 @@ export const CustomerCollectionChart = ({ data }: CustomerCollectionChartProps) 
                 pb: 2,
                 borderBottom: index < topCustomers.length - 1 ? '1px solid' : 'none',
                 borderColor: 'divider',
-              }}>
+              }}
+            >
               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {customer.customerName}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  %{customer.collectionRate.toFixed(1)} tahsil edildi
+                  %{customer.collectionRate.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} tahsil edildi
                 </Typography>
               </Box>
               <LinearProgress

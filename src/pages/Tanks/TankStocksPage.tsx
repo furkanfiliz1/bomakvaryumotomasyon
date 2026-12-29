@@ -1,65 +1,107 @@
-import { useState, useEffect, useMemo } from 'react';
+import { LegacyStocksPanel } from './LegacyStocksPanel';
+import { useSaleCart } from '../../components/sales/SaleCartProvider';
+import SearchSelect from '../../components/shared/SearchSelect';
+import { StockDialog, FishTask } from './layout/StockDialog';
+import { breedingService } from '../../services/breedingService';
+import { fryOccupancy } from '../../utils/tankRisk';
+import { pairOccupancy } from '../../utils/layoutOccupancy';
+import type { FryBatch, BreedingPair } from '../../types/breeding';
+import { StockPurposeDialog } from './layout/StockPurposeDialog';
+import { includedInSaleValue, purposeLabels, stockPurpose } from '../../utils/stockPurpose';
+import { stockSpeciesSeries } from '../../utils/stockAnalysis';
+import { useRef, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { newId } from '../../services/layoutService';
+import { recount } from '../../services/stockMovementService';
+import { watchInventory } from '../../services/tankService';
+import {
+  locations,
+  partitions,
+  locationName,
+  destination,
+  stockLabel,
+  portion,
+  resolveSection,
+  grades,
+  gradeLabel,
+} from '../../utils/partitions';
+import { formatTurkishCurrency as currency } from 'src/utils/currency';
+import { RecordTable, RecordActions, RowActionMenu, RowAction } from 'src/components/shared/RecordTable';
+import { displayDate } from 'src/utils/reportPeriod';
+import { Workspace, FilterBar, matchesSearch, group, Summary } from 'src/components/Workspace';
+import { countAlerts } from '../../utils/dashboardAlerts';
+import { pendingLegacyTanks, stockListState } from '../../utils/stockListPresentation';
+import { useQuickEntry } from '../../hooks/useQuickEntry';
+import { useState, useEffect } from 'react';
 import {
   Box,
   Button,
-  Typography,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogActions,
   TextField,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  IconButton,
-  CircularProgress,
-  useTheme,
   Stack,
   MenuItem,
-  Select,
-  FormControl,
-  InputLabel,
-  Chip,
-  Card,
-  CardContent,
-  Divider,
   Grid,
 } from '@mui/material';
-import EditIcon from '@mui/icons-material/Edit';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
-import { tankService } from '../../services/tankService';
 import { fishService } from '../../services/fishService';
 import { Tank, TankStock } from '../../types/tank';
-import { Fish, FishCategory } from '../../types/fish';
-import { useNotice, Form } from '@components';
-import { clearCollection } from '../../utils/clearCollections';
-import { useForm } from 'react-hook-form';
-import { yupResolver } from '@hookform/resolvers/yup';
-import { createTankStockSchema, TankStockFormData } from './tank-stock.validation';
-import useResponsive from '../../hooks/useResponsive';
+import type { Published } from '../../types/layout';
+import { Fish } from '../../types/fish';
+import { useNotice } from '@components';
+import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
+import { deleteRecords } from 'src/services/deleteService';
 
 const TankStocksPage = () => {
-  const theme = useTheme();
+  const cart = useSaleCart();
   const notice = useNotice();
-  const isMobile = useResponsive('down', 'sm') ?? false;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const openedAlert = useRef('');
+  const [inventoryReady, setInventoryReady] = useState(false);
+  const [published, setPublished] = useState<Published>();
 
   const [tanks, setTanks] = useState<Tank[]>([]);
+  const [archiveTanks, setArchiveTanks] = useState<Tank[]>([]);
+  const [archiveStocks, setArchiveStocks] = useState<TankStock[]>([]);
+  const [legacyView, setLegacyView] = useState(false);
   const [tankStocks, setTankStocks] = useState<TankStock[]>([]);
   const [fishes, setFishes] = useState<Fish[]>([]);
-  const [categories, setCategories] = useState<FishCategory[]>([]);
+  const [pairs, setPairs] = useState<BreedingPair[]>([]);
+  const [batches, setBatches] = useState<FryBatch[]>([]);
+  const [task, setTask] = useState<FishTask>();
+  const [entryTarget, setEntryTarget] = useState('');
+  useEffect(() => breedingService.watchActivePairs(setPairs, console.warn), []);
+  useEffect(() => breedingService.watchOpenBatches(setBatches, console.warn), []);
   const [loading, setLoading] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
   const [openAddDialog, setOpenAddDialog] = useState(false);
   const [selectedTankId, setSelectedTankId] = useState<string>('');
 
+  const op = useRef('');
+  useEffect(
+    () =>
+      watchInventory(
+        ({ tanks, stocks, archivedStocks, published }) => {
+          setPublished(published);
+          setArchiveTanks(tanks.filter((t) => t.archived));
+          setArchiveStocks(archivedStocks || []);
+          setTanks(tanks.filter((t) => t.isActive));
+          setTankStocks(stocks);
+          setInventoryReady(true);
+        },
+        (e) => console.warn(e.message),
+      ),
+    [],
+  );
+  const [purposeStock, setPurposeStock] = useState<TankStock>();
   // Form state for editing stock
   const [editingStock, setEditingStock] = useState<{
     tankId: string;
+    source: TankStock;
     tankName: string;
     fishTypeId: string;
     fishTypeName: string;
@@ -73,76 +115,6 @@ const TankStocksPage = () => {
     size: 'small' | 'medium' | 'large';
   } | null>(null);
 
-  // Create dynamic options for form selects
-  const tankOptions = useMemo(
-    () => tanks.map((tank) => ({ id: tank.id!, name: `${tank.name} (${tank.code})` })),
-    [tanks],
-  );
-
-  const categoryOptions = useMemo(() => categories.map((cat) => ({ id: cat.id!, name: cat.name })), [categories]);
-
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
-
-  const fishOptions = useMemo(
-    () =>
-      fishes
-        .filter((fish) => !selectedCategoryId || fish.categoryId === selectedCategoryId)
-        .map((fish) => ({ id: fish.id!, name: fish.name })),
-    [fishes, selectedCategoryId],
-  );
-
-  // Log options for debugging
-  useEffect(() => {
-    console.log('📊 Options updated:', {
-      tanks: tankOptions.length,
-      categories: categoryOptions.length,
-      fishes: fishOptions.length,
-    });
-  }, [tankOptions, categoryOptions, fishOptions]);
-
-  // Create schema with current options
-  const tankStockSchema = useMemo(
-    () => createTankStockSchema(tankOptions, categoryOptions, fishOptions, !selectedCategoryId),
-    [tankOptions, categoryOptions, fishOptions, selectedCategoryId],
-  );
-
-  // Form for adding new stock - recreate when schema changes
-  const addStockForm = useForm<TankStockFormData>({
-    resolver: yupResolver(tankStockSchema),
-    defaultValues: {
-      tankId: '',
-      categoryId: '',
-      fishId: '',
-      size: 'medium',
-      quantity: 0,
-      estimatedPrice: 0,
-    },
-  });
-
-  // Reset resolver when schema changes
-  useEffect(() => {
-    const subscription = addStockForm.watch(() => {});
-    return () => subscription.unsubscribe();
-  }, [addStockForm, tankStockSchema]);
-
-  // Watch categoryId changes to filter fish options
-  const watchedCategoryId = addStockForm.watch('categoryId');
-
-  useEffect(() => {
-    const categoryId = String(watchedCategoryId || '');
-    if (categoryId !== selectedCategoryId) {
-      setSelectedCategoryId(categoryId);
-      if (categoryId) {
-        addStockForm.setValue('fishId', '');
-      }
-    }
-  }, [watchedCategoryId, selectedCategoryId, addStockForm]);
-
-  // Update resolver when schema changes
-  useEffect(() => {
-    addStockForm.clearErrors();
-  }, [tankStockSchema, addStockForm]);
-
   useEffect(() => {
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -150,23 +122,9 @@ const TankStocksPage = () => {
 
   const loadData = async () => {
     setLoading(true);
-    console.log('geldi');
     try {
       const fishesData = await fishService.getAllFishes();
-      const categoriesData = await fishService.getAllCategories();
-      const tanksData = await tankService.getAllTanks();
-      const stocksData = await tankService.getAllTankStocks();
-      console.log('tanksData', tanksData);
-      console.log('fishesData', fishesData);
-      console.log('categoriesData', categoriesData);
-
-      console.log('tanksData', tanksData);
-      console.log('fishesData', fishesData);
-      console.log('categoriesData', categoriesData);
-      setTanks(tanksData);
-      setTankStocks(stocksData);
       setFishes(fishesData);
-      setCategories(categoriesData);
     } catch (error) {
       console.log('Error loading data:', error);
       notice({
@@ -180,10 +138,27 @@ const TankStocksPage = () => {
     }
   };
 
-  const handleOpenEditDialog = (stock: TankStock) => {
+  const [estimated, setEstimated] = useState(false);
+  const countField = (
+    <TextField
+      select
+      fullWidth
+      label="Sayım türü"
+      sx={{ my: 2 }}
+      value={estimated ? 'estimate' : 'exact'}
+      onChange={(e) => setEstimated(e.target.value === 'estimate')}
+    >
+      <MenuItem value="exact">Net · sayıldı</MenuItem>
+      <MenuItem value="estimate">Tahmini · henüz sayılmadı</MenuItem>
+    </TextField>
+  );
+  const handleOpenEditDialog = useCallback((stock: TankStock) => {
+    setEstimated(!!stock.estimated);
+    op.current = newId();
     setEditingStock({
+      source: stock,
       tankId: stock.tankId,
-      tankName: stock.tankName || '',
+      tankName: [stock.tankName, stock.sectionName].filter(Boolean).join(' / '),
       fishTypeId: stock.fishTypeId,
       fishTypeName: stock.fishTypeName || '',
       categoryName: stock.categoryName || '',
@@ -196,7 +171,26 @@ const TankStocksPage = () => {
       size: stock.size || 'medium',
     });
     setOpenDialog(true);
-  };
+  }, []);
+
+  useEffect(() => {
+    const request = location.state?.stockAlert;
+    if (!inventoryReady || !request || openedAlert.current === location.key) return;
+    openedAlert.current = location.key;
+    const source = tankStocks.find((s) => s.id === request.id);
+    const target = tanks.find((t) => t.id === source?.tankId);
+    const part = resolveSection(target, source?.sectionId);
+    if (source && target && part && (source.unknown || source.quantity > 0)) {
+      if (request.kind === 'count') handleOpenEditDialog(source);
+      else if (request.kind === 'regrade' && !source.unknown) {
+        setTask({ kind: 'regrade', target, source, slot: part.id, width: 1 });
+      }
+    }
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: null,
+    });
+  }, [inventoryReady, tankStocks, tanks, location, navigate, handleOpenEditDialog]);
 
   const handleCloseDialog = () => {
     setOpenDialog(false);
@@ -204,74 +198,16 @@ const TankStocksPage = () => {
   };
 
   const handleOpenAddDialog = () => {
-    setSelectedCategoryId('');
-    addStockForm.reset({
-      tankId: '',
-      categoryId: '',
-      fishId: '',
-      quantity: 0,
-      estimatedPrice: 0,
-    });
+    setEntryTarget('');
     setOpenAddDialog(true);
   };
-
-  const handleCloseAddDialog = () => {
-    setOpenAddDialog(false);
-    setSelectedCategoryId('');
-    addStockForm.reset();
-  };
-
-  const handleAddNewStock = async (data: TankStockFormData) => {
-    setLoading(true);
-    try {
-      const tank = tanks.find((t) => t.id === data.tankId);
-      const fish = fishes.find((f) => f.id === data.fishId);
-      const category = categories.find((c) => c.id === fish?.categoryId);
-
-      if (!tank || !fish) {
-        throw new Error('Tank veya balık bulunamadı');
-      }
-
-      await tankService.setTankStock(
-        tank.id!,
-        tank.name,
-        fish.id!,
-        fish.name,
-        category?.name || '',
-        data.quantity,
-        0,
-        0,
-        data.size as 'small' | 'medium' | 'large',
-        data.estimatedPrice || 0,
-      );
-
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Stok eklendi',
-        buttonTitle: 'Tamam',
-      });
-
-      handleCloseAddDialog();
-      loadData();
-    } catch (error) {
-      console.error('Error adding stock:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: error instanceof Error ? error.message : 'Stok eklenirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const handleCloseAddDialog = () => setOpenAddDialog(false);
 
   const handleSaveStock = async () => {
     if (!editingStock) return;
 
     // Calculate final values
-    const totalDeaths = editingStock.deathCount + editingStock.newDeathCount;
+
     const finalQuantity = editingStock.newQuantity - editingStock.newDeathCount;
 
     if (finalQuantity < 0) {
@@ -286,19 +222,14 @@ const TankStocksPage = () => {
 
     setLoading(true);
     try {
-      await tankService.setTankStock(
-        editingStock.tankId,
-        editingStock.tankName,
-        editingStock.fishTypeId,
-        editingStock.fishTypeName,
-        editingStock.categoryName,
-        finalQuantity,
-        editingStock.unitCost,
-        totalDeaths,
-        editingStock.size,
-        editingStock.estimatedPrice || 0,
+      await recount(
+        editingStock.source,
+        editingStock.newQuantity,
+        editingStock.newDeathCount,
+        estimated,
+        editingStock.estimatedPrice,
+        op.current,
       );
-
       notice({
         variant: 'success',
         title: 'Başarılı',
@@ -321,505 +252,556 @@ const TankStocksPage = () => {
     }
   };
 
-  const handleClearAllStocks = async () => {
-    if (!window.confirm('TÜM STOK KAYITLARINI silmek istediğinize emin misiniz? Bu işlem geri alınamaz!')) {
-      return;
-    }
-
-    try {
-      setLoading(true);
-      const result = await clearCollection('tankStocks');
-
-      if (result.success) {
-        notice({
-          variant: 'success',
-          title: 'Başarılı',
-          message: `${result.count} stok kaydı silindi`,
-          buttonTitle: 'Tamam',
-        });
-        await loadData();
-      } else {
-        throw new Error('Temizleme başarısız');
-      }
-    } catch (error) {
-      console.error('Error clearing stocks:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Stoklar temizlenirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const filteredStocks = selectedTankId ? tankStocks.filter((s) => s.tankId === selectedTankId) : tankStocks;
-
-  // Group stocks by tank
-  const stocksByTank = filteredStocks.reduce(
-    (acc, stock) => {
-      if (!acc[stock.tankId]) {
-        acc[stock.tankId] = [];
-      }
-      acc[stock.tankId].push(stock);
-      return acc;
-    },
-    {} as Record<string, TankStock[]>,
+  const [query, setQuery] = useState('');
+  const [fish, setFish] = useState('');
+  const [size, setSize] = useState('');
+  const [precision, setPrecision] = useState('');
+  const [category, setCategory] = useState('');
+  const [purposeFilter, setPurposeFilter] = useState('');
+  const [originFilter, setOriginFilter] = useState('');
+  const [stockState, setStockState] = useState('');
+  const [roomFilter, setRoomFilter] = useState('');
+  const sizeText = stockLabel;
+  const sourceKind = (x: TankStock) => (x.origin === 'purchase' || x.unitCost ? 'purchase' : 'own');
+  const needsCount = new Set(countAlerts(tankStocks).rows);
+  const [filterTank, filterSection] = selectedTankId.split('|');
+  const tankOptions = tanks
+    .flatMap((t) => {
+      if (!t.id) return [];
+      const parts = partitions(t);
+      const names = parts.map((p) => locationName(t, p.id));
+      return [
+        { id: t.id, name: parts.length > 1 ? names[0] + '–' + names[names.length - 1] + ' (tüm bölümler)' : names[0] },
+        ...(parts.length > 1 ? parts.map((p, i) => ({ id: t.id + '|' + p.id, name: names[i] })) : []),
+      ];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
+  const rackRooms = new Map(published?.plan.racks.map((r) => [r.id, r.roomId]));
+  const tankRooms = new Map(published?.plan.tanks.map((t) => [t.id, rackRooms.get(t.rackId)]));
+  const roomOptions = (published?.plan.rooms || []).map((r) => ({
+    id: r.id,
+    name: [published?.plan.floors?.find((f) => f.id === r.floorId)?.name, r.name].filter(Boolean).join(' / '),
+  }));
+  const pendingLegacyCount = pendingLegacyTanks(archiveTanks, archiveStocks).length;
+  const filteredStocks = tankStocks.filter(
+    (x) =>
+      (!roomFilter || tankRooms.get(x.tankId) === roomFilter) &&
+      (!filterTank || x.tankId === filterTank) &&
+      (!filterSection ||
+        resolveSection(
+          tanks.find((t) => t.id === x.tankId),
+          x.sectionId,
+        )?.id === filterSection) &&
+      (!purposeFilter || stockPurpose(x) === purposeFilter) &&
+      (!originFilter || sourceKind(x) === originFilter) &&
+      (!stockState || stockListState(x) === stockState) &&
+      (!fish || x.fishTypeId === fish) &&
+      (!category || x.categoryName === category) &&
+      (!size || (size.startsWith('grade:') ? x.grade === size.slice(6) : !x.grade && (x.size || 'medium') === size)) &&
+      (!precision ||
+        (precision === 'needs-count'
+          ? needsCount.has(x)
+          : (x.unknown ? 'unknown' : x.estimated ? 'estimated' : 'exact') === precision)) &&
+      matchesSearch(
+        query,
+        x.tankName,
+        x.fishTypeName,
+        x.categoryName,
+        sizeText(x),
+        tanks.find((t) => t.id === x.tankId)?.code,
+      ),
+  );
+  const exact = filteredStocks.filter((x) => !x.estimated && !x.unknown);
+  const estimates = filteredStocks.filter((x) => x.estimated && !x.unknown);
+  const quantity = (rows: TankStock[]) => rows.reduce((n, x) => n + x.quantity, 0).toLocaleString('tr-TR');
+  useQuickEntry(() => {
+    setLegacyView(false);
+    handleOpenAddDialog();
+  });
+  const deleteReason = useDeleteBlocks('stock', tankStocks);
+  // The inventory listener refreshes the list after a delete.
+  const bulkDelete = useBulkDelete<TankStock>(
+    (x) => `${x.tankName} · ${x.fishTypeName}`,
+    (ids) => deleteRecords('stock', ids),
   );
 
+  if (legacyView)
+    return (
+      <Box sx={{ p: { xs: 2, sm: 3 } }}>
+        <LegacyStocksPanel
+          tanks={archiveTanks}
+          stocks={archiveStocks}
+          fishes={fishes}
+          onBack={() => setLegacyView(false)}
+        />
+      </Box>
+    );
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
-      {loading && (
-        <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
-          <CircularProgress />
+      {pendingLegacyCount > 0 && (
+        <Box display="flex" justifyContent="flex-end" mb={1}>
+          <Button variant="outlined" onClick={() => setLegacyView(true)}>
+            Eski stoklar ve tanklar ({pendingLegacyCount})
+          </Button>
         </Box>
       )}
-
-      <Box
-        sx={{
-          display: 'flex',
-          flexDirection: { xs: 'column', sm: 'row' },
-          justifyContent: 'space-between',
-          alignItems: { xs: 'stretch', sm: 'center' },
-          gap: 2,
-          mb: 3,
-        }}>
-        <Typography variant={isMobile ? 'h5' : 'h4'} sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
-          Stok Yönetimi
-        </Typography>
-        <Stack direction={isMobile ? 'column' : 'row'} spacing={1} sx={{ width: { xs: '100%', sm: 'auto' } }}>
-          {process.env.NODE_ENV === 'development' && (
-            <Button
-              variant="outlined"
-              color="error"
-              sx={{ display: 'none' }}
-              onClick={handleClearAllStocks}
-              disabled={loading}
-              fullWidth={isMobile}>
-              Tüm Stokları Temizle
-            </Button>
-          )}
-          <Button
-            variant="contained"
-            onClick={() => handleOpenAddDialog()}
-            fullWidth={isMobile}
-            sx={{ background: theme.palette.primary.main, '&:hover': { background: theme.palette.primary.dark } }}>
-            Yeni Stok Ekle
+      <Workspace
+        title="Stok yönetimi"
+        label="Güncel envanter"
+        showPeriod={false}
+        count={filteredStocks.length}
+        loading={loading}
+        series={[
+          stockSpeciesSeries('Türlere göre net adet', exact),
+          stockSpeciesSeries('Türlere göre tahmini adet', estimates),
+          group(
+            'Kullanım amacı · net adet',
+            exact,
+            (x) => purposeLabels[stockPurpose(x)],
+            (x) => x.quantity,
+            false,
+          ),
+          group(
+            'Kullanım amacı · tahmini adet',
+            estimates,
+            (x) => purposeLabels[stockPurpose(x)],
+            (x) => x.quantity,
+            false,
+          ),
+          group(
+            'Kayıp sayısı',
+            filteredStocks,
+            (x) => x.fishTypeName,
+            (x) => x.deathCount || 0,
+            false,
+          ),
+        ]}
+        summary={
+          <Summary
+            items={[
+              ['Net adet', quantity(exact)],
+              ['Tahmini adet', '≈ ' + quantity(estimates)],
+              ['Net alış maliyeti', currency(exact.reduce((n, x) => n + x.quantity * (x.unitCost || 0), 0))],
+              ['Sayım gereken grup', filteredStocks.filter((x) => needsCount.has(x)).length],
+              ['Balık ölümü', filteredStocks.reduce((n, x) => n + (x.deathCount || 0), 0)],
+              ['Kayıp alış maliyeti', currency(filteredStocks.reduce((n, x) => n + (x.totalDeathLoss || 0), 0))],
+            ]}
+          />
+        }
+        filters={
+          <FilterBar
+            advanced
+            showPeriod={false}
+            query={query}
+            setQuery={setQuery}
+            active={
+              [
+                selectedTankId,
+                fish,
+                category,
+                size,
+                precision,
+                purposeFilter,
+                originFilter,
+                stockState,
+                roomFilter,
+              ].filter(Boolean).length
+            }
+            clear={() => {
+              setSelectedTankId('');
+              setFish('');
+              setCategory('');
+              setSize('');
+              setPrecision('');
+              setPurposeFilter('');
+              setOriginFilter('');
+              setStockState('');
+              setRoomFilter('');
+            }}
+          >
+            {roomOptions.length > 0 && (
+              <SearchSelect
+                compact
+                label="Kat / oda"
+                options={roomOptions}
+                value={roomFilter}
+                onChange={setRoomFilter}
+              />
+            )}
+            <SearchSelect
+              compact
+              label="Tank / bölüm"
+              options={tankOptions}
+              value={selectedTankId}
+              onChange={setSelectedTankId}
+            />
+            <SearchSelect
+              compact
+              label="Kategori"
+              value={category}
+              onChange={setCategory}
+              options={[...new Set(tankStocks.map((x) => x.categoryName || '').filter(Boolean))].map((name) => ({
+                id: name,
+                name,
+              }))}
+            />
+            <SearchSelect
+              compact
+              label="Balık türü"
+              value={fish}
+              onChange={setFish}
+              options={fishes.filter((f) => f.id).map((f) => ({ id: f.id!, name: f.name }))}
+            />
+            <SearchSelect
+              compact
+              label="Boy grubu"
+              value={size}
+              onChange={setSize}
+              options={[
+                ...grades.map((g) => ({ id: 'grade:' + g, name: gradeLabel(g) })),
+                { id: 'small', name: 'Küçük (eski)' },
+                { id: 'medium', name: 'Orta (eski)' },
+                { id: 'large', name: 'Büyük (eski)' },
+              ]}
+            />
+            <SearchSelect
+              compact
+              label="Sayım"
+              value={precision}
+              onChange={setPrecision}
+              options={[
+                { id: 'exact', name: 'Net' },
+                { id: 'estimated', name: 'Tahmini' },
+                { id: 'unknown', name: 'Sayılmadı' },
+                { id: 'needs-count', name: 'Sayım gerekli' },
+              ]}
+            />
+            <SearchSelect
+              compact
+              label="Kullanım amacı"
+              value={purposeFilter}
+              onChange={setPurposeFilter}
+              options={Object.entries(purposeLabels).map(([id, name]) => ({ id, name }))}
+            />
+            <SearchSelect
+              compact
+              label="Kaynak"
+              value={originFilter}
+              onChange={setOriginFilter}
+              options={[
+                { id: 'own', name: 'Üretim' },
+                { id: 'purchase', name: 'Alış' },
+              ]}
+            />
+            <SearchSelect
+              compact
+              label="Stok durumu"
+              value={stockState}
+              onChange={setStockState}
+              options={[
+                { id: 'present', name: 'Mevcut / sayılmamış' },
+                { id: 'zero', name: 'Sıfır adet' },
+              ]}
+            />
+          </FilterBar>
+        }
+        action={
+          <Button variant="contained" onClick={handleOpenAddDialog}>
+            ＋ Yeni stok
           </Button>
-        </Stack>
-      </Box>
-
-      {/* Filter by Tank */}
-      <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: 3 }}>
-        <FormControl fullWidth size={isMobile ? 'small' : 'medium'}>
-          <InputLabel>Tank Seç</InputLabel>
-          <Select value={selectedTankId} onChange={(e) => setSelectedTankId(e.target.value)} label="Tank Seç">
-            <MenuItem value="">
-              <em>Tüm Tanklar</em>
-            </MenuItem>
-            {tanks.map((tank) => (
-              <MenuItem key={tank.id} value={tank.id}>
-                {tank.name} ({tank.code})
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-      </Paper>
-
-      {/* Stock Summary Cards */}
-      <Stack spacing={2}>
-        {Object.entries(stocksByTank).map(([tankId, stocks]) => {
-          const tank = tanks.find((t) => t.id === tankId);
-          const totalFish = stocks.reduce((sum, s) => sum + s.quantity, 0);
-
-          return (
-            <Paper key={tankId} sx={{ p: { xs: 1.5, sm: 2 } }}>
-              <Box sx={{ mb: 2 }}>
-                <Typography variant="h6" sx={{ fontWeight: 600, fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-                  {tank?.name || 'Bilinmeyen Tank'} ({tank?.code})
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
-                  Toplam Balık: {totalFish} adet • {stocks.length} tür
-                </Typography>
-              </Box>
-
-              {isMobile ? (
-                // Mobile Card View
-                <Stack spacing={2}>
-                  {stocks.map((stock) => (
-                    <Card key={stock.id} variant="outlined">
-                      <CardContent>
-                        <Grid container spacing={2}>
-                          <Grid item xs={12}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <Typography variant="subtitle2" color="text.secondary">
-                                Kategori
-                              </Typography>
-                              <Chip label={stock.categoryName} size="small" />
-                            </Box>
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Divider />
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <Typography variant="subtitle2" color="text.secondary">
-                                Balık Türü
-                              </Typography>
-                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                                  {stock.fishTypeName}
-                                </Typography>
-                                <Chip
-                                  label={stock.size === 'small' ? 'Small' : stock.size === 'large' ? 'Large' : 'Medium'}
-                                  size="small"
-                                  color={
-                                    stock.size === 'large'
-                                      ? 'primary'
-                                      : stock.size === 'medium'
-                                        ? 'default'
-                                        : 'secondary'
-                                  }
-                                />
-                              </Box>
-                            </Box>
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <Typography variant="subtitle2" color="text.secondary">
-                                Miktar
-                              </Typography>
-                              <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                {stock.quantity}
-                              </Typography>
-                            </Box>
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <Typography variant="subtitle2" color="text.secondary">
-                                Birim Maliyet
-                              </Typography>
-                              <Typography
-                                variant="body2"
-                                color={stock.unitCost === 0 ? 'success.main' : 'text.primary'}>
-                                {stock.unitCost === 0 ? 'Kendi Üretim' : `₺${Number(stock.unitCost || 0).toFixed(2)}`}
-                              </Typography>
-                            </Box>
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <Typography variant="subtitle2" color="text.secondary">
-                                Toplam Maliyet
-                              </Typography>
-                              <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                {stock.totalCost === 0 ? '-' : `₺${Number(stock.totalCost || 0).toFixed(2)}`}
-                              </Typography>
-                            </Box>
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <Typography variant="subtitle2" color="text.secondary">
-                                Tahmini Satış Fiyatı
-                              </Typography>
-                              <Typography variant="body2" sx={{ fontWeight: 600, color: 'primary.main' }}>
-                                {(stock.estimatedPrice || 0) > 0
-                                  ? `₺${Number(stock.estimatedPrice || 0).toFixed(2)}`
-                                  : '-'}
-                              </Typography>
-                            </Box>
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <Typography variant="subtitle2" color="text.secondary">
-                                Ölüm Sayısı
-                              </Typography>
-                              <Typography
-                                variant="body2"
-                                color={(stock.deathCount || 0) > 0 ? 'error.main' : 'text.secondary'}>
-                                {stock.deathCount || 0}
-                              </Typography>
-                            </Box>
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <Typography variant="subtitle2" color="text.secondary">
-                                Ölüm Zararı
-                              </Typography>
-                              <Typography
-                                variant="body2"
-                                color={(stock.totalDeathLoss || 0) > 0 ? 'error.main' : 'text.secondary'}>
-                                {(stock.totalDeathLoss || 0) > 0
-                                  ? `₺${Number(stock.totalDeathLoss || 0).toFixed(2)}`
-                                  : '-'}
-                              </Typography>
-                            </Box>
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Button
-                              fullWidth
-                              variant="outlined"
-                              startIcon={<EditIcon />}
-                              onClick={() => handleOpenEditDialog(stock)}>
-                              Düzenle
-                            </Button>
-                          </Grid>
-                        </Grid>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </Stack>
-              ) : (
-                // Desktop Table View
-                <TableContainer>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow sx={{ backgroundColor: theme.palette.grey[50] }}>
-                        <TableCell sx={{ fontWeight: 600 }}>Kategori</TableCell>
-                        <TableCell sx={{ fontWeight: 600 }}>Balık Türü</TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 600 }}>
-                          Miktar
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 600 }}>
-                          Birim Maliyet
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 600 }}>
-                          Toplam Maliyet
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 600 }}>
-                          Tahmini Satış Fiyatı
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 600 }}>
-                          Ölüm Sayısı
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 600 }}>
-                          Ölüm Zararı
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 600 }}>
-                          İşlemler
-                        </TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {stocks.map((stock) => (
-                        <TableRow key={stock.id} hover>
-                          <TableCell>
-                            <Chip label={stock.categoryName} size="small" />
-                          </TableCell>
-                          <TableCell>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                              {stock.fishTypeName}
-                              <Chip
-                                label={stock.size === 'small' ? 'Small' : stock.size === 'large' ? 'Large' : 'Medium'}
-                                size="small"
-                                color={
-                                  stock.size === 'large' ? 'primary' : stock.size === 'medium' ? 'default' : 'secondary'
-                                }
-                              />
-                            </Box>
-                          </TableCell>
-                          <TableCell align="right">
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                              {stock.quantity}
-                            </Typography>
-                          </TableCell>
-                          <TableCell align="right">
-                            <Typography variant="body2" color={stock.unitCost === 0 ? 'success.main' : 'text.primary'}>
-                              {stock.unitCost === 0 ? 'Kendi Üretim' : `₺${Number(stock.unitCost || 0).toFixed(2)}`}
-                            </Typography>
-                          </TableCell>
-                          <TableCell align="right">
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                              {stock.totalCost === 0 ? '-' : `₺${Number(stock.totalCost || 0).toFixed(2)}`}
-                            </Typography>
-                          </TableCell>
-                          <TableCell align="right">
-                            <Typography variant="body2" sx={{ fontWeight: 600, color: 'primary.main' }}>
-                              {(stock.estimatedPrice || 0) > 0
-                                ? `₺${Number(stock.estimatedPrice || 0).toFixed(2)}`
-                                : '-'}
-                            </Typography>
-                          </TableCell>
-                          <TableCell align="right">
-                            <Typography
-                              variant="body2"
-                              color={(stock.deathCount || 0) > 0 ? 'error.main' : 'text.secondary'}>
-                              {stock.deathCount || 0}
-                            </Typography>
-                          </TableCell>
-                          <TableCell align="right">
-                            <Typography
-                              variant="body2"
-                              color={(stock.totalDeathLoss || 0) > 0 ? 'error.main' : 'text.secondary'}>
-                              {(stock.totalDeathLoss || 0) > 0
-                                ? `₺${Number(stock.totalDeathLoss || 0).toFixed(2)}`
-                                : '-'}
-                            </Typography>
-                          </TableCell>
-                          <TableCell align="right">
-                            <IconButton size="small" color="primary" onClick={() => handleOpenEditDialog(stock)}>
-                              <EditIcon fontSize="small" />
-                            </IconButton>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-            </Paper>
-          );
-        })}
-
-        {filteredStocks.length === 0 && (
-          <Paper sx={{ p: 3 }}>
-            <Typography color="text.secondary" align="center">
-              {selectedTankId ? 'Bu tankta stok bulunmuyor' : 'Henüz stok eklenmedi'}
-            </Typography>
-          </Paper>
+        }
+      >
+        <RecordTable
+          rows={filteredStocks}
+          columns={[
+            [
+              'Tank',
+              (x) => (
+                <>
+                  {x.tankName}
+                  <small className="bom-nowrap">{displayDate(x.lastUpdated)}</small>
+                </>
+              ),
+              (x) => x.tankName,
+            ],
+            [
+              'Balık türü',
+              (x) => (
+                <>
+                  {x.fishTypeName}
+                  <small>
+                    {x.categoryName} · {sizeText(x)}
+                  </small>
+                </>
+              ),
+              (x) => x.fishTypeName,
+            ],
+            [
+              'Adet',
+              (x) => (
+                <b className="bom-nowrap">
+                  {portion(x)}
+                  {!x.unknown && <small>{x.estimated ? 'Tahmini' : 'Net'}</small>}
+                </b>
+              ),
+              (x) => x.quantity,
+            ],
+            ['Birim alış', (x) => (x.unitCost === 0 ? 'Kendi üretim' : currency(x.unitCost)), (x) => x.unitCost],
+            ['Toplam alış', (x) => currency(x.totalCost || x.quantity * (x.unitCost || 0)), (x) => x.totalCost],
+            ['Kullanım amacı', (x) => purposeLabels[stockPurpose(x)]],
+            [
+              'Satış fiyatı (tahmini)',
+              (x) => (includedInSaleValue(x) ? currency(x.estimatedPrice) : 'Hesap dışı'),
+              (x) => (includedInSaleValue(x) ? x.estimatedPrice : 0),
+            ],
+            ['Ölüm', (x) => x.deathCount || 0, (x) => x.deathCount],
+            ['Kayıp maliyeti', (x) => currency(x.totalDeathLoss), (x) => x.totalDeathLoss],
+          ]}
+          actions={(x) => {
+            const target = tanks.find((t) => t.id === x.tankId);
+            const part = resolveSection(target, x.sectionId);
+            const present = x.quantity > 0 || x.unknown;
+            const canSell = !x.unknown && x.quantity > 0;
+            const openTask = (kind: 'remove' | 'add' | 'regrade' | 'move') => {
+              if (target && part) setTask({ kind, target, source: x, slot: part.id, width: 1 });
+            };
+            const items: RowAction[] = [
+              ...(present ? [{ label: 'Kopyala', onClick: () => openTask('add'), disabled: !target || !part }] : []),
+              ...(canSell
+                ? [
+                    { label: 'Boy değiştir', onClick: () => openTask('regrade'), disabled: !target || !part },
+                    { label: 'Taşı', onClick: () => openTask('move'), disabled: !target || !part },
+                  ]
+                : []),
+              { label: 'Kullanım amacı', onClick: () => setPurposeStock(x) },
+              ...(present
+                ? [
+                    {
+                      label: 'Stoku kaldır',
+                      onClick: () => openTask('remove'),
+                      danger: true,
+                      disabled: !target || !part,
+                    },
+                  ]
+                : []),
+            ];
+            return (
+              <>
+                <RecordActions
+                  edit={() => handleOpenEditDialog(x)}
+                  remove={present ? undefined : () => bulkDelete.remove([x])}
+                  removeReason={present ? undefined : deleteReason(x)}
+                />
+                {canSell && (
+                  <Button
+                    size="small"
+                    disabled={!x.id || x.quantity <= cart.reserved(x.id)}
+                    onClick={() => cart.openStock(x.id!)}
+                  >
+                    Sat{cart.reserved(x.id || '') > 0 ? ' · Sepette ' + cart.reserved(x.id || '') : ''}
+                  </Button>
+                )}
+                <RowActionMenu items={items} />
+              </>
+            );
+          }}
+          bulk={{ ...bulkDelete, reason: deleteReason }}
+        />
+        {purposeStock && (
+          <StockPurposeDialog
+            stock={purposeStock}
+            close={() => setPurposeStock(undefined)}
+            done={() => {
+              setPurposeStock(undefined);
+              void loadData();
+            }}
+          />
         )}
-      </Stack>
-
-      {/* Edit Stock Dialog */}
-      <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth fullScreen={isMobile}>
-        <DialogTitle>Stok Düzenle</DialogTitle>
-        <DialogContent>
-          {editingStock && (
-            <Stack spacing={2} sx={{ mt: 1 }}>
-              <TextField label="Tank" value={editingStock.tankName} disabled fullWidth />
-              <TextField label="Balık Türü" value={editingStock.fishTypeName} disabled fullWidth />
-              <TextField label="Kategori" value={editingStock.categoryName} disabled fullWidth />
-              <TextField label="Mevcut Miktar" value={editingStock.currentQuantity} disabled fullWidth />
-              <TextField
-                label="Yeni Miktar"
-                type="number"
-                value={editingStock.newQuantity}
-                onChange={(e) =>
-                  setEditingStock({
-                    ...editingStock,
-                    newQuantity: Number(e.target.value),
-                  })
-                }
-                fullWidth
-                inputProps={{ min: 0 }}
-              />
-              <TextField
-                label="Tahmini Satış Fiyatı (₺)"
-                type="number"
-                value={editingStock.estimatedPrice}
-                onChange={(e) => {
-                  const value = e.target.value === '' ? 0 : Number(e.target.value);
-                  setEditingStock({
-                    ...editingStock,
-                    estimatedPrice: isNaN(value) ? 0 : value,
-                  });
-                }}
-                fullWidth
-                inputProps={{ min: 0, step: 0.01 }}
-              />
-              <TextField
-                label="Yeni Ölüm Sayısı"
-                type="number"
-                value={editingStock.newDeathCount}
-                onChange={(e) =>
-                  setEditingStock({
-                    ...editingStock,
-                    newDeathCount: Number(e.target.value),
-                  })
-                }
-                fullWidth
-                inputProps={{ min: 0 }}
-                helperText={
-                  `Önceki Toplam Ölüm: ${editingStock.deathCount} | ` +
-                  `Yeni Toplam: ${editingStock.deathCount + editingStock.newDeathCount} | ` +
-                  `Ölüm Zararı: ₺${(editingStock.newDeathCount * editingStock.unitCost).toFixed(2)}`
-                }
-              />
-              <Grid container spacing={1}>
-                <Grid item xs={6} sm={3}>
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    startIcon={<RemoveIcon />}
-                    onClick={() =>
-                      setEditingStock({
-                        ...editingStock,
-                        newQuantity: Math.max(0, editingStock.newQuantity - 10),
-                      })
-                    }>
-                    -10
-                  </Button>
+        <Dialog className="bom-editor" open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth>
+          <DialogTitle>Stok Düzenle</DialogTitle>
+          <DialogContent>
+            {editingStock && (
+              <Stack spacing={2} sx={{ mt: 1 }}>
+                <TextField label="Tank" value={editingStock.tankName} disabled fullWidth />
+                <TextField label="Balık Türü" value={editingStock.fishTypeName} disabled fullWidth />
+                <TextField label="Kategori" value={editingStock.categoryName} disabled fullWidth />
+                {countField}
+                <TextField label="Mevcut Miktar" value={editingStock.currentQuantity} disabled fullWidth />
+                <TextField
+                  label="Yeni Miktar"
+                  type="number"
+                  value={editingStock.newQuantity}
+                  onChange={(e) =>
+                    setEditingStock({
+                      ...editingStock,
+                      newQuantity: Number(e.target.value),
+                    })
+                  }
+                  fullWidth
+                  inputProps={{ min: 0 }}
+                />
+                <TextField
+                  label="Tahmini Satış Fiyatı (₺)"
+                  type="number"
+                  value={editingStock.estimatedPrice}
+                  onChange={(e) => {
+                    const value = e.target.value === '' ? 0 : Number(e.target.value);
+                    setEditingStock({
+                      ...editingStock,
+                      estimatedPrice: isNaN(value) ? 0 : value,
+                    });
+                  }}
+                  fullWidth
+                  inputProps={{ min: 0, step: 0.01 }}
+                />
+                <TextField
+                  label="Yeni Ölüm Sayısı"
+                  type="number"
+                  value={editingStock.newDeathCount}
+                  onChange={(e) =>
+                    setEditingStock({
+                      ...editingStock,
+                      newDeathCount: Number(e.target.value),
+                    })
+                  }
+                  fullWidth
+                  inputProps={{ min: 0 }}
+                  helperText={
+                    `Önceki Toplam Ölüm: ${editingStock.deathCount} | ` +
+                    `Yeni Toplam: ${editingStock.deathCount + editingStock.newDeathCount} | ` +
+                    `Ölüm Zararı: ₺${(editingStock.newDeathCount * editingStock.unitCost).toFixed(2)}`
+                  }
+                />
+                <Grid container spacing={1}>
+                  <Grid item xs={6} sm={3}>
+                    <Button
+                      fullWidth
+                      variant="outlined"
+                      startIcon={<RemoveIcon />}
+                      onClick={() =>
+                        setEditingStock({
+                          ...editingStock,
+                          newQuantity: Math.max(0, editingStock.newQuantity - 10),
+                        })
+                      }
+                    >
+                      -10
+                    </Button>
+                  </Grid>
+                  <Grid item xs={6} sm={3}>
+                    <Button
+                      fullWidth
+                      variant="outlined"
+                      startIcon={<RemoveIcon />}
+                      onClick={() =>
+                        setEditingStock({
+                          ...editingStock,
+                          newQuantity: Math.max(0, editingStock.newQuantity - 1),
+                        })
+                      }
+                    >
+                      -1
+                    </Button>
+                  </Grid>
+                  <Grid item xs={6} sm={3}>
+                    <Button
+                      fullWidth
+                      variant="outlined"
+                      startIcon={<AddIcon />}
+                      onClick={() =>
+                        setEditingStock({
+                          ...editingStock,
+                          newQuantity: editingStock.newQuantity + 1,
+                        })
+                      }
+                    >
+                      +1
+                    </Button>
+                  </Grid>
+                  <Grid item xs={6} sm={3}>
+                    <Button
+                      fullWidth
+                      variant="outlined"
+                      startIcon={<AddIcon />}
+                      onClick={() =>
+                        setEditingStock({
+                          ...editingStock,
+                          newQuantity: editingStock.newQuantity + 10,
+                        })
+                      }
+                    >
+                      +10
+                    </Button>
+                  </Grid>
                 </Grid>
-                <Grid item xs={6} sm={3}>
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    startIcon={<RemoveIcon />}
-                    onClick={() =>
-                      setEditingStock({
-                        ...editingStock,
-                        newQuantity: Math.max(0, editingStock.newQuantity - 1),
-                      })
-                    }>
-                    -1
-                  </Button>
-                </Grid>
-                <Grid item xs={6} sm={3}>
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={() =>
-                      setEditingStock({
-                        ...editingStock,
-                        newQuantity: editingStock.newQuantity + 1,
-                      })
-                    }>
-                    +1
-                  </Button>
-                </Grid>
-                <Grid item xs={6} sm={3}>
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={() =>
-                      setEditingStock({
-                        ...editingStock,
-                        newQuantity: editingStock.newQuantity + 10,
-                      })
-                    }>
-                    +10
-                  </Button>
-                </Grid>
-              </Grid>
-            </Stack>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseDialog}>İptal</Button>
-          <Button onClick={handleSaveStock} variant="contained" disabled={loading}>
-            Kaydet
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Add New Stock Dialog */}
-      <Dialog open={openAddDialog} onClose={handleCloseAddDialog} maxWidth="sm" fullWidth fullScreen={isMobile}>
-        <DialogTitle>Yeni Stok Ekle</DialogTitle>
-        <DialogContent>
-          <Box sx={{ mt: 2 }}>
-            <Form form={addStockForm} schema={tankStockSchema}>
-              <Stack direction="row" spacing={2} justifyContent="flex-end" sx={{ mt: 2 }}>
-                <Button onClick={handleCloseAddDialog}>İptal</Button>
-                <Button onClick={addStockForm.handleSubmit(handleAddNewStock)} variant="contained" disabled={loading}>
-                  Ekle
-                </Button>
               </Stack>
-            </Form>
-          </Box>
-        </DialogContent>
-      </Dialog>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleCloseDialog}>İptal</Button>
+            <Button onClick={handleSaveStock} variant="contained" disabled={loading}>
+              Kaydet
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        <Dialog className="bom-editor" open={openAddDialog} onClose={handleCloseAddDialog} maxWidth="sm" fullWidth>
+          <DialogTitle>Yeni stok / üretim girişi</DialogTitle>
+          <DialogContent sx={{ pt: 2 }}>
+            <SearchSelect
+              label="Tank ve bölüm"
+              options={locations(tanks)}
+              value={entryTarget}
+              onChange={setEntryTarget}
+              required
+            />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleCloseAddDialog}>İptal</Button>
+            <Button
+              disabled={!entryTarget}
+              variant="contained"
+              onClick={() => {
+                const dest = destination(entryTarget);
+                const target = tanks.find((t) => t.id === dest.tankId);
+                if (target) {
+                  setTask({
+                    kind: 'add',
+                    target,
+                    slot: dest.sectionId,
+                    width: 1,
+                  });
+                  setOpenAddDialog(false);
+                }
+              }}
+            >
+              Devam
+            </Button>
+          </DialogActions>
+        </Dialog>
+        {task && (
+          <StockDialog
+            task={task}
+            geometry={[]}
+            occupancy={[...fryOccupancy(batches), ...pairOccupancy(pairs)]}
+            stocks={tankStocks}
+            tanks={tanks}
+            fishes={fishes}
+            author="stock"
+            close={() => setTask(undefined)}
+            done={(msg) => {
+              setTask(undefined);
+              loadData();
+              notice({
+                variant: 'success',
+                title: 'Başarılı',
+                message: msg,
+                buttonTitle: 'Tamam',
+              });
+            }}
+          />
+        )}
+      </Workspace>
     </Box>
   );
 };

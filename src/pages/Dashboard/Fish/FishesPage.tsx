@@ -1,3 +1,8 @@
+import { fishVisualStatus } from '../../Tanks/layout/fishSprites';
+import { RecordTable, RecordActions } from 'src/components/shared/RecordTable';
+import { displayDate, calendarDay } from 'src/utils/reportPeriod';
+import { Workspace, FilterBar, matchesSearch, usePeriod, group } from 'src/components/Workspace';
+import { inPeriod } from 'src/utils/reportPeriod';
 import {
   Box,
   Button,
@@ -5,37 +10,20 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  Typography,
-  useTheme,
-  CircularProgress,
-  IconButton,
+  TextField,
   Stack,
-  Card,
-  CardContent,
-  Grid,
-  Divider,
-  Chip,
-  Badge,
-  Drawer,
+  useTheme,
 } from '@mui/material';
-import EditIcon from '@mui/icons-material/Edit';
-import DeleteIcon from '@mui/icons-material/Delete';
-import FilterListIcon from '@mui/icons-material/FilterList';
 import { useState, useEffect, useMemo } from 'react';
 import { Form, useNotice } from '@components';
 import { db } from '../../../config/firebase';
-import { collection, addDoc, getDocs, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, addDoc, getDocs, doc, updateDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { createFishSpeciesSchema, createFishFilterSchema, FishSpeciesFormData } from './fish.validation';
-import useResponsive from '../../../hooks/useResponsive';
+import { useBulkDelete, useDeleteBlocks } from 'src/hooks/useDelete';
+import { grades, gradeLabel } from '../../../utils/partitions';
+import { deleteRecords } from 'src/services/deleteService';
 
 interface FishCategory {
   id?: string;
@@ -50,13 +38,13 @@ interface Fish {
   categoryId: string;
   categoryName?: string;
   availableSizes?: string[];
+  gradePrices?: Record<string, number>;
   createdAt?: Date;
 }
 
 const FishesPage = () => {
   const theme = useTheme();
   const notice = useNotice();
-  const isMobile = useResponsive('down', 'sm') ?? false;
 
   const [categories, setCategories] = useState<FishCategory[]>([]);
   const [fishes, setFishes] = useState<Fish[]>([]);
@@ -64,8 +52,8 @@ const FishesPage = () => {
 
   // Fish Dialog
   const [openFishDialog, setOpenFishDialog] = useState(false);
+  const [priceDraft, setPriceDraft] = useState<Record<string, string>>({});
   const [editingFishId, setEditingFishId] = useState<string | null>(null);
-  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
   // Create schema with current categories
   const fishSpeciesSchema = createFishSpeciesSchema(categories);
@@ -103,13 +91,42 @@ const FishesPage = () => {
   }, [filterName, filterCategoryId]);
 
   // Filtered fishes based on form filters
-  const filteredFishes = useMemo(() => {
+  const [query, setQuery] = useState('');
+  const [visualFilter, setVisualFilter] = useState('');
+  const visualStatuses = useMemo(
+    () =>
+      new Map(
+        fishes.map((f) => [
+          f.id,
+          fishVisualStatus(f.name, categories.find((c) => c.id === f.categoryId)?.name || f.categoryName),
+        ]),
+      ),
+    [fishes, categories],
+  );
+  const visualCount = (kind: 'specific' | 'generic' | 'missing') =>
+    [...visualStatuses.values()].filter((v) => v === kind).length;
+
+  const { period } = usePeriod();
+  const matchedRows = useMemo(() => {
     return fishes.filter((fish) => {
-      const nameMatch = !filterName || fish.name.toLowerCase().includes(filterName.toLowerCase());
+      const nameMatch = !filterName || fish.id === filterName;
       const categoryMatch = !filterCategoryId || fish.categoryId === filterCategoryId;
       return nameMatch && categoryMatch;
     });
   }, [fishes, filterName, filterCategoryId]);
+  const filteredFishes = useMemo(
+    () =>
+      matchedRows.filter(
+        (r) =>
+          inPeriod(r.createdAt, period) &&
+          (!visualFilter ||
+            (visualFilter === 'needs'
+              ? visualStatuses.get(r.id) !== 'specific'
+              : visualStatuses.get(r.id) === visualFilter)) &&
+          matchesSearch(query, r.name, r.categoryName, categories.find((c) => c.id === r.categoryId)?.name),
+      ),
+    [matchedRows, period, query, categories, visualFilter, visualStatuses],
+  );
 
   const loadCategories = async () => {
     console.log('🔄 Kategoriler yükleniyor...');
@@ -173,6 +190,7 @@ const FishesPage = () => {
           categoryId: data.categoryId || '',
           categoryName: category?.name || 'Bilinmiyor',
           availableSizes: data.availableSizes || [],
+          gradePrices: data.gradePrices || {},
           createdAt: data.createdAt?.toDate() || new Date(),
         };
 
@@ -215,6 +233,16 @@ const FishesPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categories.length]);
 
+  function prices() {
+    const result: Record<string, number> = {};
+    for (const [grade, raw] of Object.entries(priceDraft)) {
+      if (!raw.trim()) continue;
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 0) throw Error('Boy fiyatları negatif olamaz.');
+      result[grade] = n;
+    }
+    return result;
+  }
   const handleAddFish = async (values: FishSpeciesFormData) => {
     try {
       setLoading(true);
@@ -224,6 +252,7 @@ const FishesPage = () => {
         name: values.name,
         categoryId: values.categoryId,
         availableSizes: values.availableSizes || [],
+        gradePrices: prices(),
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -259,38 +288,16 @@ const FishesPage = () => {
     }
   };
 
-  const handleDeleteFish = async (id: string) => {
-    try {
-      setLoading(true);
-      console.log('❌ Balık siliniyor:', id);
-
-      const fishDoc = doc(db, 'fishes', id);
-      await deleteDoc(fishDoc);
-      console.log('✅ Fish deleted successfully');
-
-      notice({
-        variant: 'success',
-        title: 'Başarılı',
-        message: 'Balık silindi',
-        buttonTitle: 'Tamam',
-      });
-
-      await loadFishes();
-    } catch (error) {
-      console.error('❌ Fish delete error:', error);
-      notice({
-        variant: 'error',
-        title: 'Hata',
-        message: 'Balık silinirken hata oluştu',
-        buttonTitle: 'Tamam',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const deleteReason = useDeleteBlocks('fish', fishes);
+  const bulkDelete = useBulkDelete<Fish>(
+    (x) => x.name,
+    (ids) => deleteRecords('fish', ids),
+    loadFishes,
+  );
 
   const handleEditFish = (fish: Fish) => {
     setEditingFishId(fish.id || null);
+    setPriceDraft(Object.fromEntries(Object.entries(fish.gradePrices || {}).map(([k, v]) => [k, String(v)])));
     editFishForm.reset({
       name: fish.name,
       categoryId: fish.categoryId,
@@ -310,6 +317,7 @@ const FishesPage = () => {
         name: values.name,
         categoryId: values.categoryId,
         availableSizes: values.availableSizes || [],
+        gradePrices: prices(),
         updatedAt: new Date(),
       };
 
@@ -327,6 +335,7 @@ const FishesPage = () => {
       });
 
       setEditingFishId(null);
+      setPriceDraft({});
       editFishForm.reset();
       setOpenFishDialog(false);
 
@@ -346,279 +355,176 @@ const FishesPage = () => {
 
   return (
     <Box sx={{ p: { xs: 2, sm: 3 } }}>
-      {loading && (
-        <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
-          <CircularProgress />
-        </Box>
-      )}
-
-      {/* Fishes Section */}
-      <Box>
-        {categories.length === 0 && (
-          <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: 2, bgcolor: theme.palette.warning[100] }}>
-            <Typography color={theme.palette.warning[800]} sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>
-              Balık eklemeden önce kategori oluşturmanız gerekmektedir.
-            </Typography>
-          </Paper>
-        )}
-
-        {/* Buttons Section */}
-        {categories.length > 0 && (
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', mb: 3 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-              <Badge badgeContent={activeFilterCount} color="primary">
-                <Button
-                  variant="outlined"
-                  color="primary"
-                  startIcon={<FilterListIcon />}
-                  onClick={() => setFilterDrawerOpen(true)}
-                  size="small">
-                  Filtreler
-                </Button>
-              </Badge>
-              {activeFilterCount > 0 && (
-                <Button
-                  variant="text"
-                  color="error"
-                  onClick={() => filterForm.reset({ name: '', categoryId: '' })}
-                  size="small">
-                  Temizle
-                </Button>
-              )}
-              <Button
-                variant="contained"
-                color="primary"
-                onClick={() => setOpenFishDialog(true)}
-                disabled={categories.length === 0}
-                size="small"
-                sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}>
-                Yeni Balık Ekle
-              </Button>
-            </Box>
-          </Box>
-        )}
-
-        {/* Filter Drawer */}
-        <Drawer anchor="right" open={filterDrawerOpen} onClose={() => setFilterDrawerOpen(false)}>
-          <Box sx={{ width: 400, p: 3 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-              <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                Filtreler
-              </Typography>
-            </Box>
-            <Form form={filterForm} schema={fishFilterSchema} onSubmit={(e) => e.preventDefault()} />
-            <Box sx={{ mt: 3, display: 'flex', gap: 2 }}>
-              <Button variant="outlined" onClick={() => filterForm.reset({ name: '', categoryId: '' })} fullWidth>
-                Temizle
-              </Button>
-              <Button variant="contained" onClick={() => setFilterDrawerOpen(false)} fullWidth>
-                Uygula
-              </Button>
-            </Box>
-          </Box>
-        </Drawer>
-
-        {isMobile ? (
-          <Stack spacing={2}>
-            {filteredFishes.length === 0 ? (
-              <Paper sx={{ p: 3 }}>
-                <Typography color="text.secondary" align="center">
-                  {fishes.length === 0 ? 'Henüz balık eklenmemiştir' : 'Filtreye uygun balık bulunamadı'}
-                </Typography>
-              </Paper>
-            ) : (
-              filteredFishes.map((fish) => (
-                <Card key={fish.id} variant="outlined">
-                  <CardContent>
-                    <Grid container spacing={2}>
-                      <Grid item xs={12}>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <Typography variant="subtitle2" color="text.secondary">
-                            Balık Adı
-                          </Typography>
-                          <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                            {fish.name}
-                          </Typography>
-                        </Box>
-                      </Grid>
-                      <Grid item xs={12}>
-                        <Divider />
-                      </Grid>
-                      <Grid item xs={12}>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <Typography variant="subtitle2" color="text.secondary">
-                            Kategori
-                          </Typography>
-                          <Chip label={fish.categoryName || 'Bilinmiyor'} size="small" color="primary" />
-                        </Box>
-                      </Grid>
-                      <Grid item xs={12}>
-                        <Divider />
-                      </Grid>
-                      <Grid item xs={12}>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <Typography variant="subtitle2" color="text.secondary">
-                            Mevcut Boyutlar
-                          </Typography>
-                          <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                            {fish.availableSizes && fish.availableSizes.length > 0 ? (
-                              fish.availableSizes.map((size) => (
-                                <Chip
-                                  key={size}
-                                  label={size === 'small' ? 'Small' : size === 'medium' ? 'Medium' : 'Large'}
-                                  size="small"
-                                  variant="outlined"
-                                />
-                              ))
-                            ) : (
-                              <Typography variant="body2" color="text.secondary">
-                                -
-                              </Typography>
-                            )}
-                          </Box>
-                        </Box>
-                      </Grid>
-                      <Grid item xs={12}>
-                        <Stack direction="row" spacing={1}>
-                          <Button
-                            fullWidth
-                            variant="outlined"
-                            color="primary"
-                            startIcon={<EditIcon />}
-                            onClick={() => handleEditFish(fish)}>
-                            Düzenle
-                          </Button>
-                          <Button
-                            fullWidth
-                            variant="outlined"
-                            color="error"
-                            startIcon={<DeleteIcon />}
-                            onClick={() => fish.id && handleDeleteFish(fish.id)}>
-                            Sil
-                          </Button>
-                        </Stack>
-                      </Grid>
-                    </Grid>
-                  </CardContent>
-                </Card>
-              ))
-            )}
-          </Stack>
-        ) : (
-          <TableContainer component={Paper}>
-            <Table>
-              <TableHead sx={{ backgroundColor: theme.palette.grey[100] }}>
-                <TableRow>
-                  <TableCell sx={{ fontWeight: 600 }}>Balık Adı</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Kategori</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Mevcut Boyutlar</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    İşlemler
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {filteredFishes.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4} sx={{ textAlign: 'center', py: 3 }}>
-                      <Typography color={theme.palette.grey[600]}>
-                        {fishes.length === 0 ? 'Henüz balık eklenmemiştir' : 'Filtreye uygun balık bulunamadı'}
-                      </Typography>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredFishes.map((fish) => (
-                    <TableRow key={fish.id}>
-                      <TableCell>{fish.name}</TableCell>
-                      <TableCell>{fish.categoryName || 'Bilinmiyor'}</TableCell>
-                      <TableCell>
-                        <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                          {fish.availableSizes && fish.availableSizes.length > 0 ? (
-                            fish.availableSizes.map((size) => (
-                              <Chip
-                                key={size}
-                                label={size === 'small' ? 'Small' : size === 'medium' ? 'Medium' : 'Large'}
-                                size="small"
-                                variant="outlined"
-                              />
-                            ))
-                          ) : (
-                            <Typography variant="body2" color="text.secondary">
-                              -
-                            </Typography>
-                          )}
-                        </Box>
-                      </TableCell>
-                      <TableCell align="right">
-                        <IconButton size="small" color="primary" onClick={() => handleEditFish(fish)} sx={{ mr: 1 }}>
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton size="small" color="error" onClick={() => fish.id && handleDeleteFish(fish.id)}>
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
-      </Box>
-
-      {/* Add/Edit Fish Dialog */}
-      <Dialog
-        open={openFishDialog}
-        onClose={() => {
-          setOpenFishDialog(false);
-          setEditingFishId(null);
-          addFishForm.reset();
-          editFishForm.reset();
-        }}
-        maxWidth="sm"
-        fullWidth
-        fullScreen={isMobile}>
-        <DialogTitle sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
-          {editingFishId ? 'Balık Güncelle' : 'Yeni Balık Ekle'}
-        </DialogTitle>
-        <DialogContent sx={{ pt: 3 }}>
-          <Form
-            form={editingFishId ? editFishForm : addFishForm}
-            schema={fishSpeciesSchema}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (editingFishId) {
-                editFishForm.handleSubmit(handleUpdateFish)();
-              } else {
-                addFishForm.handleSubmit(handleAddFish)();
-              }
-            }}
-          />
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
+      <Workspace
+        title="Balık türleri"
+        label="Kayıt tarihi"
+        loading={loading}
+        count={filteredFishes.length}
+        action={
           <Button
-            onClick={() => {
-              setOpenFishDialog(false);
-              setEditingFishId(null);
-              addFishForm.reset();
-              editFishForm.reset();
-            }}>
-            İptal
-          </Button>
-          <Button
-            onClick={() => {
-              if (editingFishId) {
-                editFishForm.handleSubmit(handleUpdateFish)();
-              } else {
-                addFishForm.handleSubmit(handleAddFish)();
-              }
-            }}
             variant="contained"
-            sx={{ background: theme.palette.error[700], '&:hover': { background: theme.palette.error[800] } }}>
-            {editingFishId ? 'Güncelle' : 'Ekle'}
+            disabled={!categories.length}
+            onClick={() => {
+              setPriceDraft({});
+              setOpenFishDialog(true);
+            }}
+          >
+            ＋ Yeni tür
           </Button>
-        </DialogActions>
-      </Dialog>
+        }
+        filters={
+          <FilterBar
+            query={query}
+            setQuery={setQuery}
+            active={activeFilterCount + Number(!!visualFilter)}
+            clear={() => {
+              filterForm.reset();
+              setVisualFilter('');
+            }}
+          >
+            <select aria-label="Balık adı" {...filterForm.register('name')}>
+              <option value="">Balık adı</option>
+              {fishes.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Kategori" {...filterForm.register('categoryId')}>
+              <option value="">Kategori</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Görsel durumu" value={visualFilter} onChange={(e) => setVisualFilter(e.target.value)}>
+              <option value="">Tüm görseller</option>
+              <option value="needs">Görsel gerekli ({visualCount('generic') + visualCount('missing')})</option>
+              <option value="missing">Görsel yok ({visualCount('missing')})</option>
+              <option value="generic">Benzer görsel ({visualCount('generic')})</option>
+              <option value="specific">Özel görsel ({visualCount('specific')})</option>
+            </select>
+          </FilterBar>
+        }
+        total={!loading && !categories.length ? 'Önce bir balık kategorisi ekleyin.' : undefined}
+        series={[
+          group(
+            'Kategori başına tür',
+            filteredFishes,
+            (x) => categories.find((c) => c.id === x.categoryId)?.name || x.categoryName,
+          ),
+          group(
+            'Boy seçenekleri',
+            filteredFishes.flatMap((x) => x.availableSizes || []),
+            (x) => ({ small: 'Küçük', medium: 'Orta', large: 'Büyük' })[x],
+          ),
+        ]}
+      >
+        <RecordTable
+          rows={filteredFishes}
+          columns={[
+            ['Balık adı', (x) => <b>{x.name}</b>, (x) => x.name],
+            [
+              'Kategori',
+              (x) => categories.find((c) => c.id === x.categoryId)?.name || x.categoryName,
+              (x) => x.categoryName,
+            ],
+            [
+              'Mevcut boyutlar',
+              (x) =>
+                x.availableSizes?.map((v) => ({ small: 'Küçük', medium: 'Orta', large: 'Büyük' })[v] || v).join(', '),
+            ],
+            [
+              'Yerleşim görseli',
+              (x) =>
+                ({ specific: 'Özel görsel', generic: 'Benzer görsel', missing: 'Görsel yok' })[
+                  visualStatuses.get(x.id) || 'missing'
+                ],
+              (x) => visualStatuses.get(x.id),
+            ],
+            ['Kayıt tarihi', (x) => displayDate(x.createdAt), (x) => calendarDay(x.createdAt)],
+          ]}
+          actions={(x) => (
+            <RecordActions
+              edit={() => handleEditFish(x)}
+              remove={() => bulkDelete.remove([x])}
+              removeReason={deleteReason(x)}
+            />
+          )}
+          bulk={{ ...bulkDelete, reason: deleteReason }}
+        />
+        <Dialog
+          className="bom-editor"
+          open={openFishDialog}
+          onClose={() => {
+            setOpenFishDialog(false);
+            setEditingFishId(null);
+            setPriceDraft({});
+            addFishForm.reset();
+            editFishForm.reset();
+          }}
+          maxWidth="sm"
+          fullWidth
+        >
+          <DialogTitle sx={{ fontWeight: 600, color: theme.palette.dark[800] }}>
+            {editingFishId ? 'Balık Güncelle' : 'Yeni Balık Ekle'}
+          </DialogTitle>
+          <DialogContent sx={{ pt: 3 }}>
+            <Form
+              form={editingFishId ? editFishForm : addFishForm}
+              schema={fishSpeciesSchema}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (editingFishId) {
+                  editFishForm.handleSubmit(handleUpdateFish)();
+                } else {
+                  addFishForm.handleSubmit(handleAddFish)();
+                }
+              }}
+            />
+            <Stack spacing={1} sx={{ mt: 2 }}>
+              <strong>Boy grubuna göre birim satış fiyatı (₺)</strong>
+              {grades.map((grade) => (
+                <TextField
+                  key={grade}
+                  size="small"
+                  type="number"
+                  label={gradeLabel(grade)}
+                  inputProps={{ min: 0, step: 0.01 }}
+                  value={priceDraft[grade] ?? ''}
+                  onChange={(e) => setPriceDraft((old) => ({ ...old, [grade]: e.target.value }))}
+                />
+              ))}
+            </Stack>
+          </DialogContent>
+          <DialogActions sx={{ p: 2 }}>
+            <Button
+              onClick={() => {
+                setOpenFishDialog(false);
+                setEditingFishId(null);
+                setPriceDraft({});
+                addFishForm.reset();
+                editFishForm.reset();
+              }}
+            >
+              İptal
+            </Button>
+            <Button
+              onClick={() => {
+                if (editingFishId) {
+                  editFishForm.handleSubmit(handleUpdateFish)();
+                } else {
+                  addFishForm.handleSubmit(handleAddFish)();
+                }
+              }}
+              variant="contained"
+            >
+              {editingFishId ? 'Güncelle' : 'Ekle'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      </Workspace>
     </Box>
   );
 };

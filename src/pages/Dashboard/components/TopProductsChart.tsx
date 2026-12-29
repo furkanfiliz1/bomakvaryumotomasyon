@@ -7,7 +7,15 @@ interface TopProductsChartProps {
 }
 
 export const TopProductsChart = ({ data }: TopProductsChartProps) => {
-  const products = data.map((p) => p.name);
+  const products = data.map(
+    (p) =>
+      p.name +
+      (data.some((other) => other.name === p.name && other.id !== p.id)
+        ? p.saleType === 'resale'
+          ? ' · Al-sat'
+          : ' · Üretim'
+        : ''),
+  );
   const quantities = data.map((p) => p.quantity);
   const revenues = data.map((p) => p.revenue);
 

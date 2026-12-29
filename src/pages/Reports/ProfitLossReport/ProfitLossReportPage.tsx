@@ -1,3 +1,7 @@
+import { ResponsiveTable } from '../components/ResponsiveTable';
+import { Workspace, group, usePeriod, FilterBar, matchesSearch } from 'src/components/Workspace';
+import { calendarMonth } from 'src/utils/reportPeriod';
+
 import {
   Box,
   CircularProgress,
@@ -6,12 +10,7 @@ import {
   Grid,
   Card,
   CardContent,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
   Button,
-  Table,
   TableBody,
   TableCell,
   TableContainer,
@@ -29,7 +28,7 @@ import { Purchase } from '../../../types/purchase';
 import { Expense } from '../../../types/expense';
 import { formatTurkishCurrency } from '../../../utils/currency';
 import { calculateProfitLossReport } from '../utils/reportCalculations';
-import { ProfitLossReportData } from '../types';
+
 import { ReportCard } from '../components/ReportCard';
 import { Download } from '@mui/icons-material';
 import { BarChart } from '@mui/x-charts/BarChart';
@@ -42,12 +41,9 @@ const ProfitLossReportPage = () => {
   const [sales, setSales] = useState<Sale[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [reportData, setReportData] = useState<ProfitLossReportData[]>([]);
-
-  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
-
-  const years = [2023, 2024, 2025, 2026];
-
+  const [query, setQuery] = useState('');
+  const { period } = usePeriod();
+  const selectedYear = period || 'Tüm dönemler';
   const loadData = async () => {
     setLoading(true);
     try {
@@ -77,13 +73,16 @@ const ProfitLossReportPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (sales.length > 0 || purchases.length > 0 || expenses.length > 0) {
-      const data = calculateProfitLossReport(sales, purchases, expenses, selectedYear);
-      setReportData(data);
-    }
-  }, [sales, purchases, expenses, selectedYear]);
-
+  const years = period
+    ? [Number(period.slice(0, 4))]
+    : Array.from(
+        new Set([...sales, ...expenses].map((r) => Number(calendarMonth(r.date).slice(0, 4))).filter(Boolean)),
+      ).sort();
+  const reportData = years.flatMap((year) =>
+    calculateProfitLossReport(sales, purchases, expenses, year)
+      .map((row) => ({ ...row, month: row.month + ' ' + year }))
+      .filter((x, i) => matchesSearch(query, x.month) && (period.length !== 7 || i + 1 === Number(period.slice(5)))),
+  );
   const totalRevenue = reportData.reduce((sum, item) => sum + item.totalRevenue, 0);
   const totalCost = reportData.reduce((sum, item) => sum + item.totalCost, 0);
   const totalExpenses = reportData.reduce((sum, item) => sum + item.totalExpenses, 0);
@@ -121,198 +120,167 @@ const ProfitLossReportPage = () => {
 
   return (
     <Box sx={{ p: 3 }}>
-      {/* Header */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, color: theme.palette.dark?.[800] || '#000', mb: 0.5 }}>
-            Kar-Zarar Raporu
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Aylık gelir, maliyet ve kar analizi
-          </Typography>
-        </Box>
-        <Button variant="outlined" startIcon={<Download />} onClick={handleExport} disabled={reportData.length === 0}>
-          CSV İndir
-        </Button>
-      </Box>
-
-      {/* Yıl Seçici */}
-      <Card sx={{ mb: 3 }}>
-        <CardContent>
-          <FormControl size="small" sx={{ minWidth: 200 }}>
-            <InputLabel>Yıl Seçin</InputLabel>
-            <Select value={selectedYear} label="Yıl Seçin" onChange={(e) => setSelectedYear(Number(e.target.value))}>
-              {years.map((year) => (
-                <MenuItem key={year} value={year}>
-                  {year}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        </CardContent>
-      </Card>
-
-      {/* Özet Kartlar */}
-      <Grid container spacing={3} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={6} md={3}>
-          <ReportCard title="Toplam Gelir" value={totalRevenue} subtitle={`${selectedYear} yılı`} color="success" />
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <ReportCard title="Toplam Maliyet" value={totalCost} subtitle="Alış maliyeti" color="warning" />
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <ReportCard title="Toplam Gider" value={totalExpenses} subtitle="İşletme giderleri" color="error" />
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <ReportCard
-            title="Net Kar"
-            value={totalNetProfit}
-            subtitle={`%${avgProfitMargin.toFixed(1)} kar marjı`}
-            color="info"
-          />
-        </Grid>
-      </Grid>
-
-      {/* Grafik */}
-      <Card sx={{ mb: 3 }}>
-        <CardContent>
-          <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
-            {selectedYear} Yılı Aylık Kar-Zarar Analizi
-          </Typography>
-          <Box sx={{ height: 400, width: '100%' }}>
-            <BarChart
-              xAxis={[{ scaleType: 'band', data: reportData.map((item) => item.month) }]}
-              series={[
-                {
-                  data: reportData.map((item) => item.totalRevenue),
-                  label: 'Gelir',
-                  color: theme.palette.success.main,
-                },
-                { data: reportData.map((item) => item.totalCost), label: 'Maliyet', color: theme.palette.warning.main },
-                { data: reportData.map((item) => item.totalExpenses), label: 'Gider', color: theme.palette.error.main },
-                { data: reportData.map((item) => item.netProfit), label: 'Net Kar', color: theme.palette.info.main },
-              ]}
-              height={400}
+      <Workspace
+        title="Kar-Zarar Raporu"
+        action={
+          <Button variant="outlined" startIcon={<Download />} onClick={handleExport} disabled={reportData.length === 0}>
+            CSV İndir
+          </Button>
+        }
+        filters={<FilterBar query={query} setQuery={setQuery} />}
+        label="Dönem"
+        count={reportData.length}
+        loading={loading}
+        series={[
+          group(
+            'Net kâr',
+            reportData,
+            (x) => x.month,
+            (x) => x.netProfit,
+          ),
+          group(
+            'Aylık gider',
+            reportData,
+            (x) => x.month,
+            (x) => x.totalExpenses,
+          ),
+        ]}
+      >
+        <Grid container spacing={2} sx={{ mb: 3 }}>
+          <Grid item xs={12} sm={6} md={3}>
+            <ReportCard title="Toplam Gelir" value={totalRevenue} subtitle={`${selectedYear}`} color="success" />
+          </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <ReportCard title="Toplam Maliyet" value={totalCost} subtitle="Satılan mal maliyeti" color="warning" />
+          </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <ReportCard title="Toplam Gider" value={totalExpenses} subtitle="İşletme giderleri" color="error" />
+          </Grid>
+          <Grid item xs={12} sm={6} md={3}>
+            <ReportCard
+              title="Net Kar"
+              value={totalNetProfit}
+              subtitle={`%${avgProfitMargin.toFixed(1)} kar marjı`}
+              color="info"
             />
-          </Box>
-        </CardContent>
-      </Card>
+          </Grid>
+        </Grid>
 
-      {/* Detaylı Tablo */}
-      <Card>
-        <CardContent>
-          <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
-            Aylık Kar-Zarar Tablosu
-          </Typography>
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small">
-              <TableHead>
-                <TableRow sx={{ bgcolor: 'grey.100' }}>
-                  <TableCell sx={{ fontWeight: 600 }}>Ay</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    Gelir
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    Maliyet
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    Brüt Kar
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    Gider
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    Net Kar
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">
-                    Kar Marjı
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {reportData.map((item, index) => (
-                  <TableRow key={index} hover>
-                    <TableCell>{item.month}</TableCell>
-                    <TableCell align="right">{formatTurkishCurrency(item.totalRevenue)}</TableCell>
-                    <TableCell align="right">{formatTurkishCurrency(item.totalCost)}</TableCell>
-                    <TableCell align="right">
-                      <Typography color={item.grossProfit >= 0 ? 'success.main' : 'error.main'} fontWeight={600}>
-                        {formatTurkishCurrency(item.grossProfit)}
-                      </Typography>
+        {/* Grafik */}
+        <Card sx={{ mb: 3 }}>
+          <CardContent>
+            <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
+              {selectedYear} · Aylık Kar-Zarar Analizi
+            </Typography>
+            <Box sx={{ height: 400, width: '100%' }}>
+              <BarChart
+                xAxis={[{ scaleType: 'band', data: reportData.map((item) => item.month) }]}
+                series={[
+                  {
+                    data: reportData.map((item) => item.totalRevenue),
+                    label: 'Gelir',
+                    color: theme.palette.success.main,
+                  },
+                  {
+                    data: reportData.map((item) => item.totalCost),
+                    label: 'Maliyet',
+                    color: theme.palette.warning.main,
+                  },
+                  {
+                    data: reportData.map((item) => item.totalExpenses),
+                    label: 'Gider',
+                    color: theme.palette.error.main,
+                  },
+                  { data: reportData.map((item) => item.netProfit), label: 'Net Kar', color: theme.palette.info.main },
+                ]}
+                height={400}
+              />
+            </Box>
+          </CardContent>
+        </Card>
+
+        {/* Detaylı Tablo */}
+        <Card>
+          <CardContent>
+            <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
+              Aylık Kar-Zarar Tablosu
+            </Typography>
+            <TableContainer component={Paper} variant="outlined">
+              <ResponsiveTable size="small">
+                <TableHead>
+                  <TableRow sx={{ bgcolor: 'grey.100' }}>
+                    <TableCell sx={{ fontWeight: 600 }}>Ay</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      Gelir
                     </TableCell>
-                    <TableCell align="right">{formatTurkishCurrency(item.totalExpenses)}</TableCell>
-                    <TableCell align="right">
-                      <Typography color={item.netProfit >= 0 ? 'success.main' : 'error.main'} fontWeight={600}>
-                        {formatTurkishCurrency(item.netProfit)}
-                        {/* Grafik */}
-                        <Card sx={{ mb: 3 }}>
-                          <CardContent>
-                            <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
-                              {selectedYear} Yılı Aylık Kar-Zarar Analizi
-                            </Typography>
-                            <Box sx={{ height: 400, width: '100%' }}>
-                              <BarChart
-                                xAxis={[{ scaleType: 'band', data: reportData.map((item) => item.month) }]}
-                                series={[
-                                  {
-                                    data: reportData.map((item) => item.totalRevenue),
-                                    label: 'Gelir',
-                                    color: theme.palette.success.main,
-                                  },
-                                  {
-                                    data: reportData.map((item) => item.totalCost),
-                                    label: 'Maliyet',
-                                    color: theme.palette.warning.main,
-                                  },
-                                  {
-                                    data: reportData.map((item) => item.totalExpenses),
-                                    label: 'Gider',
-                                    color: theme.palette.error.main,
-                                  },
-                                  {
-                                    data: reportData.map((item) => item.netProfit),
-                                    label: 'Net Kar',
-                                    color: theme.palette.info.main,
-                                  },
-                                ]}
-                                height={400}
-                              />
-                            </Box>
-                          </CardContent>
-                        </Card>{' '}
-                        %{item.profitMargin.toFixed(1)}
-                      </Typography>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      Maliyet
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      Brüt Kar
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      Gider
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      Net Kar
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }} align="right">
+                      Kar Marjı
                     </TableCell>
                   </TableRow>
-                ))}
-                <TableRow sx={{ bgcolor: 'grey.50', fontWeight: 600 }}>
-                  <TableCell sx={{ fontWeight: 700 }}>TOPLAM</TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700 }}>
-                    {formatTurkishCurrency(totalRevenue)}
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700 }}>
-                    {formatTurkishCurrency(totalCost)}
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700 }}>
-                    {formatTurkishCurrency(totalGrossProfit)}
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700 }}>
-                    {formatTurkishCurrency(totalExpenses)}
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700 }}>
-                    <Typography color={totalNetProfit >= 0 ? 'success.main' : 'error.main'} fontWeight={700}>
-                      {formatTurkishCurrency(totalNetProfit)}
-                    </Typography>
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700 }}>
-                    <Typography fontWeight={700}>%{avgProfitMargin.toFixed(1)}</Typography>
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </CardContent>
-      </Card>
+                </TableHead>
+                <TableBody>
+                  {reportData.map((item, index) => (
+                    <TableRow key={index} hover>
+                      <TableCell>{item.month}</TableCell>
+                      <TableCell align="right">{formatTurkishCurrency(item.totalRevenue)}</TableCell>
+                      <TableCell align="right">{formatTurkishCurrency(item.totalCost)}</TableCell>
+                      <TableCell align="right">
+                        <Typography color={item.grossProfit >= 0 ? 'success.main' : 'error.main'} fontWeight={600}>
+                          {formatTurkishCurrency(item.grossProfit)}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">{formatTurkishCurrency(item.totalExpenses)}</TableCell>
+                      <TableCell align="right">
+                        <Typography color={item.netProfit >= 0 ? 'success.main' : 'error.main'} fontWeight={600}>
+                          {formatTurkishCurrency(item.netProfit)}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">
+                        <Typography>{item.totalRevenue ? item.profitMargin.toFixed(1) + '%' : '—'}</Typography>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  <TableRow sx={{ bgcolor: 'grey.50', fontWeight: 600 }}>
+                    <TableCell sx={{ fontWeight: 700 }}>TOPLAM</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>
+                      {formatTurkishCurrency(totalRevenue)}
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>
+                      {formatTurkishCurrency(totalCost)}
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>
+                      {formatTurkishCurrency(totalGrossProfit)}
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>
+                      {formatTurkishCurrency(totalExpenses)}
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>
+                      <Typography color={totalNetProfit >= 0 ? 'success.main' : 'error.main'} fontWeight={700}>
+                        {formatTurkishCurrency(totalNetProfit)}
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>
+                      <Typography fontWeight={700}>%{avgProfitMargin.toFixed(1)}</Typography>
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </ResponsiveTable>
+            </TableContainer>
+          </CardContent>
+        </Card>
+      </Workspace>
     </Box>
   );
 };
