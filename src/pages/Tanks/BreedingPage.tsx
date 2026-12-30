@@ -1217,7 +1217,7 @@ export function BreedingEditor({
             : batch?.countKind === 'exact'
               ? 'exact'
               : mode === 'spawn'
-                ? 'unknown'
+                ? 'exact'
                 : 'estimated',
       stockId: '',
       grade: 'Satış',
@@ -1282,12 +1282,15 @@ export function BreedingEditor({
             : {}),
         });
       } else if (mode === 'spawn') {
+        const eggQuantity = v.quantity ?? null;
+        if (eggQuantity !== null && v.countKind === 'unknown')
+          throw Error('Yumurta adedi girdiysen Net veya Tahmini sayım seç.');
         await breedingService.startBatch(editor.id, {
           pairId: pair!.id,
           fishTypeId: String(v.fishTypeId || ''),
           eggCollectedOn: v.date,
-          countKind: v.countKind as CountKind,
-          quantity: v.quantity ?? null,
+          countKind: eggQuantity === null ? 'unknown' : (v.countKind as CountKind),
+          quantity: eggQuantity,
           ...(v.tankId === 'source-aquarium'
             ? { tankId: null, eggSite: 'aquarium' as const }
             : v.tankId
