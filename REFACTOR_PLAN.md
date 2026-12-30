@@ -496,3 +496,5 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Bu senaryolar web ve Expo web arayüzünde bağımsız yerel veriyle çalıştırıldı. Fiziksel cihaz testi açık.
 
 - Koloniden çift ayırırken önden hedef seçiminde stoklu, yavrulu ve çiftli bölümler dolu görünür. Aktif çift bulunan bölüm seçilemez. Kullanıcıya aynı kontrol listeden hedef seçerken de uygulanır.
+
+- Yavru al formunda fayans hedefi 2D plan → set → önden akvaryum/bölüm üzerinden seçilebilir. Liste seçimi ve yumurtaları çiftin kendi akvaryumunda bırakma seçeneği de kullanılabilir.

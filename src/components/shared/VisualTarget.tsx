@@ -14,6 +14,7 @@ export function VisualTarget({
   source,
   initiallyOpen = true,
   occupancy,
+  stepByStep = false,
 }: {
   tanks: Tank[];
   options: { id: string; name: string }[];
@@ -22,6 +23,7 @@ export function VisualTarget({
   source?: string;
   initiallyOpen?: boolean;
   occupancy?: TankStock[];
+  stepByStep?: boolean;
 }) {
   const [plan, setPlan] = useState<Plan>();
   const [failed, setFailed] = useState(false);
@@ -107,7 +109,7 @@ export function VisualTarget({
                 ))}
               </TextField>
             </Box>
-            {room && (
+            {room && (!stepByStep || !rack) && (
               <div className="bom-target-preview">
                 <svg viewBox={targetRoomBounds(room)} aria-label="2D oda planı">
                   <polygon
@@ -153,20 +155,26 @@ export function VisualTarget({
                 </svg>
               </div>
             )}
-            <TextField
-              select
-              label="Önden seçilecek set"
-              size="small"
-              value={rack?.id || ''}
-              onChange={(e) => setRack(e.target.value)}
-            >
-              <MenuItem value="">Set seç</MenuItem>
-              {racks.map((r) => (
-                <MenuItem key={r.id} value={r.id}>
-                  {r.name}
-                </MenuItem>
-              ))}
-            </TextField>
+            {(!stepByStep || !rack) ? (
+              <TextField
+                select
+                label="Önden seçilecek set"
+                size="small"
+                value={rack?.id || ''}
+                onChange={(e) => setRack(e.target.value)}
+              >
+                <MenuItem value="">Set seç</MenuItem>
+                {racks.map((r) => (
+                  <MenuItem key={r.id} value={r.id}>
+                    {r.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            ) : (
+              <Button type="button" variant="outlined" onClick={() => setRack('')}>
+                {rack.name} · Seti değiştir
+              </Button>
+            )}
             {front && rack && (
               <>
                 <Typography variant="caption">Önden görünüm · Akvaryum veya bölümü seç{occupancy ? " · Dolu bölümler turuncu" : ""}</Typography>

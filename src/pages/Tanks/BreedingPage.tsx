@@ -1033,6 +1033,10 @@ export function BreedingEditor({
   const replacement = mode === 'replaceMale' || mode === 'replaceFemale';
   const lifecycle = replacement || mode === 'endPair';
   const pairFields = mode === 'pair' || replacement;
+  const fryTargets = ['spawn', 'transfer', 'split', 'growout'].includes(mode)
+    ? fryTankOptions(data.availableTanks, data.stocks, data.pairs, data.openBatches)
+    : null;
+  const source = mode === 'spawn' ? pair : batch;
   const select = (options: { id: string; name: string }[], label: string, visible: boolean) =>
     fields.select(options, 'string', ['id', 'name']).label(label).meta({ visible });
   const schema = yup.object({
@@ -1093,12 +1097,12 @@ export function BreedingEditor({
         visible: mode === 'spawn' || mode === 'swim' || lifecycle || mode === 'check' || mode === 'count',
       }),
     tankId: select(
-      ['spawn', 'transfer', 'split', 'growout'].includes(mode)
+      fryTargets
         ? [
             ...(mode === 'spawn' && pair?.tankId
               ? [{ id: 'source-aquarium', name: 'Akvaryuma yumurtladı · kendi tankında' }]
               : []),
-            ...fryTankOptions(data.availableTanks, data.stocks, data.pairs, data.openBatches),
+            ...fryTargets,
           ]
         : locations(data.availableTanks),
       mode === 'spawn' ? 'Yumurta yeri / hedef tank' : 'Tank',
@@ -1482,17 +1486,14 @@ export function BreedingEditor({
             gerekmez.
           </Alert>
         )}
-        {['transfer', 'split', 'growout', 'stock'].includes(mode) && (
+        {(fryTargets || mode === 'stock') && (
           <VisualTarget
             tanks={data.availableTanks}
-            options={
-              mode === 'stock'
-                ? locations(data.availableTanks)
-                : fryTankOptions(data.availableTanks, data.stocks, data.pairs, data.openBatches)
-            }
+            options={fryTargets ?? locations(data.availableTanks)}
+            stepByStep={mode === 'spawn'}
             value={String(form.watch('tankId') || '')}
             onChange={(id) => form.setValue('tankId', id, { shouldDirty: true, shouldValidate: true })}
-            source={batch?.tankId ? batch.tankId + '|' + (batch.sectionId || 'main') : undefined}
+            source={source?.tankId ? source.tankId + '|' + (source.sectionId || 'main') : undefined}
           />
         )}
         <Form
