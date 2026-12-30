@@ -488,3 +488,9 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Finans sözleşmesi: web ve mobilde 100 alış, 10 satış + 2 hediye, 800 ödeme, 200 kalan tahsilat, 13.000 nakit ve 510 kart gideri, tekrar/fazla ödeme koruması. Yerel sonuçlar aynı. Mobil 98/98, web 188/188; CI'da iki test paketi zorunlu.
 - Gerçek Firebase yetki/eşzamanlılık doğrulaması ve fiziksel cihaz kabulü ayrı kalır. Üretim verilerine yazılmadı.
 - Görsel hedefleme tarayıcı testi `tests/browser/visual-target.py`: 2D set/önden hedef ile koloniden çift ayırma (88 → 86, hedefte çift) ve ayrı senaryoda 4 stok balığı taşıma (88 → 84, hedef 4). Yerel finans fixture'ı kullanır; gerçek ortama bağlanmaz.
+
+## 30 Aralık · Yerleşim işlem testi
+- Çiftten yavru alma formunda adedi girilen yumurta varsayılan olarak net kaydedilir. Adet boşsa parti sayılmadı olarak açılır. Adet girilip Sayılmadı seçilirse form seçim ister.
+- Yerel tarayıcı testinde E1 çiftinden alınan 50 yumurta D2'ye kaydedildi ve E3'e taşındı. Parti adedi, kaynak akvaryum, çift bağlantısı ve tek yumurta alım kaydı korundu.
+- E1'den D1'e kısmi stok taşıma 88 → 84, hedef 4. Set doluluğu 0/2 → 1/2. Sayım ve ölüm kaydı 88 − 3 = 85. Akvaryumu ikiye bölüp birleştirme stok miktarını ve aktif çift bağlantısını korudu.
+- Bu senaryolar web ve Expo web arayüzünde bağımsız yerel veriyle çalıştırıldı. Fiziksel cihaz testi açık.
