@@ -54,7 +54,7 @@ export type StockDialogProps = {
 };
 export function StockDialog(props: StockDialogProps) {
   if (props.task.kind === 'pair' && props.task.source)
-    return <ColonyPairDialog source={props.task.source} tanks={props.tanks} close={props.close} done={props.done} />;
+    return <ColonyPairDialog source={props.task.source} tanks={props.tanks} occupancy={[...props.stocks, ...props.occupancy]} close={props.close} done={props.done} />;
   return props.task.kind === 'add' ? <StockEntryDialog {...props} /> : <StockOperationDialog {...props} />;
 }
 function StockOperationDialog({ task, geometry, occupancy, close, stocks, tanks, author, done }: StockDialogProps) {

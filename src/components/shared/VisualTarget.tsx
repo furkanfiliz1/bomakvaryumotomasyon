@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Box, Button, MenuItem, TextField, Typography } from '@mui/material';
 import type { Plan } from '../../types/layout';
-import type { Tank } from '../../types/tank';
+import type { Tank, TankStock } from '../../types/tank';
 import { getLayout } from '../../services/layoutService';
 import { targetFront, targetRoomBounds } from '../../utils/targetGeometry';
 import { destination } from '../../utils/partitions';
@@ -13,6 +13,7 @@ export function VisualTarget({
   onChange,
   source,
   initiallyOpen = true,
+  occupancy,
 }: {
   tanks: Tank[];
   options: { id: string; name: string }[];
@@ -20,6 +21,7 @@ export function VisualTarget({
   onChange: (id: string) => void;
   source?: string;
   initiallyOpen?: boolean;
+  occupancy?: TankStock[];
 }) {
   const [plan, setPlan] = useState<Plan>();
   const [failed, setFailed] = useState(false);
@@ -51,7 +53,7 @@ export function VisualTarget({
   const room = rooms.find((r) => r.id === (roomId || sourceRoom?.id)) || rooms[0];
   const racks = plan?.racks.filter((r) => r.roomId === room?.id) || [];
   const rack = racks.find((r) => r.id === rackId);
-  const front = plan && rack ? targetFront(plan, rack, tanks, options) : undefined;
+  const front = plan && rack ? targetFront(plan, rack, tanks, options, occupancy) : undefined;
   const selected = options.find((o) => o.id === value);
   function choose(id: string) {
     onChange(id);
@@ -167,7 +169,7 @@ export function VisualTarget({
             </TextField>
             {front && rack && (
               <>
-                <Typography variant="caption">Önden görünüm · Akvaryum veya bölümü seç</Typography>
+                <Typography variant="caption">Önden görünüm · Akvaryum veya bölümü seç{occupancy ? " · Dolu bölümler turuncu" : ""}</Typography>
                 <div className="bom-target-preview">
                   <svg viewBox={[-5, -5, rack.w + 10, front.height + 10].join(' ')} aria-label="Önden akvaryum seçimi">
                     {front.parts.map((p) => (
@@ -175,7 +177,7 @@ export function VisualTarget({
                         key={p.id}
                         role={p.enabled ? 'button' : undefined}
                         tabIndex={p.enabled ? 0 : undefined}
-                        aria-label={p.name}
+                        aria-label={p.name + (occupancy ? (p.occupied ? ' · Dolu' : ' · Boş') + (p.enabled ? '' : ' · Seçilemez') : '')}
                         onClick={() => p.enabled && choose(p.id)}
                         onKeyDown={(e) => {
                           if (p.enabled && (e.key === 'Enter' || e.key === ' ')) {
@@ -190,8 +192,9 @@ export function VisualTarget({
                           width={p.w}
                           height={p.h}
                           rx={1}
-                          fill={p.id === value ? '#23574b' : p.enabled ? '#e9f2ed' : '#dedede'}
-                          stroke="#595959"
+                          fill={p.id === value ? '#23574b' : p.occupied ? '#f7d6ae' : p.enabled ? '#e9f2ed' : '#dedede'}
+                          stroke={p.occupied && !p.enabled ? '#a35417' : '#595959'}
+                          strokeDasharray={p.occupied && !p.enabled ? '2 1' : undefined}
                           strokeWidth={0.8}
                         />
                         <text

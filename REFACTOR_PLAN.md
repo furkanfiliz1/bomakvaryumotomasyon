@@ -494,3 +494,5 @@ QA verileri yalnız bomakvaryum-test içinde bırakıldı. Canlıya yazılmadı.
 - Yerel tarayıcı testinde E1 çiftinden alınan 50 yumurta D2'ye kaydedildi ve E3'e taşındı. Parti adedi, kaynak akvaryum, çift bağlantısı ve tek yumurta alım kaydı korundu.
 - E1'den D1'e kısmi stok taşıma 88 → 84, hedef 4. Set doluluğu 0/2 → 1/2. Sayım ve ölüm kaydı 88 − 3 = 85. Akvaryumu ikiye bölüp birleştirme stok miktarını ve aktif çift bağlantısını korudu.
 - Bu senaryolar web ve Expo web arayüzünde bağımsız yerel veriyle çalıştırıldı. Fiziksel cihaz testi açık.
+
+- Koloniden çift ayırırken önden hedef seçiminde stoklu, yavrulu ve çiftli bölümler dolu görünür. Aktif çift bulunan bölüm seçilemez. Kullanıcıya aynı kontrol listeden hedef seçerken de uygulanır.

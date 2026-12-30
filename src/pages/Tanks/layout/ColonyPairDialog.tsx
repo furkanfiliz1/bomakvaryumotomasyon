@@ -21,17 +21,23 @@ import type { TankStock, Tank } from '../../../types/tank';
 export function ColonyPairDialog({
   source,
   tanks,
+  occupancy,
   close,
   done,
 }: {
   source: TankStock;
   tanks: Tank[];
+  occupancy: TankStock[];
   close: () => void;
   done: (text: string, id: string, slot: string) => void;
 }) {
   const sourceTank = tanks.find((t) => t.id === source.tankId);
   const sourceKey = source.tankId + '|' + (resolveSection(sourceTank, source.sectionId)?.id || 'main');
-  const options = locations(tanks).filter((o) => o.id !== sourceKey);
+  const occupiedPairs = new Set(occupancy.filter((row) => row.id?.startsWith('pair:')).map((row) => {
+    const tank = tanks.find((item) => item.id === row.tankId);
+    return row.tankId + '|' + (resolveSection(tank, row.sectionId)?.id || 'main');
+  }));
+  const options = locations(tanks).filter((o) => o.id !== sourceKey && !occupiedPairs.has(o.id));
   const [target, setTarget] = useState(''),
     [code, setCode] = useState(''),
     [trial, setTrial] = useState(false),
@@ -73,7 +79,7 @@ export function ColonyPairDialog({
             {source.quantity} → {source.estimated ? '≈ ' : ''}
             {source.quantity - 2} adet. Aynı türden bir erkek ve bir dişi ayrılır.
           </Alert>
-          <VisualTarget tanks={tanks} options={options} value={target} onChange={setTarget} source={sourceKey} />
+          <VisualTarget tanks={tanks} options={options} value={target} onChange={setTarget} source={sourceKey} occupancy={occupancy} />
           <SearchSelect label="Hedef akvaryum" options={options} value={target} onChange={setTarget} required />
           <TextField
             size="small"

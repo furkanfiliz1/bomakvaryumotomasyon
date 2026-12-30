@@ -1,5 +1,5 @@
 import type { Plan, Room, Rack } from '../types/layout';
-import type { Tank } from '../types/tank';
+import type { Tank, TankStock } from '../types/tank';
 import { partitions, locationName } from './partitions';
 export function targetRoomBounds(room: Room) {
   const xs = room.outline.map((p) => p.x),
@@ -11,7 +11,7 @@ export function targetRoomBounds(room: Room) {
   const m = Math.max(w, h) * 0.07;
   return [x - m, z - m, w + 2 * m, h + 2 * m].join(' ');
 }
-export function targetFront(plan: Plan, rack: Rack, tanks: Tank[], options: { id: string; name: string }[]) {
+export function targetFront(plan: Plan, rack: Rack, tanks: Tank[], options: { id: string; name: string }[], occupancy: TankStock[] = []) {
   const physical = plan.tanks.filter((t) => t.rackId === rack.id);
   const height = Math.max(1, ...physical.map((t) => (rack.shelfHeights[t.level] || 0) + t.h));
   const parts = physical.flatMap((t) => {
@@ -29,6 +29,8 @@ export function targetFront(plan: Plan, rack: Rack, tanks: Tank[], options: { id
         w: width,
         h: t.h,
         enabled: options.some((o) => o.id === id),
+        occupied: occupancy.some((row) => row.tankId === t.id &&
+          p.slots.includes(row.sectionId || 'main') && (row.unknown || row.quantity > 0)),
       };
       x += width;
       return cell;
